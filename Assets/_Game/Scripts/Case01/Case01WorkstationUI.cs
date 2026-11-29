@@ -402,8 +402,8 @@ namespace HealthFiles
                 Color txtCol = isActiveHint ? Case01Palette.WebLink : Case01Palette.WebInk;
                 Button b = MakeButton(autocompleteParent, "Chip_" + i, captured, bgCol, txtCol, 14, () => RunSearch(captured));
                 LayoutElement le = b.gameObject.AddComponent<LayoutElement>();
-                le.flexibleWidth = 1f;
-                le.minHeight = 34f;
+                le.minWidth = 0f; le.preferredWidth = 0f; le.flexibleWidth = 1f;
+                le.minHeight = 34f; le.preferredHeight = 34f; le.flexibleHeight = 0f;
                 Outline ol = b.gameObject.AddComponent<Outline>();
                 ol.effectColor = isActiveHint ? new Color(0.55f, 0.74f, 0.98f, 1f) : Case01Palette.WebBorder;
                 ol.effectDistance = new Vector2(1f, -1f);
@@ -447,7 +447,7 @@ namespace HealthFiles
                 Color cardBg = isQuarantined ? new Color(0.92f, 0.96f, 0.94f, 1f) : Case01Palette.WebWhite;
                 RectTransform card = MakePanel(searchResultsParent, "ResCard", cardBg, true, true);
                 LayoutElement cardLe = card.gameObject.AddComponent<LayoutElement>();
-                cardLe.minHeight = 104f; cardLe.preferredHeight = 106f;
+                cardLe.minHeight = 104f; cardLe.preferredHeight = 106f; cardLe.flexibleHeight = 0f;
                 Outline ol = card.gameObject.AddComponent<Outline>();
                 ol.effectColor = isQuarantined
                     ? Case01Palette.VerifiedPine
@@ -1149,7 +1149,7 @@ namespace HealthFiles
                 card.transform.SetParent(refCardsParent, false);
                 card.AddComponent<RectTransform>();
                 LayoutElement cardLe = card.AddComponent<LayoutElement>();
-                cardLe.minHeight = 94f; cardLe.preferredHeight = 98f;
+                cardLe.minHeight = 94f; cardLe.preferredHeight = 98f; cardLe.flexibleHeight = 0f;
 
                 Image bg = card.AddComponent<Image>();
                 bg.sprite = roundedSprite; bg.type = Image.Type.Sliced;
@@ -1203,12 +1203,13 @@ namespace HealthFiles
             tabStrip.transform.SetParent(root.transform, false);
             tabStrip.AddComponent<RectTransform>();
             LayoutElement tabStripLe = tabStrip.AddComponent<LayoutElement>();
-            tabStripLe.preferredHeight = 38f; tabStripLe.minHeight = 34f;
+            tabStripLe.preferredHeight = 38f; tabStripLe.minHeight = 36f; tabStripLe.flexibleHeight = 0f;
             HorizontalLayoutGroup tLay = tabStrip.AddComponent<HorizontalLayoutGroup>();
-            tLay.spacing = 6; tLay.childControlWidth = true; tLay.childForceExpandWidth = false; tLay.childControlHeight = true;
+            tLay.spacing = 6; tLay.childControlWidth = true; tLay.childForceExpandWidth = false; tLay.childControlHeight = true; tLay.childForceExpandHeight = true;
 
             tabSearchBtn = MakeButton(tabStrip.transform, "TabSearch", "HealthFind Search", new Color(0.22f, 0.29f, 0.40f, 1f), Color.white, 15, () => NavigateTo(BrowserViewMode.SearchHome));
-            tabSearchBtn.gameObject.AddComponent<LayoutElement>().minWidth = 220f;
+            LayoutElement tsLe = tabSearchBtn.gameObject.AddComponent<LayoutElement>();
+            tsLe.minWidth = 210f; tsLe.preferredWidth = 210f; tsLe.flexibleWidth = 0f;
             tabSearchBg = tabSearchBtn.GetComponent<Image>();
 
             tabSiteBtn = MakeButton(tabStrip.transform, "TabSite", "Active Site (Search First)", new Color(0.11f, 0.14f, 0.20f, 1f), Case01Palette.TextLight, 15, () =>
@@ -1227,12 +1228,14 @@ namespace HealthFiles
                 }
                 NavigateTo(BrowserViewMode.ActiveAuditSite);
             });
-            tabSiteBtn.gameObject.AddComponent<LayoutElement>().minWidth = 285f;
+            LayoutElement tSiteLe = tabSiteBtn.gameObject.AddComponent<LayoutElement>();
+            tSiteLe.minWidth = 275f; tSiteLe.preferredWidth = 275f; tSiteLe.flexibleWidth = 0f;
             tabSiteBg = tabSiteBtn.GetComponent<Image>();
             tabSiteLabel = tabSiteBtn.GetComponentInChildren<Text>();
 
             tabNewsBtn = MakeButton(tabStrip.transform, "TabNews", "HealthWire Daily", new Color(0.11f, 0.14f, 0.20f, 1f), Case01Palette.TextLight, 15, () => NavigateTo(BrowserViewMode.NewsFeed));
-            tabNewsBtn.gameObject.AddComponent<LayoutElement>().minWidth = 210f;
+            LayoutElement tNewsLe = tabNewsBtn.gameObject.AddComponent<LayoutElement>();
+            tNewsLe.minWidth = 205f; tNewsLe.preferredWidth = 205f; tNewsLe.flexibleWidth = 0f;
             tabNewsBg = tabNewsBtn.GetComponent<Image>();
 
             GameObject spacer = new GameObject("TabSpacer");
@@ -1243,10 +1246,10 @@ namespace HealthFiles
             // 2. Navigation & Smart Address Bar (42px)
             RectTransform navBar = MakePanel(root.transform, "NavBar", Case01Palette.GlassElevated, false, true);
             LayoutElement navBarLe = navBar.gameObject.AddComponent<LayoutElement>();
-            navBarLe.preferredHeight = 42f; navBarLe.minHeight = 38f;
+            navBarLe.preferredHeight = 42f; navBarLe.minHeight = 38f; navBarLe.flexibleHeight = 0f;
             HorizontalLayoutGroup nLay = navBar.gameObject.AddComponent<HorizontalLayoutGroup>();
             nLay.padding = new RectOffset(8, 8, 4, 4); nLay.spacing = 6;
-            nLay.childControlWidth = true; nLay.childForceExpandWidth = false; nLay.childControlHeight = true;
+            nLay.childControlWidth = true; nLay.childForceExpandWidth = false; nLay.childControlHeight = true; nLay.childForceExpandHeight = true;
 
             navBackBtn = MakeNavIconButton(navBar, "Back", "back", NavigateBack);
             navFwdBtn = MakeNavIconButton(navBar, "Fwd", "forward", NavigateForward);
@@ -1255,7 +1258,8 @@ namespace HealthFiles
 
             // Interactive SSL Padlock Button
             RectTransform lockRt = MakePanel(navBar, "SslPadlock", new Color(0.10f, 0.24f, 0.20f, 1f), true, true);
-            lockRt.gameObject.AddComponent<LayoutElement>().minWidth = 42f;
+            LayoutElement lockLe = lockRt.gameObject.AddComponent<LayoutElement>();
+            lockLe.minWidth = 42f; lockLe.preferredWidth = 42f; lockLe.flexibleWidth = 0f;
             sslPadlockBg = lockRt.GetComponent<Image>();
             sslPadlockBtn = lockRt.gameObject.AddComponent<Button>();
             sslPadlockBtn.targetGraphic = sslPadlockBg;
@@ -1264,14 +1268,16 @@ namespace HealthFiles
 
             // Address URL Field
             RectTransform urlBar = MakePanel(navBar, "UrlBar", new Color(0.06f, 0.08f, 0.12f, 1f), false, true);
-            urlBar.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement urlLe = urlBar.gameObject.AddComponent<LayoutElement>();
+            urlLe.minWidth = 120f; urlLe.preferredWidth = 0f; urlLe.flexibleWidth = 1f;
             browserUrlText = MakeText(urlBar, "UrlTxt", "https://search.healthfind.europa.eu/", 15, new Color(0.84f, 0.90f, 0.96f), TextAnchor.MiddleLeft, false);
             if (monoFont != null) browserUrlText.font = monoFont;
             SetFill(browserUrlText.GetComponent<RectTransform>(), 14f, 2f);
 
             // WHOIS Auto-Lens Pill (appears when module installed)
             RectTransform wPill = MakePanel(navBar, "WhoisPill", new Color(0.12f, 0.24f, 0.42f, 1f), false, true);
-            wPill.gameObject.AddComponent<LayoutElement>().minWidth = 270f;
+            LayoutElement wpLe = wPill.gameObject.AddComponent<LayoutElement>();
+            wpLe.minWidth = 260f; wpLe.preferredWidth = 260f; wpLe.flexibleWidth = 0f;
             whoisLensPillText = MakeText(wPill, "WT", "", 13, new Color(0.75f, 0.90f, 1f), TextAnchor.MiddleCenter, true);
             SetFill(whoisLensPillText.GetComponent<RectTransform>(), 8f, 2f);
             whoisLensPillObj = wPill.gameObject;
@@ -1280,7 +1286,7 @@ namespace HealthFiles
             // 3. Responsive Viewport (fills 100% of remaining window height at ANY resolution/aspect ratio!)
             RectTransform viewport = MakePanel(root.transform, "BrowserViewport", Case01Palette.GlassDark, false, true);
             LayoutElement vpLe = viewport.gameObject.AddComponent<LayoutElement>();
-            vpLe.flexibleHeight = 1f; vpLe.minHeight = 360f;
+            vpLe.flexibleHeight = 1f; vpLe.minHeight = 300f; vpLe.preferredHeight = 0f;
 
             BuildPreShiftView(viewport);
             BuildOfflineView(viewport);
@@ -1332,20 +1338,28 @@ namespace HealthFiles
             RectTransform off = MakePanel(parent, "OfflineView", Case01Palette.WebWhite, true, true);
             SetFill(off, 0f, 0f);
             VerticalLayoutGroup v = off.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(140, 140, 140, 80); v.spacing = 18;
+            v.padding = new RectOffset(140, 140, 120, 80); v.spacing = 18;
+            v.childControlWidth = true; v.childForceExpandWidth = false;
             v.childControlHeight = false; v.childForceExpandHeight = false;
 
-            Case01IconLibrary.AttachIcon(off, "lan_off", 72f, Case01Palette.WarningOchre);
-            MakeText(off, "T", "No Internet Connection", 34, Case01Palette.WebInk, TextAnchor.MiddleLeft, true)
-                .GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 46f);
-            MakeText(off, "D",
+            Image offIc = Case01IconLibrary.AttachIcon(off, "lan_off", 72f, Case01Palette.WarningOchre);
+            LayoutElement icLe = offIc.gameObject.AddComponent<LayoutElement>();
+            icLe.minWidth = 72f; icLe.preferredWidth = 72f; icLe.flexibleWidth = 0f;
+            Text offT = MakeText(off, "T", "No Internet Connection", 34, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
+            offT.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 46f);
+            offT.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            Text offD = MakeText(off, "D",
                 "Workstation-12 is physically air-gapped (Ethernet cable unplugged).\n\n" +
                 "•  Error: <b>ERR_INTERNET_DISCONNECTED</b>\n" +
                 "•  Press <b>[Esc]</b>, click the <b>PC Tower</b> on the right side of your desk, and plug the RJ-45 Ethernet cable back in.",
-                19, Case01Palette.WebMuted, TextAnchor.UpperLeft, false).GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 150f);
+                19, Case01Palette.WebMuted, TextAnchor.UpperLeft, false);
+            offD.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 150f);
+            offD.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            MakeButton(off, "ExitToTower", "Step Out to Desk [Esc]", Case01Palette.WebBlue, Color.white, 17, () => CloseToOffice(true))
-                .GetComponent<RectTransform>().sizeDelta = new Vector2(280f, 52f);
+            Button exitBtn = MakeButton(off, "ExitToTower", "Step Out to Desk [Esc]", Case01Palette.WebBlue, Color.white, 17, () => CloseToOffice(true));
+            exitBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(280f, 52f);
+            LayoutElement ebLe = exitBtn.gameObject.AddComponent<LayoutElement>();
+            ebLe.minWidth = 280f; ebLe.preferredWidth = 280f; ebLe.flexibleWidth = 0f;
 
             offlineViewObj = off.gameObject;
             offlineViewObj.SetActive(false);
@@ -1363,7 +1377,7 @@ namespace HealthFiles
             // Active Ticket Prompt Banner
             RectTransform ticketCard = MakePanel(page, "TicketBanner", new Color(0.93f, 0.96f, 1f, 1f), false, true);
             LayoutElement tcLe = ticketCard.gameObject.AddComponent<LayoutElement>();
-            tcLe.preferredHeight = 48f; tcLe.minHeight = 44f;
+            tcLe.preferredHeight = 46f; tcLe.minHeight = 42f; tcLe.flexibleHeight = 0f;
             Outline tOl = ticketCard.gameObject.AddComponent<Outline>();
             tOl.effectColor = new Color(0.75f, 0.85f, 0.98f, 1f); tOl.effectDistance = new Vector2(1.5f, -1.5f);
             searchTicketPromptText = MakeText(ticketCard, "TickTxt", "", 16, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
@@ -1372,18 +1386,19 @@ namespace HealthFiles
             // Brand + Search Input Row
             Text brand = MakeText(page, "Brand", "<color=#2563EB><b>Health</b></color><color=#059669><b>Find</b></color>   <color=#64748B><size=15>EU Public Health Search Engine  •  Inspect URLs Carefully Before Clicking</size></color>", 30, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
             LayoutElement brLe = brand.gameObject.AddComponent<LayoutElement>();
-            brLe.preferredHeight = 38f; brLe.minHeight = 34f;
+            brLe.preferredHeight = 38f; brLe.minHeight = 34f; brLe.flexibleHeight = 0f;
 
             GameObject searchRow = new GameObject("SearchBarRow");
             searchRow.transform.SetParent(page, false);
             searchRow.AddComponent<RectTransform>();
             LayoutElement srLe = searchRow.AddComponent<LayoutElement>();
-            srLe.preferredHeight = 48f; srLe.minHeight = 44f;
+            srLe.preferredHeight = 48f; srLe.minHeight = 44f; srLe.flexibleHeight = 0f;
             HorizontalLayoutGroup sLay = searchRow.AddComponent<HorizontalLayoutGroup>();
-            sLay.spacing = 10; sLay.childControlWidth = true; sLay.childForceExpandWidth = false; sLay.childControlHeight = true;
+            sLay.spacing = 10; sLay.childControlWidth = true; sLay.childForceExpandWidth = false; sLay.childControlHeight = true; sLay.childForceExpandHeight = true;
 
             RectTransform inpRt = MakePanel(searchRow.transform, "InputBg", Case01Palette.WebWhite, true, true);
-            inpRt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement inpLe = inpRt.gameObject.AddComponent<LayoutElement>();
+            inpLe.minWidth = 200f; inpLe.preferredWidth = 0f; inpLe.flexibleWidth = 1f;
             Outline iOl = inpRt.gameObject.AddComponent<Outline>();
             iOl.effectColor = Case01Palette.WebBorder; iOl.effectDistance = new Vector2(1.5f, -1.5f);
 
@@ -1398,23 +1413,24 @@ namespace HealthFiles
             searchInputField.onValueChanged.AddListener(OnSearchInputChanged);
             searchInputField.onEndEdit.AddListener(val => { if (!string.IsNullOrEmpty(val)) RunSearch(val); });
 
-            MakeButton(searchRow.transform, "SearchGo", "Search", Case01Palette.WebBlue, Color.white, 17, () => RunSearch(searchInputField.text))
-                .gameObject.AddComponent<LayoutElement>().minWidth = 150f;
+            Button searchGoBtn = MakeButton(searchRow.transform, "SearchGo", "Search", Case01Palette.WebBlue, Color.white, 17, () => RunSearch(searchInputField.text));
+            LayoutElement sgLe = searchGoBtn.gameObject.AddComponent<LayoutElement>();
+            sgLe.minWidth = 150f; sgLe.preferredWidth = 150f; sgLe.flexibleWidth = 0f;
 
             // Compact Horizontal Quick-Search Suggestions Strip (38px — never pushes results off-screen!)
             GameObject autoBox = new GameObject("AutocompleteChips");
             autoBox.transform.SetParent(page, false);
             autoBox.AddComponent<RectTransform>();
             LayoutElement abLe = autoBox.AddComponent<LayoutElement>();
-            abLe.preferredHeight = 36f; abLe.minHeight = 34f;
+            abLe.preferredHeight = 36f; abLe.minHeight = 34f; abLe.flexibleHeight = 0f;
             HorizontalLayoutGroup aLay = autoBox.AddComponent<HorizontalLayoutGroup>();
-            aLay.spacing = 8; aLay.childControlWidth = true; aLay.childForceExpandWidth = true; aLay.childControlHeight = true;
+            aLay.spacing = 8; aLay.childControlWidth = true; aLay.childForceExpandWidth = true; aLay.childControlHeight = true; aLay.childForceExpandHeight = true;
             autocompleteParent = autoBox.transform;
 
             // Optional "no exact match" feedback note
             searchMetaHintText = MakeText(page, "MetaHint", "", 14, new Color(0.70f, 0.36f, 0.08f), TextAnchor.MiddleLeft, false);
             LayoutElement mhLe = searchMetaHintText.gameObject.AddComponent<LayoutElement>();
-            mhLe.preferredHeight = 22f; mhLe.minHeight = 20f;
+            mhLe.preferredHeight = 22f; mhLe.minHeight = 20f; mhLe.flexibleHeight = 0f;
             searchMetaHintText.gameObject.SetActive(false);
 
             // Scrollable Results Container (fits 100% of remaining height with smooth scroll!)
@@ -1440,51 +1456,58 @@ namespace HealthFiles
             // Deceptive site masthead (no longer self-snitches "UNSAFE TYPOSQUAT CLONE"!)
             RectTransform fakeHdr = MakePanel(page, "SiteHdr", new Color(0.14f, 0.24f, 0.38f, 1f), false, true);
             LayoutElement fhLe = fakeHdr.gameObject.AddComponent<LayoutElement>();
-            fhLe.preferredHeight = 46f; fhLe.minHeight = 42f;
+            fhLe.preferredHeight = 46f; fhLe.minHeight = 42f; fhLe.flexibleHeight = 0f;
             decoyUrlBadgeText = MakeText(fakeHdr, "T", "EXTERNAL PORTAL", 16, Color.white, TextAnchor.MiddleLeft, true);
             SetFill(decoyUrlBadgeText.GetComponent<RectTransform>(), 18f, 4f);
 
             decoyHeadlineText = MakeText(page, "H", "", 28, Case01Palette.InkPrimary, TextAnchor.UpperLeft, true);
             LayoutElement dhLe = decoyHeadlineText.gameObject.AddComponent<LayoutElement>();
-            dhLe.preferredHeight = 64f; dhLe.minHeight = 52f;
+            dhLe.preferredHeight = 64f; dhLe.minHeight = 52f; dhLe.flexibleHeight = 0f;
 
             decoyBodyText = MakeText(page, "B", "", 19, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
-            decoyBodyText.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            LayoutElement dbLe = decoyBodyText.gameObject.AddComponent<LayoutElement>();
+            dbLe.flexibleHeight = 1f; dbLe.minHeight = 120f; dbLe.preferredHeight = 0f;
 
             // The fake website's own deceptive CTA button
             GameObject fakeCtaRow = new GameObject("FakeSiteCta");
             fakeCtaRow.transform.SetParent(page, false);
             fakeCtaRow.AddComponent<RectTransform>();
             LayoutElement fcLe = fakeCtaRow.AddComponent<LayoutElement>();
-            fcLe.preferredHeight = 56f; fcLe.minHeight = 50f;
+            fcLe.preferredHeight = 54f; fcLe.minHeight = 48f; fcLe.flexibleHeight = 0f;
             HorizontalLayoutGroup fcH = fakeCtaRow.AddComponent<HorizontalLayoutGroup>();
-            fcH.spacing = 14; fcH.childControlWidth = true; fcH.childForceExpandWidth = false; fcH.childControlHeight = true;
+            fcH.spacing = 14; fcH.childControlWidth = true; fcH.childForceExpandWidth = false; fcH.childControlHeight = true; fcH.childForceExpandHeight = true;
 
-            MakeButton(fakeCtaRow.transform, "TrapSubmit", "Verify Account & Download Patch (.exe)", Case01Palette.WarningOchre, Color.white, 17, () =>
+            Button trapBtn = MakeButton(fakeCtaRow.transform, "TrapSubmit", "Verify Account & Download Patch (.exe)", Case01Palette.WarningOchre, Color.white, 17, () =>
             {
                 Case01ThreatController.Instance?.TriggerInfection($"Executed payload on typosquat clone {activeDecoyResult?.displayUrl}!", forceC2Lock: true);
-            }).gameObject.AddComponent<LayoutElement>().minWidth = 420f;
+            });
+            LayoutElement tbLe = trapBtn.gameObject.AddComponent<LayoutElement>();
+            tbLe.minWidth = 420f; tbLe.preferredWidth = 420f; tbLe.flexibleWidth = 0f;
 
             // Distinct Dark-Glass DHIO Sandbox Forensic Toolbar at bottom
             RectTransform sandboxBar = MakePanel(page, "DhioSandboxBar", Case01Palette.GlassDark, false, true);
             LayoutElement sbLe = sandboxBar.gameObject.AddComponent<LayoutElement>();
-            sbLe.preferredHeight = 76f; sbLe.minHeight = 68f;
+            sbLe.preferredHeight = 72f; sbLe.minHeight = 64f; sbLe.flexibleHeight = 0f;
             Outline sbOl = sandboxBar.gameObject.AddComponent<Outline>();
             sbOl.effectColor = Case01Palette.FocusCyan; sbOl.effectDistance = new Vector2(1.5f, -1.5f);
             HorizontalLayoutGroup sbH = sandboxBar.gameObject.AddComponent<HorizontalLayoutGroup>();
             sbH.padding = new RectOffset(18, 18, 12, 12); sbH.spacing = 14;
-            sbH.childControlWidth = true; sbH.childForceExpandWidth = false; sbH.childControlHeight = true;
+            sbH.childControlWidth = true; sbH.childForceExpandWidth = false; sbH.childControlHeight = true; sbH.childForceExpandHeight = true;
 
             Text sbLbl = MakeText(sandboxBar, "SbLbl", "<b>DHIO SANDBOX INSPECTOR:</b>  Spot a lookalike URL or bad SSL padlock?", 15, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
-            sbLbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement sblLe = sbLbl.gameObject.AddComponent<LayoutElement>();
+            sblLe.minWidth = 120f; sblLe.preferredWidth = 0f; sblLe.flexibleWidth = 1f;
 
-            MakeButton(sandboxBar, "FlagTypo", "FLAG TYPOSQUAT & REPORT (+5 DHLI)", Case01Palette.VerifiedPine, Color.white, 15, OnFlagTyposquatClicked)
-                .gameObject.AddComponent<LayoutElement>().minWidth = 340f;
-            MakeButton(sandboxBar, "BackToSearch", "← Back to HealthFind", new Color(0.22f, 0.27f, 0.36f), Color.white, 15, () =>
+            Button flagBtn = MakeButton(sandboxBar, "FlagTypo", "FLAG TYPOSQUAT & REPORT (+5 DHLI)", Case01Palette.VerifiedPine, Color.white, 15, OnFlagTyposquatClicked);
+            LayoutElement flLe = flagBtn.gameObject.AddComponent<LayoutElement>();
+            flLe.minWidth = 340f; flLe.preferredWidth = 340f; flLe.flexibleWidth = 0f;
+            Button backSearchBtn = MakeButton(sandboxBar, "BackToSearch", "← Back to HealthFind", new Color(0.22f, 0.27f, 0.36f), Color.white, 15, () =>
             {
                 activeDecoyResult = null;
                 NavigateTo(BrowserViewMode.SearchHome, recordHistory: false);
-            }).gameObject.AddComponent<LayoutElement>().minWidth = 210f;
+            });
+            LayoutElement bsLe = backSearchBtn.gameObject.AddComponent<LayoutElement>();
+            bsLe.minWidth = 210f; bsLe.preferredWidth = 210f; bsLe.flexibleWidth = 0f;
 
             decoySiteObj = page.gameObject;
             decoySiteObj.SetActive(false);
@@ -1496,26 +1519,33 @@ namespace HealthFiles
             SetFill(page, 0f, 0f);
             VerticalLayoutGroup vLay = page.gameObject.AddComponent<VerticalLayoutGroup>();
             vLay.padding = new RectOffset(44, 44, 30, 30); vLay.spacing = 16;
+            vLay.childControlWidth = true; vLay.childForceExpandWidth = false;
             vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
 
             RectTransform mast = MakePanel(page, "NewsMast", Case01Palette.TopBarBg, false, true);
             mast.sizeDelta = new Vector2(0f, 58f);
+            mast.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             Text brand = MakeText(mast, "Brand", "<b>HEALTHWIRE DAILY</b>   •   EUROPEAN DIGITAL HEALTH DESK", 22, Case01Palette.TextLight, TextAnchor.MiddleLeft, true);
             SetFill(brand.GetComponent<RectTransform>(), 24f, 6f);
 
             RectTransform tick = MakePanel(page, "Ticker", Case01Palette.AlertCrimson, false, true);
             tick.sizeDelta = new Vector2(0f, 38f);
+            tick.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             newsTickerText = MakeText(tick, "TickTxt", "", 15, Color.white, TextAnchor.MiddleLeft, true);
             SetFill(newsTickerText.GetComponent<RectTransform>(), 20f, 4f);
 
             newsHeadlineText = MakeText(page, "LeadTitle", "", Case01Palette.FontDisplay, Case01Palette.WebInk, TextAnchor.UpperLeft, true);
             newsHeadlineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 84f);
+            newsHeadlineText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             newsBodyText = MakeText(page, "LeadBody", "", 20, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
             newsBodyText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 240f);
+            newsBodyText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            MakeButton(page, "GoSearchBtn", "Open HealthFind Search  →", Case01Palette.WebBlue, Color.white, 18, () => NavigateTo(BrowserViewMode.SearchHome))
-                .GetComponent<RectTransform>().sizeDelta = new Vector2(340f, 56f);
+            Button goSearch = MakeButton(page, "GoSearchBtn", "Open HealthFind Search  →", Case01Palette.WebBlue, Color.white, 18, () => NavigateTo(BrowserViewMode.SearchHome));
+            goSearch.GetComponent<RectTransform>().sizeDelta = new Vector2(340f, 56f);
+            LayoutElement gsLe = goSearch.gameObject.AddComponent<LayoutElement>();
+            gsLe.minWidth = 340f; gsLe.preferredWidth = 340f; gsLe.flexibleWidth = 0f;
 
             newsTabObj = page.gameObject;
         }
@@ -1532,7 +1562,7 @@ namespace HealthFiles
 
             RectTransform body = MakePanel(tab.transform, "AuditBody", new Color(0.08f, 0.11f, 0.16f, 0.96f), false, true);
             LayoutElement bodyLe = body.gameObject.AddComponent<LayoutElement>();
-            bodyLe.flexibleHeight = 1f; bodyLe.minHeight = 280f;
+            bodyLe.flexibleHeight = 1f; bodyLe.minHeight = 260f; bodyLe.preferredHeight = 0f;
             workspaceBodyRect = body;
 
             BuildAuditDesk(body);
@@ -1549,10 +1579,12 @@ namespace HealthFiles
             SetFill(pre, 80f, 50f);
             VerticalLayoutGroup vLay = pre.gameObject.AddComponent<VerticalLayoutGroup>();
             vLay.padding = new RectOffset(44, 44, 36, 36); vLay.spacing = 16;
+            vLay.childControlWidth = true; vLay.childForceExpandWidth = false;
             vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
 
             Text title = MakeText(pre, "Title", "AUDIT SHIFT STANDBY — COLLECT ALEX'S ENVELOPE", Case01Palette.FontHeading, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
             title.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 44f);
+            title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             Text body = MakeText(pre, "Body",
                 "•  Answer the ringing <b>Desk Phone</b> (Director Ferretti → Manual → Alex Moretti).\n" +
@@ -1560,9 +1592,12 @@ namespace HealthFiles
                 "•  Open <b>Archive Drawer B-02</b> and collect Alex's Yellow Envelope to begin your shift!",
                 Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
             body.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 220f);
+            body.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             Button backBtn = MakeButton(pre, "PreBack", "Step Back to Office Desk", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, () => CloseToOffice(true));
             backBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 54f);
+            LayoutElement pbLe = backBtn.gameObject.AddComponent<LayoutElement>();
+            pbLe.minWidth = 320f; pbLe.preferredWidth = 320f; pbLe.flexibleWidth = 0f;
             preShiftView = pre.gameObject;
         }
 
@@ -1576,44 +1611,47 @@ namespace HealthFiles
             cols.transform.SetParent(view.transform, false);
             SetFill(cols.AddComponent<RectTransform>(), 0f, 0f);
             HorizontalLayoutGroup hLay = cols.AddComponent<HorizontalLayoutGroup>();
-            hLay.spacing = 16;
+            hLay.spacing = 14;
             hLay.childControlWidth = true; hLay.childForceExpandWidth = false;
             hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
 
             // LEFT (~61%): Styled Live Webpage Viewport
             RectTransform leftSite = MakePanel(cols.transform, "LeftWebpage", Case01Palette.WebWhite, true, true);
-            leftSite.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0.61f;
+            LayoutElement lsLe = leftSite.gameObject.AddComponent<LayoutElement>();
+            lsLe.minWidth = 0f; lsLe.preferredWidth = 0f; lsLe.flexibleWidth = 0.61f;
             Outline lOut = leftSite.gameObject.AddComponent<Outline>();
             lOut.effectColor = Case01Palette.WebBorder; lOut.effectDistance = new Vector2(2f, -2f);
             VerticalLayoutGroup lLay = leftSite.gameObject.AddComponent<VerticalLayoutGroup>();
-            lLay.padding = new RectOffset(0, 0, 0, 6); lLay.spacing = 6;
+            lLay.padding = new RectOffset(0, 0, 0, 4); lLay.spacing = 6;
             lLay.childControlWidth = true; lLay.childForceExpandWidth = true;
             lLay.childControlHeight = true; lLay.childForceExpandHeight = false;
 
             // Site Masthead Banner
             webMastheadBg = MakePanel(leftSite, "SiteMasthead", new Color(0.08f, 0.32f, 0.48f, 1f), false, false);
             LayoutElement mhLe = webMastheadBg.gameObject.AddComponent<LayoutElement>();
-            mhLe.preferredHeight = 46f; mhLe.minHeight = 40f;
+            mhLe.preferredHeight = 44f; mhLe.minHeight = 40f; mhLe.flexibleHeight = 0f;
             HorizontalLayoutGroup mhLay = webMastheadBg.gameObject.AddComponent<HorizontalLayoutGroup>();
             mhLay.padding = new RectOffset(18, 18, 4, 4); mhLay.spacing = 10;
-            mhLay.childControlWidth = true; mhLay.childForceExpandWidth = false; mhLay.childControlHeight = true;
+            mhLay.childControlWidth = true; mhLay.childForceExpandWidth = false; mhLay.childControlHeight = true; mhLay.childForceExpandHeight = true;
             webMastheadBrandText = MakeText(webMastheadBg, "Brand", "Site", 17, Color.white, TextAnchor.MiddleLeft, true);
-            webMastheadBrandText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement mbLe = webMastheadBrandText.gameObject.AddComponent<LayoutElement>();
+            mbLe.minWidth = 0f; mbLe.preferredWidth = 0f; mbLe.flexibleWidth = 1f;
             webCategoryBadgeText = MakeText(webMastheadBg, "Cat", "PORTAL", 13, new Color(0.95f, 0.88f, 0.55f), TextAnchor.MiddleRight, true);
-            webCategoryBadgeText.gameObject.AddComponent<LayoutElement>().minWidth = 220f;
+            LayoutElement mcLe = webCategoryBadgeText.gameObject.AddComponent<LayoutElement>();
+            mcLe.minWidth = 220f; mcLe.preferredWidth = 220f; mcLe.flexibleWidth = 0f;
 
             // Hero + Author Block
             RectTransform heroBox = MakePanel(leftSite, "HeroBox", Case01Palette.WebSurface, false, false);
             LayoutElement hbLe = heroBox.gameObject.AddComponent<LayoutElement>();
-            hbLe.preferredHeight = 122f; hbLe.minHeight = 108f;
+            hbLe.preferredHeight = 114f; hbLe.minHeight = 104f; hbLe.flexibleHeight = 0f;
             VerticalLayoutGroup hbLay = heroBox.gameObject.AddComponent<VerticalLayoutGroup>();
             hbLay.padding = new RectOffset(20, 20, 8, 8); hbLay.spacing = 3;
             hbLay.childControlWidth = true; hbLay.childForceExpandWidth = true;
             hbLay.childControlHeight = false; hbLay.childForceExpandHeight = false;
             webHeroHeadlineText = MakeText(heroBox, "HH", "", 20, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
-            webHeroHeadlineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 32f);
+            webHeroHeadlineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 30f);
             webHeroSublineText = MakeText(heroBox, "HS", "", 15, Case01Palette.WebMuted, TextAnchor.MiddleLeft, false);
-            webHeroSublineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+            webHeroSublineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
             webAuthorText = MakeText(heroBox, "HA", "", 14, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
             webAuthorText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 20f);
             webDisclosureText = MakeText(heroBox, "HD", "", 13, Case01Palette.WebBlue, TextAnchor.MiddleLeft, false);
@@ -1633,7 +1671,7 @@ namespace HealthFiles
                 row.transform.SetParent(fieldsWrap, false);
                 row.AddComponent<RectTransform>();
                 LayoutElement rowLe = row.AddComponent<LayoutElement>();
-                rowLe.minHeight = 86f; rowLe.preferredHeight = 92f;
+                rowLe.minHeight = 82f; rowLe.preferredHeight = 86f; rowLe.flexibleHeight = 0f;
 
                 Image rowBg = row.AddComponent<Image>();
                 rowBg.sprite = roundedSprite; rowBg.type = Image.Type.Sliced; rowBg.color = Case01Palette.WebSurface;
@@ -1647,16 +1685,21 @@ namespace HealthFiles
 
                 HorizontalLayoutGroup rLay = row.AddComponent<HorizontalLayoutGroup>();
                 rLay.padding = new RectOffset(12, 14, 8, 8); rLay.spacing = 14;
-                rLay.childControlWidth = true; rLay.childForceExpandWidth = false; rLay.childControlHeight = true;
+                rLay.childAlignment = TextAnchor.MiddleLeft;
+                rLay.childControlWidth = true; rLay.childForceExpandWidth = false;
+                rLay.childControlHeight = true; rLay.childForceExpandHeight = false;
 
                 RectTransform badgeRt = MakePanel(row.transform, "Badge", new Color(0.16f, 0.22f, 0.30f, 1f), false, true);
                 LayoutElement bLe = badgeRt.gameObject.AddComponent<LayoutElement>();
-                bLe.minWidth = 118f; bLe.preferredWidth = 118f;
+                bLe.minWidth = 118f; bLe.preferredWidth = 118f; bLe.flexibleWidth = 0f;
+                bLe.minHeight = 36f; bLe.preferredHeight = 36f; bLe.flexibleHeight = 0f;
                 Text badgeTxt = MakeText(badgeRt, "Lbl", "URL", 13, Color.white, TextAnchor.MiddleCenter, true);
                 SetFill(badgeTxt.GetComponent<RectTransform>(), 4f, 2f);
 
                 Text valTxt = MakeText(row.transform, "Val", "", 17, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
-                valTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+                LayoutElement vLe = valTxt.gameObject.AddComponent<LayoutElement>();
+                vLe.minWidth = 0f; vLe.preferredWidth = 0f; vLe.flexibleWidth = 1f;
+                vLe.minHeight = 64f; vLe.preferredHeight = 68f; vLe.flexibleHeight = 0f;
 
                 leftFieldBtns[i] = btn;
                 leftFieldBgs[i] = rowBg;
@@ -1667,7 +1710,7 @@ namespace HealthFiles
 
             RectTransform footPanel = MakePanel(leftSite, "Footer", new Color(0.93f, 0.95f, 0.97f, 1f), false, false);
             LayoutElement fpLe = footPanel.gameObject.AddComponent<LayoutElement>();
-            fpLe.preferredHeight = 32f; fpLe.minHeight = 28f;
+            fpLe.preferredHeight = 32f; fpLe.minHeight = 28f; fpLe.flexibleHeight = 0f;
             webFooterText = MakeText(footPanel, "FootTxt", "", 14, Case01Palette.WebMuted, TextAnchor.MiddleLeft, false);
             SetFill(webFooterText.GetComponent<RectTransform>(), 18f, 2f);
 
@@ -1686,7 +1729,8 @@ namespace HealthFiles
 
             // RIGHT (~39%): Archival Manila Reference Binder
             RectTransform rightBinder = MakePanel(cols.transform, "RightBinder", Case01Palette.ManilaBinder, true, true);
-            rightBinder.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0.39f;
+            LayoutElement rbLe = rightBinder.gameObject.AddComponent<LayoutElement>();
+            rbLe.minWidth = 0f; rbLe.preferredWidth = 0f; rbLe.flexibleWidth = 0.39f;
             Outline rOut = rightBinder.gameObject.AddComponent<Outline>();
             rOut.effectColor = new Color(0.65f, 0.57f, 0.45f, 1f); rOut.effectDistance = new Vector2(2f, -2f);
             VerticalLayoutGroup rLayRoot = rightBinder.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -1696,20 +1740,22 @@ namespace HealthFiles
 
             Text binderHdr = MakeText(rightBinder, "BinderHdr", "DHIO VERIFICATION BINDER  (KEYS 1 · 2 · 3  •  SCROLL)", 13, Case01Palette.InkSecondary, TextAnchor.MiddleLeft, true);
             LayoutElement bhLe = binderHdr.gameObject.AddComponent<LayoutElement>();
-            bhLe.preferredHeight = 20f; bhLe.minHeight = 18f;
+            bhLe.preferredHeight = 20f; bhLe.minHeight = 18f; bhLe.flexibleHeight = 0f;
 
             GameObject tabRow = new GameObject("BinderTabs");
             tabRow.transform.SetParent(rightBinder, false);
             tabRow.AddComponent<RectTransform>();
             LayoutElement trLe = tabRow.AddComponent<LayoutElement>();
-            trLe.preferredHeight = 42f; trLe.minHeight = 38f;
+            trLe.preferredHeight = 40f; trLe.minHeight = 36f; trLe.flexibleHeight = 0f;
             HorizontalLayoutGroup tLay = tabRow.AddComponent<HorizontalLayoutGroup>();
-            tLay.spacing = 8; tLay.childControlWidth = true; tLay.childForceExpandWidth = true; tLay.childControlHeight = true;
+            tLay.spacing = 8; tLay.childControlWidth = true; tLay.childForceExpandWidth = true; tLay.childControlHeight = true; tLay.childForceExpandHeight = true;
 
             for (int t = 0; t < 3; t++)
             {
                 RefTab captured = (RefTab)t;
                 Button tb = MakeButton(tabRow.transform, $"Tab_{t}", "TAB", new Color(0.24f, 0.22f, 0.20f, 1f), Case01Palette.TextLight, 14, () => SelectRefTab(captured));
+                LayoutElement tbTabLe = tb.gameObject.AddComponent<LayoutElement>();
+                tbTabLe.minWidth = 0f; tbTabLe.preferredWidth = 0f; tbTabLe.flexibleWidth = 1f;
                 refTabBtns[t] = tb;
                 refTabBgs[t] = tb.GetComponent<Image>();
                 refTabTexts[t] = tb.GetComponentInChildren<Text>();
@@ -1756,28 +1802,33 @@ namespace HealthFiles
         {
             RectTransform dock = MakePanel(parent, "BottomDock", Case01Palette.GlassElevated, false, true);
             LayoutElement dockLe = dock.gameObject.AddComponent<LayoutElement>();
-            dockLe.preferredHeight = 68f; dockLe.minHeight = 60f;
+            dockLe.preferredHeight = 64f; dockLe.minHeight = 58f; dockLe.flexibleHeight = 0f;
             Outline ol = dock.gameObject.AddComponent<Outline>();
             ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
 
             HorizontalLayoutGroup hLay = dock.gameObject.AddComponent<HorizontalLayoutGroup>();
             hLay.padding = new RectOffset(14, 14, 10, 10); hLay.spacing = 12;
-            hLay.childControlWidth = true; hLay.childForceExpandWidth = false; hLay.childControlHeight = true;
+            hLay.childControlWidth = true; hLay.childForceExpandWidth = false; hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
 
             inspectToggleBtn = MakeButton(dock, "InspectBtn", "INSPECT [Space]", new Color(0.18f, 0.23f, 0.31f, 1f), Case01Palette.TextLight, 16, ToggleInspectMode);
-            inspectToggleBtn.gameObject.AddComponent<LayoutElement>().minWidth = 205f;
+            LayoutElement itLe = inspectToggleBtn.gameObject.AddComponent<LayoutElement>();
+            itLe.minWidth = 200f; itLe.preferredWidth = 200f; itLe.flexibleWidth = 0f;
             inspectToggleBg = inspectToggleBtn.GetComponent<Image>();
             inspectToggleText = inspectToggleBtn.GetComponentInChildren<Text>();
 
             statusLineText = MakeText(dock, "StatusLine", "Compare the site against the Binder, then stamp a verdict!", 16, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
-            statusLineText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement slLe = statusLineText.gameObject.AddComponent<LayoutElement>();
+            slLe.minWidth = 0f; slLe.preferredWidth = 0f; slLe.flexibleWidth = 1f;
 
-            MakeButton(dock, "StampVerified", "VERIFIED", Case01Palette.VerifiedPine, Color.white, 16, () => OnStampClicked(AuditVerdict.Verified))
-                .gameObject.AddComponent<LayoutElement>().minWidth = 175f;
-            MakeButton(dock, "StampMisleading", "MISLEADING AD", Case01Palette.WarningOchre, Color.white, 16, () => OnStampClicked(AuditVerdict.MisleadingAd))
-                .gameObject.AddComponent<LayoutElement>().minWidth = 210f;
-            MakeButton(dock, "StampUnverified", "UNVERIFIED", Case01Palette.AlertCrimson, Color.white, 16, () => OnStampClicked(AuditVerdict.Unverified))
-                .gameObject.AddComponent<LayoutElement>().minWidth = 185f;
+            Button sv = MakeButton(dock, "StampVerified", "VERIFIED", Case01Palette.VerifiedPine, Color.white, 16, () => OnStampClicked(AuditVerdict.Verified));
+            LayoutElement svLe = sv.gameObject.AddComponent<LayoutElement>();
+            svLe.minWidth = 170f; svLe.preferredWidth = 170f; svLe.flexibleWidth = 0f;
+            Button sm = MakeButton(dock, "StampMisleading", "MISLEADING AD", Case01Palette.WarningOchre, Color.white, 16, () => OnStampClicked(AuditVerdict.MisleadingAd));
+            LayoutElement smLe = sm.gameObject.AddComponent<LayoutElement>();
+            smLe.minWidth = 205f; smLe.preferredWidth = 205f; smLe.flexibleWidth = 0f;
+            Button su = MakeButton(dock, "StampUnverified", "UNVERIFIED", Case01Palette.AlertCrimson, Color.white, 16, () => OnStampClicked(AuditVerdict.Unverified));
+            LayoutElement suLe = su.gameObject.AddComponent<LayoutElement>();
+            suLe.minWidth = 180f; suLe.preferredWidth = 180f; suLe.flexibleWidth = 0f;
         }
 
         private void BuildCitationSlip(Transform parent)
@@ -1791,6 +1842,7 @@ namespace HealthFiles
 
             VerticalLayoutGroup vLay = slip.gameObject.AddComponent<VerticalLayoutGroup>();
             vLay.padding = new RectOffset(18, 18, 12, 12); vLay.spacing = 8;
+            vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
             vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
 
             RectTransform hdr = MakePanel(slip, "CitHdr", Case01Palette.AlertCrimson, false, false);
@@ -1890,7 +1942,8 @@ namespace HealthFiles
         private Button MakeNavIconButton(Transform parent, string name, string iconId, UnityEngine.Events.UnityAction onClick)
         {
             RectTransform rt = MakePanel(parent, "Nav_" + name, new Color(0.14f, 0.18f, 0.25f, 1f), true, true);
-            rt.gameObject.AddComponent<LayoutElement>().minWidth = 38f;
+            LayoutElement le = rt.gameObject.AddComponent<LayoutElement>();
+            le.minWidth = 38f; le.preferredWidth = 38f; le.flexibleWidth = 0f;
             Button btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = rt.GetComponent<Image>();
             btn.onClick.AddListener(onClick);
@@ -1902,7 +1955,8 @@ namespace HealthFiles
         private RectTransform MakeScrollArea(Transform parent, string name, Color bgCol, bool rounded, out ScrollRect scrollRect)
         {
             RectTransform scrollRt = MakePanel(parent, name, bgCol, true, rounded);
-            scrollRt.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            LayoutElement sLe = scrollRt.gameObject.AddComponent<LayoutElement>();
+            sLe.flexibleHeight = 1f; sLe.minHeight = 120f; sLe.preferredHeight = 0f;
             scrollRt.gameObject.AddComponent<RectMask2D>();
 
             scrollRect = scrollRt.gameObject.AddComponent<ScrollRect>();
