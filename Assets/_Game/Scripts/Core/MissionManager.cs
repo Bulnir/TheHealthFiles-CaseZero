@@ -36,6 +36,17 @@ namespace HealthFiles
                 return;
             }
             Instance = this;
+
+            // Auto-bootstrap modular Case 01 systems so existing scenes work without manual prefab edits
+            if (GetComponent<Case01PerformanceOptimizer>() == null) gameObject.AddComponent<Case01PerformanceOptimizer>();
+            if (GetComponent<Case01AudioSynth>() == null) gameObject.AddComponent<Case01AudioSynth>();
+            if (GetComponent<Case01ShiftManager>() == null) gameObject.AddComponent<Case01ShiftManager>();
+            if (GetComponent<Case01BreachMinigame>() == null) gameObject.AddComponent<Case01BreachMinigame>();
+            if (GetComponent<Case01DesktopApps>() == null) gameObject.AddComponent<Case01DesktopApps>();
+            if (GetComponent<Case01ThreatController>() == null) gameObject.AddComponent<Case01ThreatController>();
+            if (GetComponent<Case01WorkstationUI>() == null) gameObject.AddComponent<Case01WorkstationUI>();
+            if (GetComponent<Case01DesktopOS>() == null) gameObject.AddComponent<Case01DesktopOS>();
+            if (GetComponent<Case01HardwarePanel>() == null) gameObject.AddComponent<Case01HardwarePanel>();
         }
 
         private void Start()
@@ -99,8 +110,17 @@ namespace HealthFiles
                     HandleComputerClick();
                     break;
                 case "desk_pc_tower":
-                    SoundManager.Instance?.Play("ui_click", 0.7f);
-                    NotifyStatus("Investigation Workstation PC — Privacy Firewall: ACTIVE | Encrypted Storage: ON | Local Audit Mode Ready.");
+                    if (Case01DesktopOS.Instance != null && (Case01DesktopOS.Instance.IsOpen || Case01DesktopOS.Instance.IsTransitioning))
+                        break;
+                    if (Case01HardwarePanel.Instance != null)
+                    {
+                        Case01HardwarePanel.Instance.OpenPanel();
+                    }
+                    else
+                    {
+                        SoundManager.Instance?.Play("ui_click", 0.7f);
+                        NotifyStatus("Investigation Workstation PC — Privacy Firewall: ACTIVE | Encrypted Storage: ON | Local Audit Mode Ready.");
+                    }
                     break;
                 case "printer_daniel":
                     HandlePrinterClick();
@@ -131,6 +151,7 @@ namespace HealthFiles
                 SetState(MissionState.Alex_AnswerFirstCall);
                 NotifyStatus("Found the Investigation Manual (Source - Evidence - Context)! Now the phone is ringing with Case 01...");
             }
+            OnManualOpened?.Invoke();
             OnBookOpened?.Invoke("manual");
         }
 
@@ -141,10 +162,10 @@ namespace HealthFiles
                 case MissionState.Prologue_SupervisorCall:
                 {
                     string supText =
-                        "\"Welcome to your first day, Investigator. A viral health app called VitaPulse is everywhere today—" +
-                        "some claim it detects serious diseases early, others claim it secretly sells medical records.\n\n" +
-                        "Your job is to investigate the evidence without jumping to conclusions. First, grab the Investigation Manual from the Bookshelf on your right.\"";
-                    OnPhoneCallRequested?.Invoke("Office Supervisor", "supervisor", supText, false);
+                        "\"Good morning, Investigator. I am Director Elena Ferretti. As our Grade III Cyber-Literacy Specialist, the VitaPulse crisis is on your desk—and I expect zero excuses.\n\n" +
+                        "Note: Because I froze IT's firewall upgrade this quarter, the Sandbox browser is catching external adware turbulence. Don't click sketchy links—we have a reputation to protect.\n\n" +
+                        "First, grab the Investigation Manual from the Bookshelf on your right.\"";
+                    OnPhoneCallRequested?.Invoke("Director Elena Ferretti — DHIO", "supervisor", supText, false);
                     SetState(MissionState.Prologue_FindManual);
                     break;
                 }
@@ -171,8 +192,31 @@ namespace HealthFiles
 
                 case MissionState.Alex_InspectBlogAndPolicy:
                 {
-                    string alexHint = DialogueManager.Instance.GetLine("alex", "hint", randomize: true);
-                    OnPhoneCallRequested?.Invoke("Alex Moretti", "alex", alexHint + "\n\n(Inspect the Blog vs Privacy Policy on your Office Computer first!)", false);
+                    var sm = Case01ShiftManager.Instance;
+                    if (sm != null && sm.Phase == ShiftPhase.WaitingSupervisorCall1)
+                    {
+                        string msg =
+                            "\"Adequate morning sweep, Specialist. Two updates—and check your DHIO Mail, IT claims some spoofed phishing messages slipped past our legacy gateway:\n\n" +
+                            "1. DIRECTIVE #44-B (RULE #3): Flag hidden promo codes (e.g. VITA20) and unproven miracle cures as MISLEADING AD.\n" +
+                            "2. EXTERNAL ADWARE: Inspect hover URLs before dismissing pop-ups. If you trigger a breach, fix it yourself in Defender—IT is swamped.\"";
+                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti — Directive #44-B", "supervisor", msg, false);
+                        sm.ResolvePendingSupervisorCall();
+                        NotifyStatus("Rule #3 unlocked! Check DHIO Mail/Chat & Browser to begin Wave 2.");
+                    }
+                    else if (sm != null && sm.Phase == ShiftPhase.WaitingSupervisorCall2)
+                    {
+                        string msg =
+                            "\"My phone is ringing off the hook from the Ministry! Alex Moretti's anonymous blog just crossed 150K shares and it's packed with trackers.\n\n" +
+                            "Clear the final 3 files before 17:00 or I'm reassigning Floor 5 to basement archive duty—and stop blaming my firewall budget!\"";
+                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti — Final Escalation", "supervisor", msg, false);
+                        sm.ResolvePendingSupervisorCall();
+                        NotifyStatus("Wave 3 unlocked! Return to HealthOS to finish the audit before 17:00.");
+                    }
+                    else
+                    {
+                        string alexHint = DialogueManager.Instance.GetLine("alex", "hint", randomize: true);
+                        OnPhoneCallRequested?.Invoke("Alex Moretti", "alex", alexHint + "\n\n(Finish auditing the queue on your Office Computer first!)", false);
+                    }
                     break;
                 }
 
@@ -218,13 +262,15 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("evidence_unlock", 0.75f);
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 12);
                 SetState(MissionState.Alex_InspectBlogAndPolicy);
-                NotifyStatus("Collected Alex's Letter! Click your Office Computer (key 2) to inspect the blog side by side with VitaPulse's Privacy Policy.");
+                Case01ShiftManager.Instance?.UnlockPreShiftReady();
+                NotifyStatus("Collected Alex's Letter! Click your Office Computer (key 2) to start your Case 01 Audit Shift.");
             }
             OnAlexLetterOpened?.Invoke();
         }
 
         private void HandleComputerClick()
         {
+            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen) return;
             // Always open the Office Computer Desktop UI so the monitor always feels alive & responsive!
             OnAlexComputerOpened?.Invoke();
         }
@@ -315,6 +361,15 @@ namespace HealthFiles
         {
             currentState = newState;
             OnMissionChanged?.Invoke(currentState, GetObjectiveText(currentState));
+        }
+
+        public void ResetForCase01Replay()
+        {
+            SetState(MissionState.Alex_InspectBlogAndPolicy);
+            Case01ThreatController.Instance?.ClearAllThreats();
+            Case01ShiftManager.Instance?.RestartFullShift();
+            Case01DesktopOS.Instance?.MinimizeToDesktop(false);
+            NotifyStatus("Case 01 Shift restarted (09:00)! Click your Office Computer to begin.");
         }
 
         public void NotifyStatus(string message)

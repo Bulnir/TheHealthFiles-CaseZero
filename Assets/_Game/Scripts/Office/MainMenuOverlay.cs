@@ -89,13 +89,22 @@ namespace HealthFiles
                 CaseZeroHUD hud = FindFirstObjectByType<CaseZeroHUD>();
                 if (hud != null)
                 {
-                    Canvas[] all = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                    foreach (Canvas c in all)
+                    if (hud.HudCanvasObject != null)
                     {
-                        if (c.gameObject != menuCanvasObj && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                        inGameHudCanvas = hud.HudCanvasObject;
+                    }
+                    else
+                    {
+                        Canvas[] all = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                        foreach (Canvas c in all)
                         {
-                            inGameHudCanvas = c.gameObject;
-                            break;
+                            if (c.gameObject != menuCanvasObj &&
+                                c.renderMode == RenderMode.ScreenSpaceOverlay &&
+                                c.gameObject.name == "CaseZero_HUD_Canvas")
+                            {
+                                inGameHudCanvas = c.gameObject;
+                                break;
+                            }
                         }
                     }
                 }
@@ -170,6 +179,8 @@ namespace HealthFiles
             int maxLevels = Mathf.Max(1, QualitySettings.names.Length);
             int targetIdx = graphicsTier == 0 ? 0 : (graphicsTier == 1 ? maxLevels / 2 : maxLevels - 1);
             QualitySettings.SetQualityLevel(targetIdx, true);
+            QualitySettings.vSyncCount = 1;
+            Case01PerformanceOptimizer.OptimizeSceneLights();
 
             if (Camera.main != null)
             {

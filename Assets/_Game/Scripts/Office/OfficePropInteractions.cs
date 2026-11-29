@@ -103,8 +103,16 @@ namespace HealthFiles
 
                 case "desk_coffee":
                     if (clipSip != null) propAudio.PlayOneShot(clipSip, 0.7f);
-                    MissionManager.Instance?.NotifyStatus(CoffeeQuips[coffeeIdx % CoffeeQuips.Length]);
-                    coffeeIdx++;
+                    if (Case01ShiftManager.Instance != null)
+                    {
+                        var (activated, focusMsg) = Case01ShiftManager.Instance.ActivateCoffeeFocus();
+                        MissionManager.Instance?.NotifyStatus(activated ? focusMsg : focusMsg);
+                    }
+                    else
+                    {
+                        MissionManager.Instance?.NotifyStatus(CoffeeQuips[coffeeIdx % CoffeeQuips.Length]);
+                        coffeeIdx++;
+                    }
                     break;
 
                 case "office_water_cooler":
