@@ -50,6 +50,16 @@
     "usedOnFinalBoard": true
   },
   {
+    "id": "fake_engagement",
+    "title": "Fake Engagement Report",
+    "caseOwner": "sofia",
+    "claim": "Millions of people watched it, so it must be true.",
+    "source": "HealthGram comment audit",
+    "summary": "Many comments on the viral video come from bot-like accounts (new, no photo, copy-paste text). Views and likes measure attention, not medical evidence.",
+    "dhliDomain": "Reliability",
+    "usedOnFinalBoard": false
+  },
+  {
     "id": "permissions_corrected",
     "title": "Privacy Permissions Corrected",
     "caseOwner": "sofia",

@@ -2,31 +2,169 @@
   {
     "npc": "sofia",
     "line_type": "intro",
-    "text": "Have you seen the VitaPulse video? Millions of views! It saved someone's life—I downloaded it and shared it with everyone!",
+    "mode": "",
+    "text": "I shared the VitaPulse video because I thought it was important for people to know about it. It caught my attention when they said it could save lives.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "intro",
+    "mode": "",
+    "text": "It was just an interesting story I found on social media. The video claimed VitaPulse could detect diseases early, which sounds pretty cool.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I just tapped Allow All because it was faster, I didn't really look into what it asked me.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "Well, I just went ahead and allowed all the permissions without thinking too much about it. It seemed like a quick fix at the time.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "All permissions were ticked, I didn't think twice.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "All permissions were ticked automatically, nothing to worry about.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I didn't check her other stuff or look at her profile before posting. It was just a cool new app that caught my eye.",
     "evidence_id": "promo_agreement"
   },
   {
     "npc": "sofia",
     "line_type": "hint",
-    "text": "Millions of people watched it, and the influencer is just sharing a personal experience. It's not even an advertisement!",
+    "mode": "guided",
+    "text": "I just saw it on my feed and thought \"wow\", so I clicked play and shared it. I didn't think about looking at her other stuff before posting.",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I didn't look at her other posts or profile before sharing. It just seemed like such an important message about being healthy!",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "It must've been some influencer or tech guru posting it because they were all so excited about it.",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I think it must've been some random influencer. I haven't looked into it too much though.",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "It was probably some random influencer or something, I'm not sure. But hey, if it worked for them, then maybe it works for others too!",
     "evidence_id": "promo_agreement"
   },
   {
     "npc": "sofia",
     "line_type": "wrong_answer",
-    "text": "Wait, I don't think that proves anything about the video. Check the influencer's profile!",
+    "mode": "guided",
+    "text": "Oh no, I'm lost! It seems like you're showing me some other stuff. How does that connect with the video?",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "wrong_answer",
+    "mode": "guided",
+    "text": "Oh, interesting! That doesn't seem connected at all. Maybe we should ask who created it though.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "I don't understand why this document is relevant.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "It doesn't pertain to the video.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "There doesn't seem to be any connection between the video and this document.",
     "evidence_id": ""
   },
   {
     "npc": "sofia",
     "line_type": "correct_answer",
-    "text": "Oh... a promotional agreement? I didn't realize it was sponsored. Wait—I also tapped 'Allow All' on the app permissions!",
+    "mode": "guided",
+    "text": "Yeah, so she got paid for promoting VitaPulse. I guess I just thought she sounded like she knew what she was talking about. Now I'll make sure to look more closely next time!",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "I didn't realize they were sponsored. I'll definitely look closer next time.",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "Yeah, she was definitely sponsored. But honestly, I don't even bother checking if they're real influencers or not. It's all about getting views!",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "It was sponsored. I didn't look at it.",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "It was sponsored. I didn't check that one either.",
     "evidence_id": "promo_agreement"
   },
   {
     "npc": "sofia",
     "line_type": "clue",
-    "text": "Thanks for fixing my permissions! By the way, did you see that hospital logo in the viral video? Was the hospital really involved?",
+    "mode": "",
+    "text": "Oh wow, that hospital logo! Did they really endorse this? It looks too good to be true.",
+    "evidence_id": "hospital_claim"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "clue",
+    "mode": "",
+    "text": "Oh wow, is that even real? A hospital endorsement on such an app? I can't believe it!",
     "evidence_id": "hospital_claim"
   }
 ]

@@ -1,0 +1,688 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace HealthFiles.WP4
+{
+    /// <summary>
+    /// WP4: "HealthGram", the fictional social network Sofia's viral video lives on.
+    ///
+    /// Investigation (Scenario Case 02, Step 2 + v2 design):
+    ///   1. The viral video "Doctors Missed It, But VitaPulse Saved My Life!" with a live view counter.
+    ///   2. The influencer's profile: the player scrolls back through older posts.
+    ///   3. An older post hides "#ad" at the end of its caption behind "see more", plus a campaign link.
+    ///   4. The campaign link opens the VitaPulse Promotional Agreement -> evidence "promo_agreement".
+    /// Second look (Step 5):
+    ///   5. Re-inspecting the video shows a hospital logo with an endorsement claim -> evidence "hospital_claim".
+    /// </summary>
+    public class SofiaSocialApp : MonoBehaviour
+    {
+        public enum AppMode
+        {
+            ReadOnly,     // browsing only, nothing can be collected
+            Investigate,  // promo agreement can be collected
+            SecondLook    // hospital logo can be inspected and collected
+        }
+
+        private const string Handle = "@giulia.glows";
+        private const string VideoTitle = "Doctors Missed It, But VitaPulse Saved My Life!";
+
+        private RectTransform contentArea;
+        private RectTransform scrollContent;
+        private Text topBarViews;
+        private Text topBarTimer;
+        private Text videoViewsText;
+
+        private AppMode mode = AppMode.ReadOnly;
+        private bool oldPostExpanded;
+        private bool viewsRunning = true;
+        private double views = 1204330;
+        private float viewsPerSecond = 2300f;
+
+        // Animated "reel": the viral video plays as captions over changing colours (no video file needed)
+        private static readonly string[] ReelCaptions =
+        {
+            "POV: three doctors told me I was \"totally fine\"",
+            "Then my VitaPulse app sent me an alert...",
+            "I got checked. They found it EARLY.",
+            "VitaPulse literally saved my life.",
+            "Not sponsored! Just my story.",
+            "Link in bio. Download it NOW!"
+        };
+        private static readonly Color[] ReelColors =
+        {
+            new Color(0.20f, 0.12f, 0.30f, 1f),
+            new Color(0.35f, 0.16f, 0.45f, 1f),
+            new Color(0.55f, 0.20f, 0.38f, 1f),
+            new Color(0.80f, 0.33f, 0.36f, 1f),
+            new Color(0.45f, 0.27f, 0.75f, 1f),
+            new Color(0.93f, 0.40f, 0.38f, 1f)
+        };
+        private const float ReelStepSeconds = 2.6f;
+        private Image reelBackground;
+        private Text reelCaption;
+        private RectTransform reelProgress;
+        private GameObject reelPlayOverlay;
+        private bool reelPlaying;
+        private float reelTime;
+
+        // Investigation notes (checklist on the right): tells the player what to do next
+        private Text notesText;
+        private bool watchedReel;
+        private bool openedProfile;
+
+        private GameObject reelLogo;   // second look: hospital logo, visible only in two frames of the reel
+
+        // Vito's trap pop-ups (v2 rival). Clicking the trap button = citation; 3 open pop-ups = citation.
+        private class PopupDef
+        {
+            public string Title, Body, TrapLabel, TrapReason;
+            public PopupDef(string t, string b, string trap, string reason) { Title = t; Body = b; TrapLabel = trap; TrapReason = reason; }
+        }
+        private static readonly PopupDef[] Popups =
+        {
+            new PopupDef("Vito  ·  VitaPulse", "Your friends are already on VitaPulse! Sync your contacts to find them!", "Sync contacts",
+                         "You synced the office contacts with VitaPulse."),
+            new PopupDef("HEALTH ALERT", "Your heart rate looks unusual! Tap to fix it with VitaPulse Premium.", "Fix now",
+                         "You fell for a scareware health alert."),
+            new PopupDef("Sponsored  ·  @giulia.glows", "Giulia's favourite app: 50% off VitaPulse Premium with code GLOW50!", "Get offer",
+                         "You clicked a hidden ad while investigating hidden ads."),
+            new PopupDef("Vito  ·  VitaPulse", "Stop investigating and claim your FREE full-body scan instead! :)", "Claim free scan",
+                         "You gave your email to a 'free scan' pop-up.")
+        };
+        private const int MaxOpenPopups = 3;
+        private RectTransform popupLayer;
+        private int openPopups;
+        private int popupCursor;
+        private float popupTimer;
+        private bool popupsEnabled;
+        private bool popupsPaused;
+        private float popupInterval = 18f;
+        private Action<string> onTrapClicked;
+        private Action onPopupOverflow;
+
+        private Action onPromoCollected;
+        private Action onHospitalCollected;
+        private Action onIrrelevantClick;
+
+        public bool IsOpen => gameObject.activeSelf;
+
+        /// <summary>Current view count of the viral video (for the shift slip).</summary>
+        public long CurrentViews => (long)views;
+
+        public static SofiaSocialApp Create(Transform canvasRoot)
+        {
+            RectTransform dim = WP4UI.MakePanel(canvasRoot, "SofiaSocialApp", new Color(0f, 0f, 0f, 0.55f));
+            WP4UI.Fill(dim);
+            SofiaSocialApp app = dim.gameObject.AddComponent<SofiaSocialApp>();
+            app.Build(dim);
+            dim.gameObject.SetActive(false);
+            return app;
+        }
+
+        /// <summary>Opens the app in a mode. Callbacks fire when evidence is collected.</summary>
+        public void Open(AppMode openMode, Action promoCollected, Action hospitalCollected, Action irrelevantClick)
+        {
+            if (openMode == AppMode.SecondLook && mode != AppMode.SecondLook) watchedReel = false; // "play it again"
+            mode = openMode;
+            onPromoCollected = promoCollected;
+            onHospitalCollected = hospitalCollected;
+            onIrrelevantClick = irrelevantClick;
+            gameObject.SetActive(true);
+            transform.SetAsLastSibling();
+            ShowVideo();
+            RefreshNotes();
+        }
+
+        public void Close()
+        {
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Stops the view counter (after Sofia's objection the video stops spreading).</summary>
+        public void StopViews()
+        {
+            viewsRunning = false;
+        }
+
+        /// <summary>Makes the video spread faster (for example when the soft timer runs out).</summary>
+        public void BoostViews(double extraViews, float newRate)
+        {
+            views += extraViews;
+            viewsPerSecond = newRate;
+        }
+
+        /// <summary>
+        /// Turns Vito's pop-ups on or off (only during the investigation). trap = a trap button was clicked (reason);
+        /// overflow = the player let 3 pop-ups pile up.
+        /// </summary>
+        public void ConfigurePopups(bool enabled, float intervalSeconds, Action<string> trap, Action overflow)
+        {
+            popupsEnabled = enabled;
+            popupInterval = Mathf.Max(6f, intervalSeconds);
+            onTrapClicked = trap;
+            onPopupOverflow = overflow;
+            popupTimer = popupInterval * 0.5f; // first pop-up comes a bit sooner
+            if (!enabled) ClearPopups();
+        }
+
+        /// <summary>Caffeine Focus pauses pop-ups.</summary>
+        public void PausePopups(bool paused)
+        {
+            popupsPaused = paused;
+        }
+
+        public void ClearPopups()
+        {
+            if (popupLayer != null) WP4UI.Clear(popupLayer);
+            openPopups = 0;
+        }
+
+        /// <summary>The case controller writes the soft-timer text here ("" hides it).</summary>
+        public void SetTimerText(string text)
+        {
+            if (topBarTimer != null) topBarTimer.text = text;
+        }
+
+        private void Update()
+        {
+            UpdateReel();
+            UpdatePopups();
+            if (!viewsRunning) return;
+            views += viewsPerSecond * Time.deltaTime;
+            string v = ((long)views).ToString("N0");
+            if (topBarViews != null) topBarViews.text = $"Viral video: <b>{v}</b> views";
+            if (videoViewsText != null) videoViewsText.text = $"{v} views  ·  shared 214,880 times";
+        }
+
+        // ------------------------------------------------------------------ building
+
+        private void Build(RectTransform root)
+        {
+            RectTransform window = WP4UI.MakePanel(root, "Window", WP4UI.SocialBg);
+            WP4UI.Center(window, new Vector2(980f, 640f));
+
+            // Top bar: app name, live view counter, soft timer, close button
+            RectTransform bar = WP4UI.MakePanel(window, "TopBar", WP4UI.SocialViolet, false);
+            WP4UI.TopBand(bar, 52f);
+
+            Text logo = WP4UI.MakeText(bar, "<b>HealthGram</b>", 22, Color.white, TextAnchor.MiddleLeft);
+            logo.rectTransform.anchorMin = new Vector2(0f, 0f);
+            logo.rectTransform.anchorMax = new Vector2(0.25f, 1f);
+            logo.rectTransform.offsetMin = new Vector2(16f, 0f);
+            logo.rectTransform.offsetMax = Vector2.zero;
+
+            topBarViews = WP4UI.MakeText(bar, "", 14, Color.white, TextAnchor.MiddleCenter);
+            topBarViews.rectTransform.anchorMin = new Vector2(0.25f, 0f);
+            topBarViews.rectTransform.anchorMax = new Vector2(0.6f, 1f);
+            topBarViews.rectTransform.offsetMin = topBarViews.rectTransform.offsetMax = Vector2.zero;
+
+            topBarTimer = WP4UI.MakeText(bar, "", 14, new Color(1f, 0.85f, 0.6f, 1f), TextAnchor.MiddleCenter);
+            topBarTimer.rectTransform.anchorMin = new Vector2(0.6f, 0f);
+            topBarTimer.rectTransform.anchorMax = new Vector2(0.86f, 1f);
+            topBarTimer.rectTransform.offsetMin = topBarTimer.rectTransform.offsetMax = Vector2.zero;
+
+            Button close = WP4UI.MakeButton(bar, "Close", WP4UI.SocialCoral, Color.white, Close, 34f);
+            RectTransform cr = close.GetComponent<RectTransform>();
+            cr.anchorMin = cr.anchorMax = new Vector2(1f, 0.5f);
+            cr.pivot = new Vector2(1f, 0.5f);
+            cr.sizeDelta = new Vector2(110f, 34f);
+            cr.anchoredPosition = new Vector2(-12f, 0f);
+
+            contentArea = WP4UI.MakeEmpty(window, "ContentArea");
+            contentArea.anchorMin = Vector2.zero;
+            contentArea.anchorMax = Vector2.one;
+            contentArea.offsetMin = new Vector2(0f, 0f);
+            contentArea.offsetMax = new Vector2(-270f, -52f);
+
+            RectTransform notes = WP4UI.MakePanel(window, "InvestigationNotes", WP4UI.PaperBase);
+            notes.anchorMin = new Vector2(1f, 0f);
+            notes.anchorMax = new Vector2(1f, 1f);
+            notes.pivot = new Vector2(1f, 0.5f);
+            notes.sizeDelta = new Vector2(270f, -52f);
+            notes.anchoredPosition = new Vector2(0f, -26f);
+            notesText = WP4UI.MakeText(notes, "", 14, WP4UI.InkPrimary);
+            WP4UI.Fill(notesText.rectTransform, 16f);
+            scrollContent = WP4UI.MakeScrollArea(contentArea, WP4UI.SocialBg, 10, 18);
+
+            // Pop-ups float above the feed
+            popupLayer = WP4UI.MakeEmpty(window, "PopupLayer");
+            WP4UI.Fill(popupLayer);
+        }
+
+        // ------------------------------------------------------------------ Vito's pop-ups
+
+        private void UpdatePopups()
+        {
+            if (!popupsEnabled || popupsPaused || mode != AppMode.Investigate || popupLayer == null) return;
+            popupTimer -= Time.deltaTime;
+            if (popupTimer > 0f) return;
+            popupTimer = popupInterval;
+            SpawnPopup();
+        }
+
+        private void SpawnPopup()
+        {
+            PopupDef def = Popups[popupCursor % Popups.Length];
+            int slot = popupCursor % 3;
+            popupCursor++;
+
+            RectTransform card = WP4UI.MakePanel(popupLayer, "Popup", new Color(1f, 1f, 1f, 0.98f));
+            card.anchorMin = card.anchorMax = new Vector2(1f, 0f);
+            card.pivot = new Vector2(1f, 0f);
+            card.sizeDelta = new Vector2(330f, 150f);
+            card.anchoredPosition = new Vector2(-290f - slot * 26f, 20f + slot * 70f);
+            card.gameObject.AddComponent<Outline>().effectColor = new Color(0.45f, 0.27f, 0.75f, 0.9f);
+
+            Text t = WP4UI.MakeText(card, $"<b>{def.Title}</b>\n{def.Body}", 14, WP4UI.SocialInk);
+            RectTransform tr = t.rectTransform;
+            tr.anchorMin = Vector2.zero;
+            tr.anchorMax = Vector2.one;
+            tr.offsetMin = new Vector2(14f, 52f);
+            tr.offsetMax = new Vector2(-40f, -10f);
+
+            GameObject cardGo = card.gameObject;
+            Button x = WP4UI.MakeButton(card, "x", WP4UI.PaperCard, WP4UI.SocialInk, () =>
+            {
+                // Correct reaction: close it without clicking the offer
+                WP4Audio.Play("ui_click", 0.4f);
+                cardGo.SetActive(false);
+                Destroy(cardGo);
+                openPopups = Mathf.Max(0, openPopups - 1);
+            }, 26f);
+            RectTransform xr = x.GetComponent<RectTransform>();
+            xr.anchorMin = xr.anchorMax = new Vector2(1f, 1f);
+            xr.pivot = new Vector2(1f, 1f);
+            xr.sizeDelta = new Vector2(26f, 26f);
+            xr.anchoredPosition = new Vector2(-8f, -8f);
+
+            string reason = def.TrapReason;
+            Button trap = WP4UI.MakeButton(card, def.TrapLabel, WP4UI.SocialViolet, Color.white, () =>
+            {
+                cardGo.SetActive(false);
+                Destroy(cardGo);
+                openPopups = Mathf.Max(0, openPopups - 1);
+                onTrapClicked?.Invoke(reason);
+            }, 34f);
+            RectTransform trr = trap.GetComponent<RectTransform>();
+            trr.anchorMin = new Vector2(0f, 0f);
+            trr.anchorMax = new Vector2(1f, 0f);
+            trr.pivot = new Vector2(0.5f, 0f);
+            trr.offsetMin = new Vector2(14f, 12f);
+            trr.offsetMax = new Vector2(-14f, 46f);
+
+            openPopups++;
+            WP4Audio.Play("ui_click", 0.6f);
+            if (openPopups >= MaxOpenPopups)
+            {
+                ClearPopups();
+                onPopupOverflow?.Invoke();
+            }
+        }
+
+        private void ResetScroll()
+        {
+            WP4UI.Clear(scrollContent);
+            scrollContent.anchoredPosition = Vector2.zero;
+            videoViewsText = null;
+            reelCaption = null;
+            reelLogo = null;
+            reelPlaying = false;
+        }
+
+        // ------------------------------------------------------------------ investigation notes
+
+        private void RefreshNotes()
+        {
+            if (notesText == null) return;
+            bool guided = PersonalizationManager.Instance != null &&
+                          PersonalizationManager.Instance.IsGuidedMode(DhliDomain.Reliability);
+            bool promo = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("promo_agreement");
+            bool hospital = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("hospital_claim");
+
+            string title = "<b>INVESTIGATION NOTES</b>\n<size=12>Case 02 · Sofia Romano</size>\n\n";
+            string body;
+            string hint = "";
+
+            if (mode == AppMode.SecondLook)
+            {
+                body = Task(watchedReel, "Play the viral video again") +
+                       Task(hospital, "Spot what appears in the corner and click it") +
+                       Task(hospital, "Collect it as evidence");
+                if (!hospital) hint = "It only shows up for a few seconds in the middle of the video.";
+            }
+            else if (mode == AppMode.Investigate)
+            {
+                body = Task(watchedReel, "Watch the viral video") +
+                       Task(openedProfile, "Open the creator's profile") +
+                       Task(oldPostExpanded, "Scroll back to her older posts") +
+                       Task(promo, "Find out who paid for the video");
+                if (!watchedReel) hint = "Press PLAY on the video.";
+                else if (!openedProfile) hint = "Who is @giulia.glows? Open her profile under the video.";
+                else if (!oldPostExpanded) hint = "Scroll down. An older post about working with a \"health-tech team\" is cut off: press \"see more\".";
+                else if (!promo) hint = "The full caption has a campaign link. Open it.";
+                else hint = "Done here. Call Sofia back with your evidence.";
+            }
+            else
+            {
+                body = "Nothing to collect here right now.";
+            }
+
+            // Guided players always see the hint; others only once they are past the first step
+            bool showHint = !string.IsNullOrEmpty(hint) && (guided || mode == AppMode.SecondLook || watchedReel);
+            notesText.text = title + body + (showHint ? $"\n<color=#7D2629><b>Next:</b> {hint}</color>" : "") +
+                             "\n\n<size=12><i>Close the pop-ups with x. Never click their offers!</i></size>";
+        }
+
+        private static string Task(bool done, string text)
+        {
+            return done ? $"<color=#2B5E4C>[x]  <i>{text}</i></color>\n" : $"[  ]  {text}\n";
+        }
+
+        // ------------------------------------------------------------------ the reel
+
+        private void UpdateReel()
+        {
+            if (!reelPlaying || reelCaption == null) return;
+
+            reelTime += Time.deltaTime;
+            float total = ReelStepSeconds * ReelCaptions.Length;
+            if (reelTime >= total)
+            {
+                // End of the reel: back to the first frame with the PLAY button
+                reelPlaying = false;
+                reelTime = 0f;
+                SetReelFrame(0);
+                reelProgress.anchorMax = new Vector2(0f, 1f);
+                reelPlayOverlay.SetActive(true);
+                return;
+            }
+
+            SetReelFrame(Mathf.Min((int)(reelTime / ReelStepSeconds), ReelCaptions.Length - 1));
+            reelProgress.anchorMax = new Vector2(reelTime / total, 1f);
+        }
+
+        private void SetReelFrame(int index)
+        {
+            reelCaption.text = ReelCaptions[index];
+            reelBackground.color = ReelColors[index % ReelColors.Length];
+            // Second look: the hospital logo appears only in frames 3 and 4 (index 2 and 3). Click it while it's there!
+            if (reelLogo != null) reelLogo.SetActive(index == 2 || index == 3); // pause on it to read it calmly
+        }
+
+        private void StartReel()
+        {
+            WP4Audio.Play("ui_click", 0.5f);
+            reelPlaying = true;
+            reelPlayOverlay.SetActive(false);
+            watchedReel = true;
+            RefreshNotes();
+        }
+
+        private void PauseReel()
+        {
+            if (!reelPlaying) return;
+            reelPlaying = false;
+            reelPlayOverlay.SetActive(true);
+        }
+
+        /// <summary>Builds the 9:16-style reel player inside the video frame.</summary>
+        private void BuildReel(RectTransform frame)
+        {
+            reelBackground = frame.GetComponent<Image>();
+            reelBackground.color = ReelColors[0];
+            reelTime = 0f;
+            reelPlaying = false;
+
+            // Clicking the playing video pauses it
+            Button pause = frame.gameObject.AddComponent<Button>();
+            pause.transition = Selectable.Transition.None;
+            pause.onClick.AddListener(PauseReel);
+
+            Text creator = WP4UI.MakeText(frame, "<b>@giulia.glows</b>   ·   Reel", 13, new Color(1f, 1f, 1f, 0.85f));
+            RectTransform cr = creator.rectTransform;
+            cr.anchorMin = new Vector2(0f, 1f);
+            cr.anchorMax = new Vector2(1f, 1f);
+            cr.pivot = new Vector2(0f, 1f);
+            cr.offsetMin = new Vector2(14f, -34f);
+            cr.offsetMax = new Vector2(-280f, -10f);
+
+            reelCaption = WP4UI.MakeText(frame, ReelCaptions[0], 28, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            WP4UI.Fill(reelCaption.rectTransform, 40f);
+            Shadow shadow = reelCaption.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.6f);
+            shadow.effectDistance = new Vector2(2f, -2f);
+
+            RectTransform track = WP4UI.MakePanel(frame, "ProgressTrack", new Color(1f, 1f, 1f, 0.25f), false);
+            WP4UI.BottomBand(track, 6f, 10f);
+            track.offsetMin = new Vector2(14f, track.offsetMin.y);
+            track.offsetMax = new Vector2(-14f, track.offsetMax.y);
+            reelProgress = WP4UI.MakePanel(track, "ProgressFill", Color.white, false);
+            reelProgress.anchorMin = new Vector2(0f, 0f);
+            reelProgress.anchorMax = new Vector2(0f, 1f);
+            reelProgress.offsetMin = Vector2.zero;
+            reelProgress.offsetMax = Vector2.zero;
+
+            Button play = WP4UI.MakeButton(frame, "PLAY", new Color(0f, 0f, 0f, 0.45f), Color.white, StartReel, 250f, 44);
+            WP4UI.Fill(play.GetComponent<RectTransform>());
+            reelPlayOverlay = play.gameObject;
+        }
+
+        private Text AddText(Transform parent, string text, int size, Color color, float height = -1f)
+        {
+            Text t = WP4UI.MakeText(parent, text, size, color);
+            if (height > 0f) WP4UI.SetLayout(t.gameObject, height);
+            return t;
+        }
+
+        private RectTransform AddRow(Transform parent, float height)
+        {
+            RectTransform row = WP4UI.MakeEmpty(parent, "Row");
+            WP4UI.AddHorizontal(row.gameObject, 10);
+            WP4UI.SetLayout(row.gameObject, height);
+            return row;
+        }
+
+        // ------------------------------------------------------------------ views
+
+        private void ShowVideo()
+        {
+            ResetScroll();
+
+            if (mode == AppMode.SecondLook)
+            {
+                AddText(scrollContent, "<i>Second look: play the video again and watch every corner. Something appears for just a moment. Click it!</i>",
+                        14, WP4UI.AccentOchre, 22f);
+            }
+
+            // Fake video frame
+            RectTransform frame = WP4UI.MakePanel(scrollContent, "VideoFrame", ReelColors[0]);
+            WP4UI.SetLayout(frame.gameObject, 250f);
+            BuildReel(frame);
+
+            if (mode == AppMode.SecondLook)
+            {
+                // The hospital logo in the corner of the frame (only noticed on the second look)
+                Button logo = WP4UI.MakeButton(frame, "[+]  San Rocco Hospital  ·  ENDORSED", new Color(1f, 1f, 1f, 0.92f),
+                                               new Color(0.10f, 0.35f, 0.55f, 1f), ShowHospitalDetail, 30f, 12);
+                RectTransform lr = logo.GetComponent<RectTransform>();
+                lr.anchorMin = lr.anchorMax = new Vector2(1f, 1f);
+                lr.pivot = new Vector2(1f, 1f);
+                lr.sizeDelta = new Vector2(250f, 30f);
+                lr.anchoredPosition = new Vector2(-10f, -10f);
+                reelLogo = logo.gameObject;
+                reelLogo.SetActive(false);
+            }
+
+            AddText(scrollContent, $"<b>{VideoTitle}</b>", 20, WP4UI.SocialInk, 28f);
+            AddText(scrollContent, $"{Handle}  ·  1.8M followers  ·  posted today", 14, WP4UI.SocialMuted, 20f);
+            videoViewsText = AddText(scrollContent, "", 14, WP4UI.SocialViolet, 20f);
+
+            RectTransform desc = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard);
+            AddText(desc, "Doctors told me I was fine. VitaPulse told me to get checked. Not sponsored, just my story! " +
+                          "Download link in bio. #health #wellness #lifesaver", 15, WP4UI.SocialInk);
+
+            RectTransform row = AddRow(scrollContent, 38f);
+            WP4UI.MakeButton(row, $"Open {Handle} profile", WP4UI.SocialViolet, Color.white, ShowProfile, 38f);
+            WP4UI.MakeButton(row, "Share", WP4UI.PaperCard, WP4UI.SocialInk, () =>
+            {
+                onIrrelevantClick?.Invoke();
+                Toast("You don't share it. You're here to check it.");
+            }, 38f);
+
+            AddText(scrollContent, "<b>Top comments</b>", 15, WP4UI.SocialInk, 22f);
+            AddComment("@marta_runs", "OMG downloading right now");
+            AddComment("@luca.b", "my aunt says doctors hate this app lol");
+            AddComment("@fitwithfede", "1M+ views can't be wrong!!");
+        }
+
+        private void AddComment(string user, string text)
+        {
+            RectTransform c = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 2, 10);
+            AddText(c, $"<b>{user}</b>  {text}", 14, WP4UI.SocialInk);
+        }
+
+        private void ShowProfile()
+        {
+            ResetScroll();
+            openedProfile = true;
+            RefreshNotes();
+
+            RectTransform top = AddRow(scrollContent, 34f);
+            WP4UI.MakeButton(top, "< Back to video", WP4UI.PaperCard, WP4UI.SocialInk, ShowVideo, 34f);
+            WP4UI.MakeEmpty(top, "Spacer");
+
+            RectTransform head = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 4, 14);
+            AddText(head, $"<b>Giulia Vale</b>   <color=#73737F>{Handle}</color>", 20, WP4UI.SocialInk);
+            AddText(head, "1.8M followers  ·  312 posts", 14, WP4UI.SocialMuted);
+            AddText(head, "Wellness  |  real talk  |  no filters  |  not an ad account", 14, WP4UI.SocialInk);
+
+            AddText(scrollContent, "<b>Posts</b>  <color=#73737F>(newest first, scroll down for older posts)</color>",
+                    15, WP4UI.SocialInk, 22f);
+
+            AddPost("Today", $"VIDEO: {VideoTitle}", "Watch", ShowVideo);
+            AddPost("3 days ago", "My 6am smoothie routine. Spinach, mango and a lot of optimism.", null, null);
+            AddPost("2 weeks ago", "Big things coming... can't tell you yet!", null, null);
+            AddOldPartnerPost();
+            AddPost("6 weeks ago", "Leg day. Send help.", null, null);
+            AddPost("2 months ago", "Reading labels at the supermarket like it's a thriller novel.", null, null);
+        }
+
+        private void AddPost(string when, string caption, string buttonLabel, Action buttonAction)
+        {
+            RectTransform card = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 6, 12);
+            AddText(card, when, 12, WP4UI.SocialMuted);
+            AddText(card, caption, 15, WP4UI.SocialInk);
+            if (buttonLabel != null)
+            {
+                Button b = WP4UI.MakeButton(card, buttonLabel, WP4UI.SocialViolet, Color.white, buttonAction, 32f);
+                WP4UI.SetLayout(b.gameObject, 32f);
+            }
+        }
+
+        /// <summary>The older post that hides "#ad" behind "see more" and links to the campaign.</summary>
+        private void AddOldPartnerPost()
+        {
+            RectTransform card = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 6, 12);
+            AddText(card, "5 weeks ago", 12, WP4UI.SocialMuted);
+
+            if (!oldPostExpanded)
+            {
+                AddText(card, "So excited to start working with an amazing health-tech team! They really care about...", 15, WP4UI.SocialInk);
+                WP4UI.MakeButton(card, "see more", WP4UI.PaperCard, WP4UI.SocialViolet, () =>
+                {
+                    oldPostExpanded = true;
+                    RefreshNotes();
+                    WP4Audio.Play("ui_click", 0.5f);
+                    ShowProfile();
+                }, 30f);
+                return;
+            }
+
+            AddText(card, "So excited to start working with an amazing health-tech team! They really care about " +
+                          "your health and about creators like me. More soon!", 15, WP4UI.SocialInk);
+            AddText(card, "#wellness #health #selfcare #morningroutine #glow #techlife #motivation #VitaPulsePartner <b>#ad</b>",
+                    14, WP4UI.SocialViolet);
+            WP4UI.MakeButton(card, "Campaign link:  vitapulse.med/partners/giulia", WP4UI.SocialViolet, Color.white, ShowAgreement, 32f);
+        }
+
+        private void ShowAgreement()
+        {
+            ResetScroll();
+            RectTransform top = AddRow(scrollContent, 34f);
+            WP4UI.MakeButton(top, "< Back to profile", WP4UI.PaperCard, WP4UI.SocialInk, ShowProfile, 34f);
+            WP4UI.MakeEmpty(top, "Spacer");
+
+            AddText(scrollContent, "vitapulse.med/partners/giulia", 13, WP4UI.SocialMuted, 18f);
+
+            RectTransform doc = WP4UI.MakeCard(scrollContent, WP4UI.PaperWhite, 8, 22);
+            AddText(doc, "<b>VITAPULSE CREATOR PARTNERSHIP AGREEMENT</b>", 18, WP4UI.InkPrimary);
+            AddText(doc, "<b>Partner:</b> Giulia Vale (@giulia.glows)\n" +
+                         "<b>Term:</b> 3 months\n" +
+                         "<b>Deliverables:</b> 3 short videos about the creator's personal experience with VitaPulse; app link in bio.\n" +
+                         "<b>Payment:</b> EUR 12,000, plus EUR 500 for every 100,000 views.\n" +
+                         "<b>Messaging:</b> videos should present VitaPulse as a personal story.\n" +
+                         "<b>Signed:</b> VitaPulse Marketing Team",
+                    15, WP4UI.InkPrimary);
+
+            AddText(scrollContent, "<i>Investigator note: a paid partnership matters when you judge how independent the video is. " +
+                                   "It does not prove that every claim in the video is false.</i>", 14, WP4UI.AccentOchre);
+
+            bool collected = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("promo_agreement");
+            if (mode == AppMode.Investigate && !collected)
+            {
+                Button b = WP4UI.MakeButton(scrollContent, "Collect evidence:  VitaPulse Promotional Agreement",
+                                            WP4UI.AccentSage, Color.white, () =>
+                                            {
+                                                onPromoCollected?.Invoke();
+                                                ShowAgreement();
+                                                RefreshNotes();
+                                            }, 40f);
+                WP4UI.SetLayout(b.gameObject, 40f);
+            }
+            else if (collected)
+            {
+                AddText(scrollContent, "<b>In your evidence inventory.</b>", 14, WP4UI.AccentSage, 22f);
+            }
+        }
+
+        private void ShowHospitalDetail()
+        {
+            ResetScroll();
+            RectTransform top = AddRow(scrollContent, 34f);
+            WP4UI.MakeButton(top, "< Back to video", WP4UI.PaperCard, WP4UI.SocialInk, ShowVideo, 34f);
+            WP4UI.MakeEmpty(top, "Spacer");
+
+            RectTransform zoom = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 8, 18);
+            AddText(zoom, "<b>Zoom: top-right corner of the video</b>", 17, WP4UI.SocialInk);
+            AddText(zoom, "A small logo: \"San Rocco Hospital  ·  ENDORSED\".\n" +
+                          "No link. No statement from the hospital. No date. Nothing in the caption mentions the hospital.",
+                    15, WP4UI.SocialInk);
+
+            AddText(scrollContent, "<i>Investigator note: a logo and the word \"endorsed\" are not proof that the hospital was involved. " +
+                                   "The claim has to be checked against official sources.</i>", 14, WP4UI.AccentOchre);
+
+            bool collected = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("hospital_claim");
+            if (mode == AppMode.SecondLook && !collected)
+            {
+                Button b = WP4UI.MakeButton(scrollContent, "Collect evidence:  Viral Video - Hospital Endorsement Claim",
+                                            WP4UI.AccentSage, Color.white, () =>
+                                            {
+                                                onHospitalCollected?.Invoke();
+                                                ShowHospitalDetail();
+                                                RefreshNotes();
+                                            }, 40f);
+                WP4UI.SetLayout(b.gameObject, 40f);
+            }
+            else if (collected)
+            {
+                AddText(scrollContent, "<b>In your evidence inventory.</b>", 14, WP4UI.AccentSage, 22f);
+            }
+        }
+
+        private void Toast(string message)
+        {
+            AddText(scrollContent, $"<i>{message}</i>", 13, WP4UI.AccentOchre, 20f);
+        }
+    }
+}

@@ -1,0 +1,1078 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace HealthFiles.WP4
+{
+    /// <summary>
+    /// WP4: runs Case 02 (Sofia Romano: The Viral Trap), following the agreed game flow
+    /// ("Case 02 · Sofia Romano: The Viral Trap · Game flow proposal", 29 Nov 2026).
+    ///
+    ///   Rules            Bridge from Alex's case: two new MDHA manual pages (Rule #7 popularity, Rule #8 permissions).
+    ///   FirstCall        The phone rings until answered. Sofia (spin class) sends the viral video and hangs up.
+    ///   InvestigateVideo Act 1: HealthGram reel, profile, older posts, hidden #ad -> "promo_agreement".
+    ///                    Timed: the video keeps spreading.
+    ///   AuditComments    Act 2: label 10 comments Real or Bot (timed) -> "fake_engagement".
+    ///   Interrogation    Act 3: Sofia's patience bar, 2 rounds. Round 1 "Millions watched it!" -> fake_engagement.
+    ///                    Vito interrupts to defend the video. Round 2 "It's not even an ad!" -> promo_agreement.
+    ///   FixPermissions   Act 4: phone settings puzzle with Vito's pleas and a live data leak -> "permissions_corrected".
+    ///   LinkToAlex       Act 5a: connect "Allow All" to Alex's Section 4.2 ("policy_42").
+    ///   SecondLook       Act 5b: Sofia calls again; the hospital logo is visible only in two frames of the reel
+    ///                    -> "hospital_claim".
+    ///   Complete         Shift slip (grade S/A/B/C, DHLI, views stopped, data leaked) -> MissionManager Daniel_Ready.
+    ///
+    /// Pressure (SofiaShift): clock continuing from Alex's case with a 20:00 deadline, Rumor Meter, Caffeine Focus.
+    /// Mistakes raise the Rumor Meter and lower the grade; the case never fails.
+    ///
+    /// Shared systems: EvidenceManager, PersonalizationManager, MissionManager, WP1 lines (SofiaLines).
+    /// Integration: creates itself in any scene with a MissionManager and starts at MissionState.Sofia_Ready.
+    /// The Case 02 bar gives Phone / Computer / Coffee / Manual / Sound buttons until WP3 adds this hook as the first
+    /// line of MissionManager.HandleInteractableClicked:
+    ///   if (HealthFiles.WP4.SofiaCaseController.Instance != null &&
+    ///       HealthFiles.WP4.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
+    /// </summary>
+    public class SofiaCaseController : MonoBehaviour
+    {
+        public enum Step
+        {
+            NotStarted,
+            Rules,
+            FirstCall,
+            InvestigateVideo,
+            AuditComments,
+            Interrogation,
+            FixPermissions,
+            LinkToAlex,
+            SecondLook,
+            Complete
+        }
+
+        public static SofiaCaseController Instance { get; private set; }
+
+        public Step CurrentStep { get; private set; } = Step.NotStarted;
+        public SofiaShift Shift { get; private set; }
+
+        public event Action<Step> OnStepChanged;
+        public event Action OnSofiaCaseCompleted;
+
+        [Tooltip("Start automatically when MissionManager reaches Sofia_Ready.")]
+        [SerializeField] private bool autoStartOnSofiaReady = true;
+
+        [Tooltip("Show the Case 02 bar with Phone / Computer / Coffee / Manual / Sound buttons.")]
+        [SerializeField] private bool showActionBar = true;
+
+        [Tooltip("Seconds before the viral video goes fully viral (x1.5 for Guided players).")]
+        [SerializeField] private float spreadSeconds = 150f;
+
+        [Tooltip("Seconds for the comment audit (x1.5 for Guided players).")]
+        [SerializeField] private float commentAuditSeconds = 75f;
+
+        [Tooltip("Seconds before a slow permissions fix counts as a mistake (x1.5 for Guided players).")]
+        [SerializeField] private float permissionsSeconds = 60f;
+
+        private const string Npc = "sofia";
+        private const string SofiaName = "Sofia Romano";
+        private const string VitoName = "Vito  ·  VitaPulse assistant";
+#if UNITY_EDITOR
+        public const string AutoSofiaSessionKey = "WP4_AutoStartSofiaInOffice";
+#endif
+
+        private Canvas canvas;
+        private SofiaCallPanel call;
+        private SofiaSocialApp social;
+        private SofiaCommentSorter sorter;
+        private SofiaPermissionsPanel permissions;
+        private SoftTimer spreadTimer;
+
+        private GameObject actionBar;
+        private Text objectiveText;
+        private Text muteLabel;
+        private GameObject shiftStrip;
+        private Text shiftText;
+        private RectTransform rumorFill;
+        private Image rumorFillImage;
+        private Text rumorLabel;
+        private Text toastText;
+        private float toastHideTime;
+        private GameObject splash;
+        private GameObject mistakeSlip;
+        private Text mistakeText;
+        private float mistakeHideTime;
+        private GameObject rulesPanel;
+        private Text rulesButtonLabel;
+        private GameObject linkPanel;
+        private RectTransform linkButtons;
+        private Text linkFeedback;
+        private GameObject summaryPanel;
+        private Text summaryText;
+
+        private bool subscribed;
+        private bool incomingCall;      // phone is ringing and waiting to be answered
+
+        // Interrogation state
+        private int round;              // 0 = popularity, 1 = "not an ad"
+        private float patience = 1f;
+        private float roundGrace;       // seconds before patience starts to drain in a round
+        private bool awaitingAnswer;
+        private bool pressedRound0;
+        private const float ReadingGrace = 6f;   // seconds to read after Sofia stops typing
+
+        // Permissions state
+        private float permissionsTime;
+        private bool permissionsSlowCounted;
+        private int leakedDataPoints;
+
+        // ------------------------------------------------------------------ setup
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoCreateInOfficeScene()
+        {
+            if (Instance != null) return;
+            if (FindFirstObjectByType<MissionManager>() == null) return;
+            new GameObject("WP4_SofiaCase").AddComponent<SofiaCaseController>();
+            Debug.Log("[WP4] SofiaCaseController added to the scene. It starts at MissionState.Sofia_Ready.");
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+
+            gameObject.AddComponent<WP4Audio>();
+            Shift = gameObject.AddComponent<SofiaShift>();
+            Shift.OnMistake += HandleMistake;
+            Shift.OnOvertimeStarted += HandleOvertime;
+            Shift.OnFocusChanged += HandleFocusChanged;
+            spreadTimer = SoftTimer.Attach(gameObject);
+
+            canvas = WP4UI.CreateCanvas("WP4_Sofia_Canvas", 20);
+            canvas.transform.SetParent(transform, false);
+
+            BuildShiftStrip();
+            BuildActionBar();
+            BuildToast();
+            social = SofiaSocialApp.Create(canvas.transform);
+            social.ConfigurePopups(false, 0f, null, null); // no trap pop-ups in the agreed flow
+            sorter = SofiaCommentSorter.Create(canvas.transform);
+            permissions = SofiaPermissionsPanel.Create(canvas.transform);
+            call = SofiaCallPanel.Create(canvas.transform);
+            BuildRulesPanel();
+            BuildLinkPanel();
+            BuildMistakeSlip();
+            BuildSummaryPanel();
+            BuildSplash();
+
+            actionBar.SetActive(false);
+            shiftStrip.SetActive(false);
+        }
+
+        private void Start()
+        {
+            TrySubscribe();
+            InteractableObject.OnAnyObjectClicked += HandleOfficeObjectClicked;
+#if UNITY_EDITOR
+            if (UnityEditor.SessionState.GetBool(AutoSofiaSessionKey, false))
+            {
+                UnityEditor.SessionState.SetBool(AutoSofiaSessionKey, false);
+                StartCoroutine(AutoStartInOfficeRoutine());
+            }
+#endif
+        }
+
+        private void OnDestroy()
+        {
+            InteractableObject.OnAnyObjectClicked -= HandleOfficeObjectClicked;
+            if (subscribed && MissionManager.Instance != null)
+                MissionManager.Instance.OnMissionChanged -= HandleMissionChanged;
+            if (Instance == this) Instance = null;
+        }
+
+        private void TrySubscribe()
+        {
+            if (subscribed || MissionManager.Instance == null) return;
+            MissionManager.Instance.OnMissionChanged += HandleMissionChanged;
+            subscribed = true;
+            if (autoStartOnSofiaReady && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready)
+                Begin();
+        }
+
+        private void HandleMissionChanged(MissionState state, string objective)
+        {
+            if (autoStartOnSofiaReady && state == MissionState.Sofia_Ready)
+                Begin();
+        }
+
+        /// <summary>Editor shortcut "Play Sofia in Office": skips the menu and Alex's case.</summary>
+        private IEnumerator AutoStartInOfficeRoutine()
+        {
+            yield return new WaitForSeconds(0.8f);
+            if (MainMenuOverlay.Instance != null) MainMenuOverlay.Instance.StartGame();
+            if (EvidenceManager.Instance != null)
+            {
+                EvidenceManager.Instance.AddEvidence("letter_alex");
+                EvidenceManager.Instance.AddEvidence("blog_unverified");
+                EvidenceManager.Instance.AddEvidence("policy_42");
+            }
+            yield return null;
+            if (MissionManager.Instance != null) MissionManager.Instance.SetState(MissionState.Sofia_Ready);
+            else Begin();
+        }
+
+        /// <summary>Clicks on 3D office objects: the desk coffee gives Caffeine Focus while the case runs.</summary>
+        private void HandleOfficeObjectClicked(InteractableObject obj)
+        {
+            if (obj == null || CurrentStep == Step.NotStarted || CurrentStep == Step.Complete) return;
+            if (obj.interactableId == "desk_coffee") DrinkCoffee();
+        }
+
+        private void Update()
+        {
+            if (toastText != null && toastText.gameObject.activeSelf && Time.time > toastHideTime)
+                toastText.gameObject.SetActive(false);
+            if (mistakeSlip != null && mistakeSlip.activeSelf && Time.time > mistakeHideTime)
+                mistakeSlip.SetActive(false);
+
+            UpdateShiftStrip();
+            UpdateInterrogation();
+            UpdatePermissions();
+        }
+
+        // ------------------------------------------------------------------ public API
+
+        /// <summary>Starts Case 02 with the new manual pages. Safe to call more than once.</summary>
+        public void Begin()
+        {
+            if (CurrentStep != Step.NotStarted) return;
+            actionBar.SetActive(showActionBar);
+            SetStep(Step.Rules);
+            ShowRules(true);
+        }
+
+        /// <summary>For MissionManager: true when WP4 handled the click (desk_phone / desk_computer).</summary>
+        public bool TryHandleInteractable(string interactableId)
+        {
+            if (CurrentStep == Step.NotStarted || CurrentStep == Step.Complete) return false;
+            switch (interactableId)
+            {
+                case "desk_phone": HandlePhone(); return true;
+                case "desk_computer": HandleComputer(); return true;
+                // desk_coffee goes through InteractableObject.OnAnyObjectClicked, so it is not consumed here
+                default: return false;
+            }
+        }
+
+        public void HandlePhone()
+        {
+            if (BlockingPanelOpen()) return;
+            bool wasRinging = incomingCall;
+            incomingCall = false;
+            WP4Audio.StopRinging();
+
+            switch (CurrentStep)
+            {
+                case Step.FirstCall:
+                    call.Show(SofiaName, Npc, "(Loud spin-class music)\n\n" +
+                        "Have you seen the VitaPulse video? It has millions of views! It saved someone's life by detecting a disease early. " +
+                        "I downloaded it and shared it with everyone!\n\n" +
+                        SofiaLines.Get("intro", null, ""));
+                    call.SetFeedback("Sofia hangs up before you can ask anything. She sent you the link to the video.", WP4UI.AccentOchre);
+                    call.AddChoice("Hang up and open the video", () => { call.Hide(); StartInvestigation(); });
+                    break;
+
+                case Step.InvestigateVideo:
+                case Step.AuditComments:
+                    call.Show(SofiaName, Npc, "(Clinking glasses)\n\nDid you watch it yet?! Sorry, brunch. Gotta go!");
+                    call.AddChoice("Hang up", call.Hide);
+                    break;
+
+                case Step.Interrogation:
+                    StartInterrogationCall();
+                    break;
+
+                case Step.FixPermissions:
+                    OpenPermissions();
+                    break;
+
+                case Step.LinkToAlex:
+                    ShowLinkPanel();
+                    break;
+
+                case Step.SecondLook:
+                    call.Show(SofiaName, Npc, (wasRinging ? "(Supermarket announcement)\n\n" : "") +
+                        SofiaLines.Get("clue", "hospital_claim", "Did you see that hospital logo in the viral video? Was the hospital really involved?"));
+                    call.SetFeedback("The logo was not there the first time you looked... or was it only there for a moment?", WP4UI.AccentOchre);
+                    call.AddChoice("Hang up and watch the video again", () =>
+                    {
+                        call.Hide();
+                        social.Open(SofiaSocialApp.AppMode.SecondLook, null, OnHospitalCollected, null);
+                    });
+                    break;
+
+                default:
+                    Toast("No one is on the line.");
+                    break;
+            }
+        }
+
+        public void HandleComputer()
+        {
+            if (BlockingPanelOpen()) return;
+            switch (CurrentStep)
+            {
+                case Step.Rules:
+                case Step.FirstCall:
+                    Toast("The phone is ringing. Answer Sofia's call first.");
+                    break;
+                case Step.InvestigateVideo:
+                    social.Open(SofiaSocialApp.AppMode.Investigate, OnPromoCollected, null, null);
+                    break;
+                case Step.AuditComments:
+                    OpenCommentAudit();
+                    break;
+                case Step.SecondLook:
+                    social.Open(SofiaSocialApp.AppMode.SecondLook, null, OnHospitalCollected, null);
+                    break;
+                default:
+                    social.Open(SofiaSocialApp.AppMode.ReadOnly, null, null, null);
+                    break;
+            }
+        }
+
+        public void DrinkCoffee()
+        {
+            var (activated, message) = Shift.ActivateCoffeeFocus();
+            WP4Audio.Play(activated ? "evidence_unlock" : "ui_click", 0.6f);
+            Toast(message);
+        }
+
+        // ------------------------------------------------------------------ bridge: the manual
+
+        private void ShowRules(bool startOfCase)
+        {
+            rulesButtonLabel.text = startOfCase ? "Got it" : "Close";
+            rulesPanel.SetActive(true);
+            rulesPanel.transform.SetAsLastSibling();
+            WP4Audio.Play("ui_click", 0.6f);
+        }
+
+        private void CloseRules()
+        {
+            rulesPanel.SetActive(false);
+            if (CurrentStep == Step.Rules)
+            {
+                SetStep(Step.FirstCall);
+                RingPhone("The phone is ringing: Sofia Romano.");
+            }
+        }
+
+        // ------------------------------------------------------------------ Act 1: the video
+
+        private void StartInvestigation()
+        {
+            SetStep(Step.InvestigateVideo);
+            Shift.Begin();
+            shiftStrip.SetActive(true);
+            spreadTimer.Begin(spreadSeconds, DhliDomain.Reliability,
+                remaining => social.SetTimerText("Spreading:  " + WP4UI.FormatTime(remaining)),
+                OnSpreadExpired);
+            social.Open(SofiaSocialApp.AppMode.Investigate, OnPromoCollected, null, null);
+        }
+
+        private void OnSpreadExpired()
+        {
+            social.BoostViews(800000, 6000f);
+            social.SetTimerText("Trending in Medora!");
+            PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 5);
+            Shift.RegisterMistake("The video went fully viral before you stopped it.", 10f);
+        }
+
+        private void OnPromoCollected()
+        {
+            if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("promo_agreement");
+            WP4Audio.Play("evidence_unlock", 0.85f);
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 15);
+            Shift.AddRumor(-5f);
+            SetStep(Step.AuditComments);
+            Toast("Evidence: VitaPulse Promotional Agreement. Sofia will say \"millions can't be wrong\". Check the comments!");
+            StartCoroutine(AfterDelay(2.2f, () =>
+            {
+                if (CurrentStep != Step.AuditComments) return;
+                social.Close();
+                OpenCommentAudit();
+            }));
+        }
+
+        // ------------------------------------------------------------------ Act 2: popularity
+
+        private void OpenCommentAudit()
+        {
+            sorter.Open(commentAuditSeconds, OnCommentsSolved,
+                wrong =>
+                {
+                    PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 4);
+                    Shift.RegisterMistake($"{wrong} comment label(s) wrong in the audit.", 3f * wrong);
+                },
+                () => Shift.RegisterMistake("The comment audit ran out of time.", 8f));
+        }
+
+        private void OnCommentsSolved()
+        {
+            if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("fake_engagement");
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 12);
+            Shift.AddRumor(-8f);
+            SetStep(Step.Interrogation);
+            round = 0;
+            pressedRound0 = false;
+            patience = 1f;
+            StartCoroutine(AfterDelay(2.6f, () =>
+            {
+                sorter.Close();
+                Toast("Evidence: Fake Engagement Report. Call Sofia back and question her!");
+            }));
+        }
+
+        // ------------------------------------------------------------------ Act 3: interrogation (2 rounds + Vito)
+
+        private float PatienceDrainPerSecond()
+        {
+            int rel = PersonalizationManager.Instance != null ? PersonalizationManager.Instance.reliabilityScore : 55;
+            return rel < 45 ? 0.012f : (rel >= 70 ? 0.020f : 0.016f); // full bar: ~83 s / 62 s / 50 s
+        }
+
+        private void StartInterrogationCall()
+        {
+            social.Close();
+            if (patience < 0.6f) patience = 0.6f; // calling back after she hung up
+            call.Show(SofiaName, Npc, "");
+            call.ShowPatience(true);
+            call.SetPatience(patience);
+            ShowRound();
+        }
+
+        private void ShowRound()
+        {
+            call.SetFeedback($"INTERROGATION  ·  ROUND {round + 1}/2", WP4UI.AccentBurgundy);
+            roundGrace = ReadingGrace;
+            awaitingAnswer = true;
+
+            if (round == 0)
+            {
+                call.Say("(Brunch noises)\n\nMillions of people watched it. There's no way so many people would believe something fake!", Npc);
+                ShowRoundChoices();
+            }
+            else
+            {
+                call.Say("Vito's right! And Giulia is just sharing a personal experience. It's not even an advertisement!", Npc);
+                ShowRoundChoices();
+            }
+        }
+
+        private void ShowRoundChoices()
+        {
+            call.ClearChoices();
+            if (round == 0 && !pressedRound0)
+            {
+                // Ace Attorney-style "press": Sofia admits she never checked (WP1 LLM hint line)
+                call.AddChoice("Ask: Did you check who is behind those views?", () =>
+                {
+                    pressedRound0 = true;
+                    call.Say(SofiaLines.Get("hint", "promo_agreement", "No... I just saw it everywhere and shared it."), Npc);
+                    roundGrace = ReadingGrace;
+                    ShowRoundChoices();
+                });
+            }
+            call.AddEvidenceChoices(PresentEvidence);
+        }
+
+        private void PresentEvidence(string evidenceId)
+        {
+            if (!awaitingAnswer) return;
+            string needed = round == 0 ? "fake_engagement" : "promo_agreement";
+            if (evidenceId != needed)
+            {
+                WrongMove(SofiaLines.Get("wrong_answer", null, "I don't see how that's related."), RoundHint());
+                return;
+            }
+
+            WP4Audio.Play("objection_sting", 0.9f);
+            ShowSplash("OBJECTION!");
+            if (round == 0)
+            {
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 10);
+                Shift.AddRumor(-8f);
+                VitoInterrupts();
+            }
+            else
+            {
+                spreadTimer.Stop();
+                social.StopViews();
+                social.SetTimerText("Spread stopped");
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 15);
+                Shift.AddRumor(-12f);
+                FinishInterrogation();
+            }
+        }
+
+        /// <summary>Vito, VitaPulse's chatbot, cuts into the call to defend the video (v2 rival).</summary>
+        private void VitoInterrupts()
+        {
+            awaitingAnswer = false;
+            call.ClearChoices();
+            call.Say("Sofia: \"Bots? Huh... but still!\"", Npc);
+            StartCoroutine(AfterDelay(2.2f, () =>
+            {
+                if (!call.IsOpen || CurrentStep != Step.Interrogation) return;
+                call.Show(VitoName, "Avatars/vito",
+                    "Hiii! Vito here, VitaPulse's assistant! Some of those accounts are just shy! :)\n" +
+                    "Millions of happy users can't be wrong. And Giulia? 100% organic. She's just sharing her story!");
+                call.SetFeedback("VitaPulse's chatbot has joined the call...", WP4UI.AccentOchre);
+                call.AddChoice("Let Sofia answer", () =>
+                {
+                    round = 1;
+                    patience = Mathf.Min(1f, patience + 0.15f);
+                    call.Show(SofiaName, Npc, "");
+                    call.ShowPatience(true);
+                    call.SetPatience(patience);
+                    ShowRound();
+                });
+            }));
+        }
+
+        private string RoundHint()
+        {
+            bool guided = PersonalizationManager.Instance != null &&
+                          PersonalizationManager.Instance.IsGuidedMode(DhliDomain.Reliability);
+            if (round == 0)
+                return guided ? "Hint: which card shows that many of the people behind the numbers are not real? (Rule #7)"
+                              : "Hint: which card answers \"so many people can't be wrong\"?";
+            return guided ? "Hint: which card shows a paid deal between Giulia and VitaPulse? (Rule #3)"
+                          : "Hint: which card answers \"it's not even an advertisement\"?";
+        }
+
+        private void WrongMove(string sofiaLine, string hint)
+        {
+            WP4Audio.Play("wrong_buzz", 0.7f);
+            PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 6);
+            Shift.RegisterMistake("Wrong evidence in Sofia's interrogation.", 6f);
+            patience = Mathf.Max(0f, patience - 0.3f);
+            call.SetPatience(patience);
+            call.Say(sofiaLine, Npc);
+            call.SetFeedback(hint, WP4UI.AccentBurgundy);
+            roundGrace = ReadingGrace;
+            if (patience <= 0f) SofiaHangsUp();
+        }
+
+        private void FinishInterrogation()
+        {
+            awaitingAnswer = false;
+            call.ShowPatience(false);
+            call.ClearChoices();
+            call.Say(SofiaLines.Get("correct_answer", "promo_agreement",
+                "Oh... a promotional agreement? I didn't realize it was sponsored. I'll look closer next time."), Npc);
+            call.SetFeedback("OBJECTION ACCEPTED! The views were partly bought, and the \"personal story\" was a paid ad.", WP4UI.AccentSage);
+
+            // Bridge to the permissions puzzle (Scenario Case 02, Step 4)
+            call.AddChoice("Ask: What did you allow when you installed VitaPulse?", () =>
+            {
+                call.ClearChoices();
+                call.Say(SofiaLines.Get("hint", "permissions_corrected",
+                    "The app asked for my contacts, location and health data. I just clicked Allow All."), Npc);
+                call.SetFeedback("Sofia gave VitaPulse every permission it asked for, and her data is leaking right now. Fix it (Rule #8)!",
+                                 WP4UI.AccentOchre);
+                call.AddChoice("Open Sofia's VitaPulse permissions", () =>
+                {
+                    call.Hide();
+                    SetStep(Step.FixPermissions);
+                    OpenPermissions();
+                }, WP4UI.AccentSage, Color.white);
+            }, WP4UI.AccentSage, Color.white);
+        }
+
+        private void UpdateInterrogation()
+        {
+            if (CurrentStep != Step.Interrogation || !awaitingAnswer || !call.IsOpen) return;
+            // Patience only drains after Sofia has finished typing and the player had time to read
+            if (call.IsTyping) return;
+            float dt = Time.deltaTime * SofiaShift.CurrentTimeScale;
+            if (roundGrace > 0f) { roundGrace -= dt; return; }
+
+            patience = Mathf.Max(0f, patience - PatienceDrainPerSecond() * dt);
+            call.SetPatience(patience);
+            if (patience <= 0f) SofiaHangsUp();
+        }
+
+        private void SofiaHangsUp()
+        {
+            awaitingAnswer = false;
+            call.Hide();
+            Toast("Sofia: \"Ugh, I'm late. Call me when you have something real!\" She hung up. Call her back.");
+            Shift.RegisterMistake("Sofia lost patience and hung up.", 8f);
+        }
+
+        // ------------------------------------------------------------------ Act 4: Allow All
+
+        private void OpenPermissions()
+        {
+            permissions.Open(OnPermissionsSolved, OnPermissionMistake);
+        }
+
+        private void UpdatePermissions()
+        {
+            if (CurrentStep != Step.FixPermissions || permissionsSlowCounted) return;
+            permissionsTime += Time.deltaTime * SofiaShift.CurrentTimeScale;
+            if (permissionsTime > SoftTimer.ScaledDuration(permissionsSeconds, DhliDomain.Privacy))
+            {
+                permissionsSlowCounted = true;
+                PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 4);
+                Shift.RegisterMistake("Too slow: Sofia's data kept leaking to \"partners\".", 10f);
+            }
+        }
+
+        private void OnPermissionMistake()
+        {
+            PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 6);
+            Shift.RegisterMistake("Wrong permissions saved on Sofia's phone.", 5f);
+        }
+
+        private void OnPermissionsSolved()
+        {
+            if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("permissions_corrected");
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 15);
+            Shift.AddRumor(-10f);
+            leakedDataPoints = permissions.LeakedDataPoints;
+            SetStep(Step.LinkToAlex);
+            StartCoroutine(AfterDelay(2.2f, () =>
+            {
+                permissions.Close();
+                ShowLinkPanel();
+            }));
+        }
+
+        // ------------------------------------------------------------------ Act 5: connection and second look
+
+        private void ShowLinkPanel()
+        {
+            linkPanel.SetActive(true);
+            linkPanel.transform.SetAsLastSibling();
+            linkFeedback.text = "";
+            WP4UI.Clear(linkButtons);
+
+            int options = 0;
+            if (EvidenceManager.Instance != null)
+            {
+                foreach (EvidenceItem item in EvidenceManager.Instance.CollectedEvidence)
+                {
+                    // Sofia's own cards are not an "earlier case" answer
+                    if (item.caseOwner == "sofia") continue;
+                    string id = item.id;
+                    WP4UI.MakeButton(linkButtons, item.title, WP4UI.PaperBtn, WP4UI.InkPrimary, () => ChooseLink(id), 34f);
+                    options++;
+                }
+            }
+
+            if (options == 0)
+            {
+                // Only happens when testing Sofia without Alex's evidence
+                linkFeedback.color = WP4UI.InkMuted;
+                linkFeedback.text = "No evidence from Alex's case in the inventory (test mode).";
+                WP4UI.MakeButton(linkButtons, "Continue", WP4UI.AccentSage, Color.white, FinishLink, 34f);
+            }
+        }
+
+        private void ChooseLink(string evidenceId)
+        {
+            if (evidenceId == "policy_42")
+            {
+                WP4Audio.Play("evidence_unlock", 0.7f);
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 8);
+                Shift.AddRumor(-5f);
+                linkFeedback.color = WP4UI.AccentSage;
+                linkFeedback.text = "Correct. Section 4.2 says some information may be shared with third-party partners. " +
+                                    "With \"Allow All\", that could have included contacts, location and audio. " +
+                                    "Fixing the permissions limits what can be collected in the first place.";
+                WP4UI.Clear(linkButtons);
+                WP4UI.MakeButton(linkButtons, "Continue", WP4UI.AccentSage, Color.white, FinishLink, 34f);
+                return;
+            }
+
+            WP4Audio.Play("wrong_buzz", 0.6f);
+            PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 4);
+            Shift.RegisterMistake("Wrong connection to Alex's case.", 4f);
+            bool guided = PersonalizationManager.Instance != null &&
+                          PersonalizationManager.Instance.IsGuidedMode(DhliDomain.Privacy);
+            linkFeedback.color = WP4UI.AccentBurgundy;
+            linkFeedback.text = guided
+                ? "Not quite. Which document from Alex's case talks about sharing data with other companies?"
+                : "That card doesn't explain what could happen to the data Sofia allowed.";
+        }
+
+        private void FinishLink()
+        {
+            linkPanel.SetActive(false);
+            SetStep(Step.SecondLook);
+            RingPhone("Sofia is calling again!");
+        }
+
+        private void OnHospitalCollected()
+        {
+            if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("hospital_claim");
+            WP4Audio.Play("evidence_unlock", 0.85f);
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 10);
+            Shift.AddRumor(-5f);
+            spreadTimer.Stop();
+            SetStep(Step.Complete);
+            Shift.SetRunning(false);
+            Toast("Evidence: Viral Video - Hospital Endorsement Claim. Was the hospital really involved? Daniel may know.");
+            StartCoroutine(AfterDelay(1.8f, () =>
+            {
+                social.Close();
+                ShowSummary();
+            }));
+        }
+
+        // ------------------------------------------------------------------ shift slip
+
+        private void ShowSummary()
+        {
+            string grade = Shift.ComputeGrade();
+            string chief = grade == "S" ? "\"Spotless. Fast, sharp, and the rumor never took off. Take the rest of the coffee.\""
+                         : grade == "A" ? "\"Popular isn't proven, and you showed it. Good work.\""
+                         : grade == "B" ? "\"Solid. A bit messy, but solid.\""
+                         : "\"We got there. Next time, check who's behind the numbers first.\"";
+
+            PersonalizationManager pm = PersonalizationManager.Instance;
+            int evCount = EvidenceManager.Instance != null ? EvidenceManager.Instance.CollectedEvidence.Count : 0;
+            string rank = pm != null ? pm.GetInvestigatorRank(evCount) : "";
+            string dhli = pm != null
+                ? $"DHLI  ·  Reliability {pm.reliabilityScore}  ·  Privacy {pm.privacyScore}  ·  Navigation {pm.navigationScore}  ({pm.GetAssignedModeLabel()})\n"
+                : "";
+            string deadline = Shift.InOvertime ? "<color=#8B1E1E>overtime: after the evening news</color>" : "before the evening news";
+
+            summaryText.text =
+                "<size=15>CASE 02  ·  SOFIA ROMANO  ·  SHIFT SLIP</size>\n" +
+                $"<size=44><b>GRADE {grade}</b></size>\n\n" +
+                $"<b>Chief Ferro:</b> {chief}\n\n" +
+                "<b>Sofia:</b> \"From now on I'll check who's behind the views before I share, and I'll read permissions before I tap Allow All!\"\n\n" +
+                $"Closed at {Shift.ClockText} ({deadline})   ·   Mistakes: {Shift.Mistakes}\n" +
+                $"#VitaPulse trending: {Mathf.RoundToInt(Shift.Rumor)}%   ·   Video stopped at {social.CurrentViews:N0} views\n" +
+                $"Sofia's data shared before the fix: {leakedDataPoints} data points\n" +
+                dhli +
+                (string.IsNullOrEmpty(rank) ? "" : $"Investigator rank: {rank}");
+
+            summaryPanel.SetActive(true);
+            summaryPanel.transform.SetAsLastSibling();
+            shiftStrip.SetActive(false);
+            WP4Audio.Play("objection_sting", 0.6f);
+        }
+
+        private void FinishCase()
+        {
+            summaryPanel.SetActive(false);
+            actionBar.SetActive(false);
+            OnSofiaCaseCompleted?.Invoke();
+            if (MissionManager.Instance != null)
+            {
+                MissionManager.Instance.SetState(MissionState.Daniel_Ready);
+                MissionManager.Instance.NotifyStatus("Case 02 closed! Daniel Conti needs help with the hospital portal.");
+            }
+        }
+
+        // ------------------------------------------------------------------ shift events
+
+        private void HandleMistake(string reason, float rumor)
+        {
+            WP4Audio.Play("wrong_buzz", 0.7f);
+            mistakeText.text = $"<b>#VitaPulse trending  +{Mathf.RoundToInt(rumor)}%</b>\n{reason}";
+            mistakeSlip.SetActive(true);
+            mistakeSlip.transform.SetAsLastSibling();
+            mistakeHideTime = Time.time + 3.5f;
+        }
+
+        private void HandleOvertime()
+        {
+            Toast("20:00: Medora Evening News aired the viral video. You're in overtime, but you can still close the case!");
+        }
+
+        private void HandleFocusChanged(bool active)
+        {
+            Toast(active ? "CAFFEINE FOCUS: the clock and every timer slow down for 20 seconds." : "Caffeine Focus wore off.");
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        private bool BlockingPanelOpen()
+        {
+            return summaryPanel.activeSelf || rulesPanel.activeSelf;
+        }
+
+        private void RingPhone(string message)
+        {
+            incomingCall = true;
+            WP4Audio.StartRinging();
+            Toast(message);
+        }
+
+        private void SetStep(Step step)
+        {
+            CurrentStep = step;
+            if (objectiveText != null) objectiveText.text = ObjectiveFor(step);
+            OnStepChanged?.Invoke(step);
+        }
+
+        public static string ObjectiveFor(Step step)
+        {
+            switch (step)
+            {
+                case Step.Rules:            return "CASE 02 (SOFIA): Read the new pages of the manual.";
+                case Step.FirstCall:        return "CASE 02 (SOFIA): The phone is ringing. Answer Sofia's call.";
+                case Step.InvestigateVideo: return "CASE 02 (SOFIA): HealthGram on the computer. Who is behind the viral video?";
+                case Step.AuditComments:    return "CASE 02 (SOFIA): Are the millions real? Audit the comments on the computer.";
+                case Step.Interrogation:    return "CASE 02 (SOFIA): Call Sofia back. 2 rounds, before her patience runs out!";
+                case Step.FixPermissions:   return "CASE 02 (SOFIA): Fix the VitaPulse permissions on Sofia's phone. Her data is leaking!";
+                case Step.LinkToAlex:       return "CASE 02 (SOFIA): Connect Sofia's \"Allow All\" to Alex's case.";
+                case Step.SecondLook:       return "CASE 02 (SOFIA): Answer Sofia, then watch the viral video again. Look at every frame.";
+                case Step.Complete:         return "CASE 02 CLOSED. Daniel Conti is next.";
+                default:                    return "";
+            }
+        }
+
+        private IEnumerator AfterDelay(float seconds, Action action)
+        {
+            yield return new WaitForSeconds(seconds);
+            action?.Invoke();
+        }
+
+        private void Toast(string message)
+        {
+            toastText.text = message;
+            toastText.gameObject.SetActive(true);
+            toastText.transform.SetAsLastSibling();
+            toastHideTime = Time.time + 4.5f;
+        }
+
+        private void ShowSplash(string text)
+        {
+            splash.GetComponentInChildren<Text>().text = text;
+            splash.SetActive(true);
+            splash.transform.SetAsLastSibling();
+            StartCoroutine(AfterDelay(1.2f, () => splash.SetActive(false)));
+        }
+
+        private void UpdateShiftStrip()
+        {
+            if (shiftText == null || !shiftStrip.activeSelf) return;
+            string focus = Shift.IsFocusActive
+                ? $"<color=#7DD3FC>FOCUS {Mathf.CeilToInt(Shift.FocusTimeRemaining)}s</color>"
+                : (Shift.FocusCooldownRemaining > 0.5f ? $"Coffee in {Mathf.CeilToInt(Shift.FocusCooldownRemaining)}s" : "Coffee ready");
+            bool late = Shift.InOvertime || Shift.MinutesLeft < 45f;
+            string clock = late ? $"<color=#FF6B6B><b>{Shift.ClockText}</b></color>" : $"<b>{Shift.ClockText}</b>";
+            shiftText.text = $"CASE 02  ·  SOFIA     {clock} <size=12>(evening news {SofiaShift.DeadlineText})</size>     {focus}";
+
+            float r = Shift.Rumor / 100f;
+            rumorFill.anchorMax = new Vector2(r, 1f);
+            rumorFillImage.color = r < 0.35f ? WP4UI.AccentSage : (r < 0.65f ? WP4UI.AccentOchre : WP4UI.AccentBurgundy);
+            rumorLabel.text = $"#VitaPulse trending  {Mathf.RoundToInt(Shift.Rumor)}%";
+        }
+
+        // ------------------------------------------------------------------ UI building
+
+        private void BuildShiftStrip()
+        {
+            RectTransform strip = WP4UI.MakePanel(canvas.transform, "ShiftStrip", new Color(0.06f, 0.08f, 0.11f, 0.92f), false);
+            strip.anchorMin = strip.anchorMax = new Vector2(0.5f, 1f);
+            strip.pivot = new Vector2(0.5f, 1f);
+            strip.sizeDelta = new Vector2(900f, 44f);
+            strip.anchoredPosition = new Vector2(0f, -64f);
+            shiftStrip = strip.gameObject;
+
+            shiftText = WP4UI.MakeText(strip, "", 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            RectTransform st = shiftText.rectTransform;
+            st.anchorMin = Vector2.zero;
+            st.anchorMax = new Vector2(0.62f, 1f);
+            st.offsetMin = new Vector2(14f, 0f);
+            st.offsetMax = Vector2.zero;
+
+            // Rumor Meter bar
+            RectTransform track = WP4UI.MakePanel(strip, "RumorTrack", new Color(1f, 1f, 1f, 0.12f), false);
+            track.anchorMin = new Vector2(0.63f, 0.18f);
+            track.anchorMax = new Vector2(0.985f, 0.82f);
+            track.offsetMin = track.offsetMax = Vector2.zero;
+            rumorFill = WP4UI.MakePanel(track, "RumorFill", WP4UI.AccentSage, false);
+            rumorFill.anchorMin = Vector2.zero;
+            rumorFill.anchorMax = new Vector2(0.2f, 1f);
+            rumorFill.offsetMin = rumorFill.offsetMax = Vector2.zero;
+            rumorFillImage = rumorFill.GetComponent<Image>();
+            rumorLabel = WP4UI.MakeText(track, "", 13, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            WP4UI.Fill(rumorLabel.rectTransform);
+            rumorLabel.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.7f);
+        }
+
+        private void BuildActionBar()
+        {
+            RectTransform bar = WP4UI.MakePanel(canvas.transform, "Case02Bar", new Color(0.08f, 0.10f, 0.14f, 0.9f));
+            bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 0f);
+            bar.pivot = new Vector2(0.5f, 0f);
+            bar.sizeDelta = new Vector2(980f, 96f);
+            bar.anchoredPosition = new Vector2(0f, 14f);
+            actionBar = bar.gameObject;
+
+            objectiveText = WP4UI.MakeText(bar, "", 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            RectTransform ot = objectiveText.rectTransform;
+            ot.anchorMin = new Vector2(0f, 0.5f);
+            ot.anchorMax = new Vector2(1f, 1f);
+            ot.offsetMin = new Vector2(16f, 0f);
+            ot.offsetMax = new Vector2(-16f, -4f);
+
+            RectTransform buttons = WP4UI.MakeEmpty(bar, "Buttons");
+            buttons.anchorMin = new Vector2(0f, 0f);
+            buttons.anchorMax = new Vector2(1f, 0.5f);
+            buttons.offsetMin = new Vector2(16f, 10f);
+            buttons.offsetMax = new Vector2(-16f, -2f);
+            WP4UI.AddHorizontal(buttons.gameObject, 10);
+            WP4UI.MakeButton(buttons, "Desk phone", WP4UI.AccentBurgundy, WP4UI.PaperWhite, HandlePhone, 34f);
+            WP4UI.MakeButton(buttons, "Computer (HealthGram)", WP4UI.AccentSage, WP4UI.PaperWhite, HandleComputer, 34f);
+            WP4UI.MakeButton(buttons, "Coffee (Focus)", WP4UI.AccentOchre, WP4UI.PaperWhite, DrinkCoffee, 34f);
+            WP4UI.MakeButton(buttons, "Manual (rules)", new Color(0.30f, 0.27f, 0.45f, 1f), WP4UI.PaperWhite, () => ShowRules(false), 34f);
+            Button mute = WP4UI.MakeButton(buttons, "Sound: ON", new Color(0.25f, 0.27f, 0.32f, 1f), WP4UI.PaperWhite, null, 34f);
+            muteLabel = mute.GetComponentInChildren<Text>();
+            mute.onClick.AddListener(() => muteLabel.text = WP4Audio.ToggleMute() ? "Sound: OFF" : "Sound: ON");
+        }
+
+        private void BuildToast()
+        {
+            toastText = WP4UI.MakeText(canvas.transform, "", 15, new Color(1f, 0.92f, 0.7f, 1f), TextAnchor.MiddleCenter);
+            Outline outline = toastText.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            RectTransform tr = toastText.rectTransform;
+            tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0f);
+            tr.pivot = new Vector2(0.5f, 0f);
+            tr.sizeDelta = new Vector2(1000f, 40f);
+            tr.anchoredPosition = new Vector2(0f, 120f);
+            toastText.gameObject.SetActive(false);
+        }
+
+        private void BuildMistakeSlip()
+        {
+            RectTransform slip = WP4UI.MakePanel(canvas.transform, "RumorSlip", new Color(0.72f, 0.13f, 0.16f, 0.97f), false);
+            slip.anchorMin = slip.anchorMax = new Vector2(1f, 1f);
+            slip.pivot = new Vector2(1f, 1f);
+            slip.sizeDelta = new Vector2(380f, 100f);
+            slip.anchoredPosition = new Vector2(-20f, -120f);
+            slip.localRotation = Quaternion.Euler(0f, 0f, 3f);
+            mistakeSlip = slip.gameObject;
+            mistakeText = WP4UI.MakeText(slip, "", 15, Color.white);
+            WP4UI.Fill(mistakeText.rectTransform, 14f);
+            mistakeSlip.SetActive(false);
+        }
+
+        private void BuildSplash()
+        {
+            RectTransform s = WP4UI.MakePanel(canvas.transform, "ObjectionSplash", new Color(0.49f, 0.15f, 0.16f, 0.85f), false);
+            WP4UI.Center(s, new Vector2(1400f, 200f));
+            s.localRotation = Quaternion.Euler(0f, 0f, -6f);
+            Text t = WP4UI.MakeText(s, "OBJECTION!", 90, Color.white, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
+            WP4UI.Fill(t.rectTransform);
+            t.gameObject.AddComponent<Outline>().effectColor = Color.black;
+            splash = s.gameObject;
+            splash.SetActive(false);
+        }
+
+        /// <summary>The two new MDHA pages of the Investigation Manual (fictional rules based on real EU rules).</summary>
+        private void BuildRulesPanel()
+        {
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "RulesPanel", new Color(0f, 0f, 0f, 0.6f));
+            WP4UI.Fill(dim);
+            rulesPanel = dim.gameObject;
+
+            RectTransform window = WP4UI.MakePanel(dim, "Window", WP4UI.PaperBase);
+            WP4UI.Center(window, new Vector2(780f, 540f));
+
+            RectTransform header = WP4UI.MakePanel(window, "Header", new Color(0.30f, 0.27f, 0.45f, 1f), false);
+            WP4UI.TopBand(header, 44f);
+            Text h = WP4UI.MakeText(header, "<b>INVESTIGATION MANUAL</b>  ·  New pages from the Medora Digital Health Authority (MDHA)",
+                                    15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            WP4UI.Fill(h.rectTransform, 14f);
+
+            Text body = WP4UI.MakeText(window,
+                "<b>RULE #7  ·  POPULARITY IS NOT PROOF</b>\n" +
+                "Views, likes and shares measure attention, not medical evidence. Engagement can be bought: " +
+                "check for new accounts, missing profile photos and copy-paste comments.\n" +
+                "<size=12><i>Based on EU consumer-protection rules against fake reviews and fake endorsements.</i></size>\n\n" +
+                "<b>RULE #8  ·  ONLY THE PERMISSIONS A FEATURE NEEDS</b>\n" +
+                "An app may only ask for the data its stated feature really needs. A personal health diary needs the health " +
+                "records you choose to add, not your contacts, your location all day or your microphone.\n" +
+                "<size=12><i>Based on the GDPR principle of data minimisation (Article 5).</i></size>\n\n" +
+                "<b>Reminder · Rule #3</b>: a post that is paid for but not disclosed is a hidden advertisement.",
+                15, WP4UI.InkPrimary);
+            RectTransform br = body.rectTransform;
+            br.anchorMin = Vector2.zero;
+            br.anchorMax = Vector2.one;
+            br.offsetMin = new Vector2(28f, 80f);
+            br.offsetMax = new Vector2(-28f, -60f);
+
+            Button ok = WP4UI.MakeButton(window, "Got it", WP4UI.AccentSage, Color.white, CloseRules, 44f);
+            RectTransform okr = ok.GetComponent<RectTransform>();
+            okr.anchorMin = okr.anchorMax = new Vector2(0.5f, 0f);
+            okr.pivot = new Vector2(0.5f, 0f);
+            okr.sizeDelta = new Vector2(260f, 44f);
+            okr.anchoredPosition = new Vector2(0f, 22f);
+            rulesButtonLabel = ok.GetComponentInChildren<Text>();
+
+            rulesPanel.SetActive(false);
+        }
+
+        private void BuildLinkPanel()
+        {
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "LinkPanel", new Color(0f, 0f, 0f, 0.55f));
+            WP4UI.Fill(dim);
+            linkPanel = dim.gameObject;
+
+            RectTransform window = WP4UI.MakeCard(dim, WP4UI.PaperBase, 10, 22);
+            WP4UI.Center(window, new Vector2(720f, 480f));
+
+            Text q = WP4UI.MakeText(window,
+                "<b>CONNECT THE EVIDENCE</b>\n\nSofia pressed \"Allow All\" on VitaPulse. Which evidence from Alex's case makes that choice more worrying?",
+                16, WP4UI.InkPrimary);
+            WP4UI.SetLayout(q.gameObject, 100f);
+
+            linkButtons = WP4UI.MakeEmpty(window, "Options");
+            WP4UI.AddVertical(linkButtons.gameObject, 6, 0);
+            WP4UI.SetLayout(linkButtons.gameObject, 210f);
+
+            linkFeedback = WP4UI.MakeText(window, "", 14, WP4UI.AccentSage);
+            WP4UI.SetLayout(linkFeedback.gameObject, 100f);
+
+            linkPanel.SetActive(false);
+        }
+
+        private void BuildSummaryPanel()
+        {
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "SummaryPanel", new Color(0f, 0f, 0f, 0.6f));
+            WP4UI.Fill(dim);
+            summaryPanel = dim.gameObject;
+
+            RectTransform window = WP4UI.MakePanel(dim, "Window", WP4UI.PaperBase);
+            WP4UI.Center(window, new Vector2(820f, 580f));
+            summaryText = WP4UI.MakeText(window, "", 16, WP4UI.InkPrimary, TextAnchor.UpperCenter);
+            RectTransform st = summaryText.rectTransform;
+            st.anchorMin = Vector2.zero;
+            st.anchorMax = Vector2.one;
+            st.offsetMin = new Vector2(30f, 80f);
+            st.offsetMax = new Vector2(-30f, -30f);
+
+            Button next = WP4UI.MakeButton(window, "Continue: Daniel's case", WP4UI.AccentSage, Color.white, FinishCase, 44f);
+            RectTransform nr = next.GetComponent<RectTransform>();
+            nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 0f);
+            nr.pivot = new Vector2(0.5f, 0f);
+            nr.sizeDelta = new Vector2(320f, 44f);
+            nr.anchoredPosition = new Vector2(0f, 24f);
+
+            summaryPanel.SetActive(false);
+        }
+    }
+}
