@@ -459,6 +459,28 @@ namespace HealthFiles
             string inboxNote = $"Mail:{mailUnread}  Chat:{chatUnread}";
             string modNote = sm != null && sm.InstalledModuleCount > 0 ? $"  •  +{sm.InstalledModuleCount} Mod" : "";
 
+            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsRebooting)
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.24f, 0.56f, 0.72f, 0.96f);
+                mirrorHeaderText.text = "<b><color=#7DD3FC>DHIO BIOS POST  ·  REBOOTING...</color></b>";
+                mirrorClockText.text = "--:--";
+                mirrorClockText.color = new Color(0.65f, 0.85f, 0.98f);
+                mirrorFileText.text = "Clearing volatile adware pop-ups...";
+                mirrorStatusText.text = "Please wait for HealthOS 26.2 startup";
+                return;
+            }
+
+            if (sm != null && !sm.IsDisplayCableConnected)
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.45f, 0.48f, 0.54f, 0.95f);
+                mirrorHeaderText.text = "<b><color=#FCD34D>NO VIDEO SIGNAL  (DP / HDMI)</color></b>";
+                mirrorClockText.text = "--:--";
+                mirrorClockText.color = new Color(0.60f, 0.64f, 0.70f);
+                mirrorFileText.text = "Display cable unplugged from PC Tower rear I/O";
+                mirrorStatusText.text = "Click PC Tower (Right) -> Plug DP/HDMI Cable Back In";
+                return;
+            }
+
             if (sm == null || (mm != null && mm.CurrentState < MissionState.Alex_InspectBlogAndPolicy) || sm.Phase == ShiftPhase.LockedPreShift)
             {
                 if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.24f, 0.56f, 0.72f, 0.96f);

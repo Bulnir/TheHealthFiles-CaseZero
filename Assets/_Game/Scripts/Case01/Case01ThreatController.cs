@@ -49,6 +49,7 @@ namespace HealthFiles
 
         private RectTransform popupLayer;
         private RectTransform crimsonEdgeVignette;
+        private CanvasGroup crimsonEdgeGroup;
         private RectTransform ambushTelegraphRect;
         private readonly List<GameObject> activePopups = new List<GameObject>();
         private readonly List<GameObject> scarewareChaosWindows = new List<GameObject>();
@@ -59,6 +60,7 @@ namespace HealthFiles
         private Font uiFont;
         private Font monoFont;
         private Sprite roundedSprite;
+        private Texture2D vignetteTex;
         private float spawnTimer;
         private float moduleUpdateTimer = 11f;
         private float rogueUsbTimer = 14f;
@@ -86,12 +88,17 @@ namespace HealthFiles
             vigGo.transform.SetParent(overlayRoot, false);
             crimsonEdgeVignette = vigGo.AddComponent<RectTransform>();
             SetFill(crimsonEdgeVignette, 0f, 0f);
-            Image vigImg = vigGo.AddComponent<Image>();
-            vigImg.color = new Color(0.86f, 0.12f, 0.14f, 0.14f);
+            crimsonEdgeGroup = vigGo.AddComponent<CanvasGroup>();
+            crimsonEdgeGroup.alpha = 0.65f;
+            crimsonEdgeGroup.blocksRaycasts = false;
+            crimsonEdgeGroup.interactable = false;
+
+            // Smooth full-screen procedural edge-fade vignette frame (unmistakable crimson tension around all 4 edges, 100% clear center!)
+            vignetteTex = BuildSoftVignetteTexture(256);
+            RawImage vigImg = vigGo.AddComponent<RawImage>();
+            vigImg.texture = vignetteTex;
+            vigImg.color = Color.white;
             vigImg.raycastTarget = false;
-            Outline vigOut = vigGo.AddComponent<Outline>();
-            vigOut.effectColor = new Color(0.96f, 0.18f, 0.18f, 0.88f);
-            vigOut.effectDistance = new Vector2(10f, -10f);
             vigGo.SetActive(false);
 
             GameObject popGo = new GameObject("AdwarePopupLayer");
@@ -124,10 +131,9 @@ namespace HealthFiles
                 return;
             }
 
-            if (crimsonEdgeVignette != null && crimsonEdgeVignette.gameObject.activeSelf)
+            if (crimsonEdgeVignette != null && crimsonEdgeVignette.gameObject.activeSelf && crimsonEdgeGroup != null)
             {
-                float pulse = 0.08f + 0.09f * Mathf.Sin(Time.unscaledTime * 6f);
-                crimsonEdgeVignette.GetComponent<Image>().color = new Color(0.86f, 0.12f, 0.14f, pulse);
+                crimsonEdgeGroup.alpha = 0.44f + 0.24f * Mathf.Sin(Time.unscaledTime * 4.6f);
             }
 
             if (breachBannerDefenderBtn != null)
@@ -171,7 +177,8 @@ namespace HealthFiles
             if (file == null || !file.spawnsPopups) return;
 
             float adShieldMult = sm.HasAdShieldModule ? 1.35f : 1.0f;
-            float interval = (sm.PopupIntervalSeconds * adShieldMult) / Mathf.Max(0.5f, file.popupRateMultiplier);
+            float hydMult = sm.IsHydrationActive ? 1.30f : 1.0f;
+            float interval = (sm.PopupIntervalSeconds * adShieldMult * hydMult) / Mathf.Max(0.5f, file.popupRateMultiplier);
             spawnTimer += Time.deltaTime;
             if (spawnTimer >= interval)
             {
@@ -608,6 +615,50 @@ namespace HealthFiles
             Text t = MakeText(rt, "Lbl", label, size, txtCol, TextAnchor.MiddleCenter, true);
             SetFill(t.GetComponent<RectTransform>(), 8f, 4f);
             return btn;
+        }
+
+        private void OnDestroy()
+        {
+            if (vignetteTex != null)
+            {
+                Destroy(vignetteTex);
+                vignetteTex = null;
+            }
+        }
+
+        private static Texture2D BuildSoftVignetteTexture(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color32[] pixels = new Color32[size * size];
+            float inv = 1f / (size - 1);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y * inv) * 2f - 1f;
+                float ay = Mathf.Abs(ny);
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x * inv) * 2f - 1f;
+                    float ax = Mathf.Abs(nx);
+
+                    float edgeDist = Mathf.Max(ax, ay);
+
+                    // Pure rectangular outer-edge fade ONLY (outer ~7% rim; inner 86% center/hack screen stays 100% untouched!)
+                    float intensity = Mathf.SmoothStep(0.86f, 1.0f, edgeDist);
+                    intensity = Mathf.Pow(intensity, 1.35f);
+
+                    byte r = (byte)Mathf.RoundToInt(Mathf.Lerp(155f, 200f, intensity));
+                    byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(14f, 20f, intensity));
+                    byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(20f, 26f, intensity));
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(intensity * 0.62f) * 255f);
+                    pixels[y * size + x] = new Color32(r, g, b, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private static void PlaceRect(RectTransform rt, float minX, float minY, float maxX, float maxY)

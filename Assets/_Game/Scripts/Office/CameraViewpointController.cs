@@ -139,7 +139,7 @@ namespace HealthFiles
 
         public void TurnLeft()
         {
-            if (IsCameraLockedByModal) return;
+            if (IsCameraLockedByModal || CurrentViewpointId == "PCBack") return;
             if (CurrentViewpointId == "Computer")
             {
                 MoveToViewpoint("Cabinet");
@@ -154,7 +154,7 @@ namespace HealthFiles
 
         public void TurnRight()
         {
-            if (IsCameraLockedByModal) return;
+            if (IsCameraLockedByModal || CurrentViewpointId == "PCBack") return;
             if (CurrentViewpointId == "Computer")
             {
                 MoveToViewpoint("Bookshelf");
@@ -223,6 +223,14 @@ namespace HealthFiles
             if (cam != null) cameraTransform = cam;
         }
 
+        public void RegisterViewpoint(CameraViewpoint vp)
+        {
+            if (vp == null) return;
+            if (viewpoints == null) viewpoints = new List<CameraViewpoint>();
+            viewpoints.RemoveAll(v => v == null || v.viewpointId == vp.viewpointId);
+            viewpoints.Add(vp);
+        }
+
         public void SetTemporaryOverridePose(Vector3 pos, Quaternion rot)
         {
             hasOverridePose = true;
@@ -244,8 +252,13 @@ namespace HealthFiles
                 return;
             }
 
+            string prevId = CurrentViewpointId;
             hasOverridePose = false;
             currentTarget = found;
+            if (prevId == "PCBack" && viewpointId != "PCBack")
+            {
+                Case01HardwarePanel.Instance?.NotifyExitedPCBackView();
+            }
             OnViewpointChanged?.Invoke(found);
         }
 

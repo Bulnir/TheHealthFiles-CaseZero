@@ -31,6 +31,10 @@ namespace HealthFiles
         public const int MaxCitations = 3;
         public const float FocusDurationSec = 20f;
         public const float FocusCooldownSec = 45f;
+        public const float HydrationDurationSec = 30f;
+        public const float HydrationCooldownSec = 60f;
+        public const float ClearSightDurationSec = 25f;
+        public const float ClearSightCooldownSec = 60f;
 
         public ShiftPhase Phase { get; private set; } = ShiftPhase.LockedPreShift;
         public int CurrentFileIndex { get; private set; }
@@ -45,18 +49,32 @@ namespace HealthFiles
         public int ActiveBreachTier { get; private set; } = 1;
         public bool IsLanConnected { get; private set; } = true;
         public bool IsCryptoKeyPlugged { get; private set; } = true;
+        public bool IsDisplayCableConnected { get; private set; } = true;
         public bool IsRogueUsbPresent { get; private set; }
         public bool IsRogueUsbRemoved { get; private set; }
 
         public bool HasAdShieldModule { get; private set; }
         public bool HasWhoisLensModule { get; private set; }
         public bool HasCertGuardModule { get; private set; }
+        public bool HasBreachCheatCard { get; private set; }
+        public bool HasSpareEspressoPod { get; private set; }
         public int InstalledModuleCount => (HasAdShieldModule ? 1 : 0) + (HasWhoisLensModule ? 1 : 0) + (HasCertGuardModule ? 1 : 0);
         public int TyposquatsCaughtCount { get; private set; }
 
         public bool IsFocusActive => FocusTimeRemaining > 0.01f;
         public float FocusTimeRemaining { get; private set; }
         public float FocusCooldownRemaining { get; private set; }
+
+        public bool IsHydrationActive => HydrationTimeRemaining > 0.01f;
+        public float HydrationTimeRemaining { get; private set; }
+        public float HydrationCooldownRemaining { get; private set; }
+
+        public bool IsClearSightActive => ClearSightTimeRemaining > 0.01f;
+        public float ClearSightTimeRemaining { get; private set; }
+        public float ClearSightCooldownRemaining { get; private set; }
+
+        private bool claimedWaterBonus;
+        private bool claimedWindowBonus;
 
         public int MalwareBlockedCount { get; private set; }
         public int MalwarePurgedCount { get; private set; }
@@ -147,6 +165,14 @@ namespace HealthFiles
             {
                 FocusCooldownRemaining = Mathf.Max(0f, FocusCooldownRemaining - Time.deltaTime);
             }
+            if (HydrationCooldownRemaining > 0f)
+            {
+                HydrationCooldownRemaining = Mathf.Max(0f, HydrationCooldownRemaining - Time.deltaTime);
+            }
+            if (ClearSightCooldownRemaining > 0f)
+            {
+                ClearSightCooldownRemaining = Mathf.Max(0f, ClearSightCooldownRemaining - Time.deltaTime);
+            }
 
             if (IsFocusActive)
             {
@@ -159,9 +185,29 @@ namespace HealthFiles
                 }
             }
 
+            if (IsHydrationActive)
+            {
+                HydrationTimeRemaining = Mathf.Max(0f, HydrationTimeRemaining - Time.deltaTime);
+                if (HydrationTimeRemaining <= 0.001f)
+                {
+                    HydrationTimeRemaining = 0f;
+                    OnShiftStateChanged?.Invoke();
+                }
+            }
+
+            if (IsClearSightActive)
+            {
+                ClearSightTimeRemaining = Mathf.Max(0f, ClearSightTimeRemaining - Time.deltaTime);
+                if (ClearSightTimeRemaining <= 0.001f)
+                {
+                    ClearSightTimeRemaining = 0f;
+                    OnShiftStateChanged?.Invoke();
+                }
+            }
+
             if (!IsShiftRunning) return;
 
-            float mult = IsInfected ? 2.0f : (IsFocusActive ? 0.4f : 1.0f);
+            float mult = IsInfected ? 2.0f : (IsFocusActive ? 0.4f : (IsClearSightActive ? 0.85f : 1.0f));
             ShiftElapsedSeconds += Time.deltaTime * mult;
 
             if (TimeRemainingSeconds <= 60f && TimeRemainingSeconds > 0f)
@@ -234,14 +280,23 @@ namespace HealthFiles
             ActiveBreachTier = 1;
             IsLanConnected = true;
             IsCryptoKeyPlugged = true;
+            IsDisplayCableConnected = true;
             IsRogueUsbPresent = false;
             IsRogueUsbRemoved = false;
             HasAdShieldModule = false;
             HasWhoisLensModule = false;
             HasCertGuardModule = false;
+            HasBreachCheatCard = false;
+            HasSpareEspressoPod = false;
             TyposquatsCaughtCount = 0;
             FocusTimeRemaining = 0f;
             FocusCooldownRemaining = 0f;
+            HydrationTimeRemaining = 0f;
+            HydrationCooldownRemaining = 0f;
+            ClearSightTimeRemaining = 0f;
+            ClearSightCooldownRemaining = 0f;
+            claimedWaterBonus = false;
+            claimedWindowBonus = false;
             MalwareBlockedCount = 0;
             MalwarePurgedCount = 0;
             FilesAuditedCount = 0;
@@ -255,6 +310,7 @@ namespace HealthFiles
             Case01DesktopApps.Instance?.ResetForNewShift();
             Case01BreachMinigame.Instance?.ResetForNewShift();
             Case01WorkstationUI.Instance?.ResetForNewShift();
+            OfficeWorldEnricher.Instance?.ResetDrawerItemsForShiftRestart();
 
             OnInfectionChanged?.Invoke(false);
             OnFocusChanged?.Invoke(false);
@@ -284,8 +340,11 @@ namespace HealthFiles
             IsC2NetworkLocked = false;
             IsLanConnected = true;
             IsCryptoKeyPlugged = true;
+            IsDisplayCableConnected = true;
             IsRogueUsbPresent = (waveCheckpointFileIndex >= 6 && !IsRogueUsbRemoved);
             FocusTimeRemaining = 0f;
+            HydrationTimeRemaining = 0f;
+            ClearSightTimeRemaining = 0f;
             breachesPurgedThisWave = 0;
             FailReason = "";
             Phase = waveCheckpointFileIndex == 0 ? ShiftPhase.Wave1
@@ -482,6 +541,14 @@ namespace HealthFiles
             OnShiftStateChanged?.Invoke();
         }
 
+        public void SetDisplayCableConnected(bool connected)
+        {
+            if (IsDisplayCableConnected == connected) return;
+            IsDisplayCableConnected = connected;
+            OnHardwareStateChanged?.Invoke();
+            OnShiftStateChanged?.Invoke();
+        }
+
         public bool RemoveRogueUsb()
         {
             if (!IsRogueUsbPresent || IsRogueUsbRemoved) return false;
@@ -579,7 +646,16 @@ namespace HealthFiles
             }
             if (FocusCooldownRemaining > 0.5f)
             {
-                return (false, $"Espresso machine reheating — Focus ready in {Mathf.CeilToInt(FocusCooldownRemaining)}s.");
+                if (HasSpareEspressoPod)
+                {
+                    HasSpareEspressoPod = false;
+                    FocusCooldownRemaining = 0f;
+                    MissionManager.Instance?.NotifyStatus("Used Spare Espresso Pod from Drawer B-03 — instant Caffeine Focus!");
+                }
+                else
+                {
+                    return (false, $"Espresso machine reheating — Focus ready in {Mathf.CeilToInt(FocusCooldownRemaining)}s.");
+                }
             }
 
             FocusTimeRemaining = FocusDurationSec;
@@ -588,6 +664,85 @@ namespace HealthFiles
             OnFocusChanged?.Invoke(true);
             OnShiftStateChanged?.Invoke();
             return (true, "☕ CAFFEINE FOCUS ACTIVE (20s): Shift clock slowed 0.4x & pop-ups paused!");
+        }
+
+        public (bool activated, string message) ActivateWaterHydration()
+        {
+            if (!IsShiftRunning && !HasPendingSupervisorCall)
+            {
+                return (false, "Investigator: \"Stay hydrated — actual medical advice, 100% peer-reviewed.\"");
+            }
+            if (IsHydrationActive)
+            {
+                return (false, $"Hydration Clarity already active ({Mathf.CeilToInt(HydrationTimeRemaining)}s left)!");
+            }
+            if (HydrationCooldownRemaining > 0.5f)
+            {
+                return (false, $"Water cooler refilling — ready in {Mathf.CeilToInt(HydrationCooldownRemaining)}s.");
+            }
+
+            HydrationTimeRemaining = HydrationDurationSec;
+            HydrationCooldownRemaining = HydrationCooldownSec;
+            string bonusNote = "";
+            if (!claimedWaterBonus)
+            {
+                claimedWaterBonus = true;
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 3);
+                bonusNote = " (+3 Nav DHLI)";
+            }
+            Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
+            OnShiftStateChanged?.Invoke();
+            return (true, $"💧 HYDRATION CLARITY (30s): Pop-ups -30% & +4s Breach time{bonusNote}!");
+        }
+
+        public (bool activated, string message) ActivateWindowEyeBreak()
+        {
+            if (!IsShiftRunning && !HasPendingSupervisorCall)
+            {
+                return (false, "Investigator: \"Five floors up, sunshine and drifting clouds — good way to rest your eyes.\"");
+            }
+            if (IsClearSightActive)
+            {
+                return (false, $"20-20-20 Eye Break already active ({Mathf.CeilToInt(ClearSightTimeRemaining)}s left)!");
+            }
+            if (ClearSightCooldownRemaining > 0.5f)
+            {
+                return (false, $"Eyes already rested — next 20-20-20 break in {Mathf.CeilToInt(ClearSightCooldownRemaining)}s.");
+            }
+
+            ClearSightTimeRemaining = ClearSightDurationSec;
+            ClearSightCooldownRemaining = ClearSightCooldownSec;
+            string bonusNote = "";
+            if (!claimedWindowBonus)
+            {
+                claimedWindowBonus = true;
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 3);
+                bonusNote = " (+3 Reliability DHLI)";
+            }
+            Case01AudioSynth.Instance?.PlayFocusBoost();
+            OnShiftStateChanged?.Invoke();
+            return (true, $"👁 20-20-20 EYE BREAK (25s): Clear Sight Binder Hints & calmer clock{bonusNote}!");
+        }
+
+        public void GrantBreachCheatCard()
+        {
+            if (HasBreachCheatCard) return;
+            HasBreachCheatCard = true;
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 4);
+            Case01DesktopApps.Instance?.AppendCaseNote("DRAWER B-01: Found Marco's Hex Breach Cheat-Sheet (+4s permanent Breach trace time!).");
+            OnShiftStateChanged?.Invoke();
+        }
+
+        public void GrantSpareEspressoPod()
+        {
+            if (HasSpareEspressoPod) return;
+            HasSpareEspressoPod = true;
+            if (FocusCooldownRemaining > 0.5f && !IsFocusActive && (IsShiftRunning || HasPendingSupervisorCall))
+            {
+                FocusCooldownRemaining = 0f;
+            }
+            Case01DesktopApps.Instance?.AppendCaseNote("DRAWER B-03: Found Spare Espresso Pod (bypasses 1 Caffeine Focus cooldown!).");
+            OnShiftStateChanged?.Invoke();
         }
 
         public string ComputeGrade()

@@ -208,7 +208,13 @@ namespace HealthFiles
         public void OpenFromMonitorClick()
         {
             if (IsOpen || isTransitioning) return;
-            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen) return;
+            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) return;
+            if (Case01ShiftManager.Instance != null && !Case01ShiftManager.Instance.IsDisplayCableConnected)
+            {
+                SoundManager.Instance?.Play("wrong_buzz", 0.55f);
+                MissionManager.Instance?.NotifyStatus("Monitor shows NO SIGNAL — click the PC Tower on your desk and plug the Display/HDMI cable back in!");
+                return;
+            }
             if (transitionRoutine != null) StopCoroutine(transitionRoutine);
             transitionRoutine = StartCoroutine(OpenRoutine());
         }
@@ -442,8 +448,13 @@ namespace HealthFiles
                     : (sm.Phase == ShiftPhase.ShiftCompleted
                         ? "CASE 01 AUDIT COMPLETE (9/9)  •  Call Alex on Desk Phone!"
                         : $"Wave {sm.CurrentWave}/3  •  File {sm.CurrentFileIndex + 1}/9  •  Modules {modCount}/3");
+                var buffs = new List<string>();
+                if (sm != null && sm.IsFocusActive) buffs.Add($"Focus {Mathf.CeilToInt(sm.FocusTimeRemaining)}s");
+                if (sm != null && sm.IsHydrationActive) buffs.Add($"Hydrated {Mathf.CeilToInt(sm.HydrationTimeRemaining)}s");
+                if (sm != null && sm.IsClearSightActive) buffs.Add($"EyeBreak {Mathf.CeilToInt(sm.ClearSightTimeRemaining)}s");
+                string buffLine = buffs.Count > 0 ? $"   |   <color=#67E8F9>{string.Join(" · ", buffs)}</color>" : "";
                 desktopWidgetText.text =
-                    $"<b>DHIO WORKSTATION-12</b>   |   <color=#7DD3FC>{clock}</color>   |   {netStr}\n" +
+                    $"<b>DHIO WORKSTATION-12</b>   |   <color=#7DD3FC>{clock}</color>   |   {netStr}{buffLine}\n" +
                     "Specialist: <b>Grade III Cyber-Literacy Investigator</b>\n" +
                     $"<color=#CBD5E1>{phaseInfo}   •   Mail: {unreadMail}   •   Chat: {unreadChat}</color>";
             }
@@ -468,6 +479,11 @@ namespace HealthFiles
                     trayClockBg.color = Case01Palette.FocusCyan;
                     trayClockText.text = $"FOCUS {sm.ShiftClockFormatted}";
                 }
+                else if (sm.IsHydrationActive || sm.IsClearSightActive)
+                {
+                    trayClockBg.color = new Color(0.11f, 0.25f, 0.28f, 1f);
+                    trayClockText.text = $"{(sm.IsClearSightActive ? "CALM" : "HYDR")} {sm.ShiftClockFormatted}";
+                }
                 else
                 {
                     trayClockBg.color = new Color(0.13f, 0.17f, 0.24f, 1f);
@@ -487,8 +503,8 @@ namespace HealthFiles
             {
                 if (infected)
                 {
-                    bool blink = Mathf.FloorToInt(Time.unscaledTime * 4f) % 2 == 0;
-                    trayDefenderBg.color = blink ? Case01Palette.MalwareRed : Case01Palette.AlertCrimson;
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.2f);
+                    trayDefenderBg.color = Color.Lerp(new Color(0.55f, 0.14f, 0.16f, 1f), new Color(0.74f, 0.18f, 0.20f, 1f), pulse);
                     trayDefenderText.text = sm != null && sm.IsC2NetworkLocked ? "C2 LOCK!" : "BREACH!";
                 }
                 else
@@ -878,7 +894,8 @@ namespace HealthFiles
 
         private static void SetFixedWidth(GameObject go, float width)
         {
-            LayoutElement le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
+            LayoutElement le = go.GetComponent<LayoutElement>();
+            if (le == null) le = go.AddComponent<LayoutElement>();
             le.minWidth = width;
             le.preferredWidth = width;
             le.flexibleWidth = 0f;

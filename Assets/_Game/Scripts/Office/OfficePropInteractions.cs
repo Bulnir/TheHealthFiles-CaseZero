@@ -22,7 +22,26 @@ namespace HealthFiles
         private int coffeeIdx;
         private int waterIdx;
         private int trashIdx;
+        private Coroutine windowGlanceRoutine;
+
         private int windowIdx;
+
+        private IEnumerator WindowEyeBreakGlanceRoutine()
+        {
+            var camCtrl = CameraViewpointController.Instance;
+            if (camCtrl != null && !camCtrl.IsCameraLockedByModal && camCtrl.CurrentViewpointId == "Bookshelf")
+            {
+                Vector3 glancePos = new Vector3(1.90f, 1.54f, -0.45f);
+                Vector3 glanceTarget = new Vector3(14.0f, 2.45f, -1.25f);
+                camCtrl.SetTemporaryOverridePose(glancePos, Quaternion.LookRotation(glanceTarget - glancePos));
+                yield return new WaitForSeconds(2.0f);
+                if (!camCtrl.IsCameraLockedByModal && camCtrl.CurrentViewpointId == "Bookshelf")
+                {
+                    camCtrl.ClearTemporaryOverridePose();
+                }
+            }
+            windowGlanceRoutine = null;
+        }
 
         private static readonly string[] WindowQuips =
         {
@@ -118,8 +137,16 @@ namespace HealthFiles
                 case "office_water_cooler":
                     if (clipWater != null) propAudio.PlayOneShot(clipWater, 0.65f);
                     if (waterBubbleAnchor != null) StartCoroutine(SpawnWaterBubblesRoutine());
-                    MissionManager.Instance?.NotifyStatus(WaterQuips[waterIdx % WaterQuips.Length]);
-                    waterIdx++;
+                    if (Case01ShiftManager.Instance != null)
+                    {
+                        var (_, waterMsg) = Case01ShiftManager.Instance.ActivateWaterHydration();
+                        MissionManager.Instance?.NotifyStatus(waterMsg);
+                    }
+                    else
+                    {
+                        MissionManager.Instance?.NotifyStatus(WaterQuips[waterIdx % WaterQuips.Length]);
+                        waterIdx++;
+                    }
                     break;
 
                 case "desk_trash_can":
@@ -130,8 +157,18 @@ namespace HealthFiles
 
                 case "office_window":
                     SoundManager.Instance?.Play("ui_click", 0.35f);
-                    MissionManager.Instance?.NotifyStatus(WindowQuips[windowIdx % WindowQuips.Length]);
-                    windowIdx++;
+                    if (windowGlanceRoutine != null) StopCoroutine(windowGlanceRoutine);
+                    windowGlanceRoutine = StartCoroutine(WindowEyeBreakGlanceRoutine());
+                    if (Case01ShiftManager.Instance != null)
+                    {
+                        var (_, winMsg) = Case01ShiftManager.Instance.ActivateWindowEyeBreak();
+                        MissionManager.Instance?.NotifyStatus(winMsg);
+                    }
+                    else
+                    {
+                        MissionManager.Instance?.NotifyStatus(WindowQuips[windowIdx % WindowQuips.Length]);
+                        windowIdx++;
+                    }
                     break;
             }
         }

@@ -14,6 +14,8 @@ namespace HealthFiles
         [SerializeField] private MissionState currentState = MissionState.Prologue_SupervisorCall;
 
         public MissionState CurrentState => currentState;
+        public int CurrentDay { get; private set; } = 1;
+        public bool HasCompletedDay1Commute { get; private set; }
 
         public event Action<MissionState, string> OnMissionChanged;
         public event Action<string> OnStatusMessage;
@@ -47,6 +49,8 @@ namespace HealthFiles
             if (GetComponent<Case01WorkstationUI>() == null) gameObject.AddComponent<Case01WorkstationUI>();
             if (GetComponent<Case01DesktopOS>() == null) gameObject.AddComponent<Case01DesktopOS>();
             if (GetComponent<Case01HardwarePanel>() == null) gameObject.AddComponent<Case01HardwarePanel>();
+            if (GetComponent<OfficeWorldEnricher>() == null) gameObject.AddComponent<OfficeWorldEnricher>();
+            if (GetComponent<DayTransitionController>() == null) gameObject.AddComponent<DayTransitionController>();
         }
 
         private void Start()
@@ -96,6 +100,25 @@ namespace HealthFiles
                 case "cabinet_alex_letter":
                     HandleAlexEnvelopeClick();
                     break;
+                case "drawer_it_cheatcard":
+                    Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
+                    Case01ShiftManager.Instance?.GrantBreachCheatCard();
+                    OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_it_cheatcard");
+                    NotifyStatus("Found Marco's Hex Cheat-Sheet! Permanent +4s Breach Protocol trace time (+4 Navigation DHLI).");
+                    break;
+                case "drawer_espresso_pod":
+                    Case01AudioSynth.Instance?.PlayFocusBoost();
+                    Case01ShiftManager.Instance?.GrantSpareEspressoPod();
+                    OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_espresso_pod");
+                    NotifyStatus("Picked up Spare Espresso Pod! Next Caffeine Focus cooldown will be bypassed.");
+                    break;
+                case "drawer_prev_note":
+                    SoundManager.Instance?.Play("paper_rustle", 0.8f);
+                    PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 5);
+                    Case01DesktopApps.Instance?.AppendCaseNote("DRAWER B-03 NOTE: \"Ferretti cut IT firewall funds to renovate Floor 5. Watch for typosquats & BadUSB!\"");
+                    OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_prev_note");
+                    NotifyStatus("Previous Specialist's Note (+5 Privacy DHLI): \"Ferretti cut IT firewall funds — always check HealthOS Defender!\"");
+                    break;
                 case "cabinet_drawer_1":
                 case "cabinet_drawer_2":
                 case "cabinet_drawer_3":
@@ -122,11 +145,22 @@ namespace HealthFiles
                         NotifyStatus("Investigation Workstation PC — Privacy Firewall: ACTIVE | Encrypted Storage: ON | Local Audit Mode Ready.");
                     }
                     break;
+                case "pc_rear_lan":
+                case "pc_rear_hdmi":
+                case "pc_rear_crypto_usb":
+                case "pc_rear_rogue_usb":
+                case "pc_rear_audio":
+                case "pc_rear_psu":
+                    Case01HardwarePanel.Instance?.HandleRearInteractable(interactableId);
+                    break;
                 case "printer_daniel":
                     HandlePrinterClick();
                     break;
                 case "evidence_board":
                     HandleEvidenceBoardClick();
+                    break;
+                case "office_door":
+                    HandleOfficeDoorClick();
                     break;
                 default:
                     NotifyStatus($"Inspected: {interactableId}");
@@ -265,12 +299,24 @@ namespace HealthFiles
                 Case01ShiftManager.Instance?.UnlockPreShiftReady();
                 NotifyStatus("Collected Alex's Letter! Click your Office Computer (key 2) to start your Case 01 Audit Shift.");
             }
+            // Physically remove the envelope from Drawer B-02 once collected so clicking inside doesn't reopen it
+            GameObject env = GameObject.Find("AlexHiddenEnvelope");
+            if (env != null && EvidenceManager.Instance.HasEvidence("letter_alex"))
+            {
+                env.SetActive(false);
+            }
             OnAlexLetterOpened?.Invoke();
         }
 
         private void HandleComputerClick()
         {
-            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen) return;
+            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) return;
+            if (Case01ShiftManager.Instance != null && !Case01ShiftManager.Instance.IsDisplayCableConnected)
+            {
+                SoundManager.Instance?.Play("wrong_buzz", 0.55f);
+                NotifyStatus("Monitor shows NO SIGNAL — click the PC Tower on your desk and plug the Display/HDMI cable back in!");
+                return;
+            }
             // Always open the Office Computer Desktop UI so the monitor always feels alive & responsive!
             OnAlexComputerOpened?.Invoke();
         }
@@ -289,8 +335,9 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("evidence_unlock", 0.85f);
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 12);
                 SetState(MissionState.Sofia_Ready);
+                OfficeWorldEnricher.Instance?.SetDoorBeaconActive(true);
                 OnCase01Completed?.Invoke();
-                NotifyStatus("Pinned VitaPulse Privacy Policy - Section 4.2 to the Cork Board! Case 01 Complete! Sofia Romano is calling...");
+                NotifyStatus("Case 01 Complete! Section 4.2 pinned — Day 1 shift is over. Click the Glass Office Door to head home!");
             }
             else if (currentState == MissionState.FinalBoard_Ready)
             {
@@ -300,6 +347,32 @@ namespace HealthFiles
             {
                 NotifyStatus("Evidence Cork Board: Every major clue you uncover gets pinned right here.");
             }
+        }
+
+        private void HandleOfficeDoorClick()
+        {
+            if (currentState < MissionState.Sofia_Ready)
+            {
+                SoundManager.Instance?.Play("wrong_buzz", 0.35f);
+                NotifyStatus("Shift isn't over yet — wrap up Case 01 on the Cork Evidence Board before leaving Room 504!");
+                return;
+            }
+            if (!HasCompletedDay1Commute)
+            {
+                DayTransitionController.Instance?.PlayEndOfDay1Sequence();
+            }
+            else
+            {
+                NotifyStatus("Day 2 morning just started! Answer your Desk Telephone for Case 02 (Sofia Romano).");
+            }
+        }
+
+        public void CompleteDay1CommuteToDay2()
+        {
+            HasCompletedDay1Commute = true;
+            CurrentDay = 2;
+            OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
+            OnMissionChanged?.Invoke(currentState, GetObjectiveText(currentState));
         }
 
         public void RecordWrongBlogSelection()
@@ -365,9 +438,13 @@ namespace HealthFiles
 
         public void ResetForCase01Replay()
         {
+            CurrentDay = 1;
+            HasCompletedDay1Commute = false;
+            OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
             SetState(MissionState.Alex_InspectBlogAndPolicy);
             Case01ThreatController.Instance?.ClearAllThreats();
             Case01ShiftManager.Instance?.RestartFullShift();
+            OfficeWorldEnricher.Instance?.ResetDrawerItemsForShiftRestart();
             Case01DesktopOS.Instance?.MinimizeToDesktop(false);
             NotifyStatus("Case 01 Shift restarted (09:00)! Click your Office Computer to begin.");
         }
@@ -396,7 +473,9 @@ namespace HealthFiles
                 case MissionState.Alex_PinPolicyClause:
                     return "CASE 01 (ALEX): Click the Cork Evidence Board (key 6) to pin Privacy Policy Section 4.2.";
                 case MissionState.Sofia_Ready:
-                    return "CASE 01 COMPLETE! Sofia Romano is calling (WP4) — click 'Demo Summary' anytime to inspect your DHLI Profile!";
+                    return Instance != null && Instance.HasCompletedDay1Commute
+                        ? "DAY 2 (08:55 AM): Answer your ringing Desk Phone for Case 02 (Sofia Romano)!"
+                        : "DAY 1 COMPLETE! Click the Glass Office Door (Room 504) to head home for the evening.";
                 case MissionState.Daniel_Ready:
                     return "CASE 03 (DANIEL): Check the Printer tray and Verified Health Portal (WP5).";
                 case MissionState.FinalBoard_Ready:
