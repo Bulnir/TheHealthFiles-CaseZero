@@ -96,6 +96,29 @@ namespace HealthFiles
 
         private void Update()
         {
+            if (Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.IsShiftRunning)
+            {
+                float p = Case01ShiftManager.Instance.NormalizedShiftProgress;
+                if (p < 0.5f)
+                {
+                    float k = p * 2f;
+                    targetSunRot = Quaternion.Slerp(Quaternion.Euler(40f, -125f, 0f), Quaternion.Euler(30f, -118f, 0f), k);
+                    targetSunColor = Color.Lerp(new Color(1.00f, 0.97f, 0.90f), new Color(1.00f, 0.93f, 0.80f), k);
+                    targetSunIntensity = Mathf.Lerp(1.12f, 1.08f, k);
+                    targetSkyBg = Color.Lerp(new Color(0.55f, 0.76f, 0.95f), new Color(0.58f, 0.74f, 0.90f), k);
+                    targetAmbientSky = Color.Lerp(new Color(0.52f, 0.58f, 0.68f), new Color(0.54f, 0.54f, 0.60f), k);
+                }
+                else
+                {
+                    float k = (p - 0.5f) * 2f;
+                    targetSunRot = Quaternion.Slerp(Quaternion.Euler(30f, -118f, 0f), Quaternion.Euler(19f, -108f, 0f), k);
+                    targetSunColor = Color.Lerp(new Color(1.00f, 0.93f, 0.80f), new Color(1.00f, 0.78f, 0.52f), k);
+                    targetSunIntensity = Mathf.Lerp(1.08f, 1.02f, k);
+                    targetSkyBg = Color.Lerp(new Color(0.58f, 0.74f, 0.90f), new Color(0.84f, 0.62f, 0.48f), k);
+                    targetAmbientSky = Color.Lerp(new Color(0.54f, 0.54f, 0.60f), new Color(0.58f, 0.48f, 0.46f), k);
+                }
+            }
+
             float dt = Time.deltaTime * 0.85f;
             if (sunLight != null)
             {

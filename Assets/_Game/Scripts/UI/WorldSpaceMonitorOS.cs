@@ -96,6 +96,15 @@ namespace HealthFiles
         private Button stampBtnC;
         private GameObject bookcaseStickyObj;
         private Text bookcaseStickyText;
+
+        // Live 3D Mirror Dashboard (reflects exact Case 01 workstation state from the 3D office!)
+        private GameObject mirrorOverlayObj;
+        private Outline mirrorOutline;
+        private Text mirrorHeaderText;
+        private Text mirrorClockText;
+        private Text mirrorFileText;
+        private Text mirrorStatusText;
+        private float monitorClockTimer;
         private RectTransform inspectionDeskRect;
         private RectTransform redThreadRect;
         private float redThreadTimer;
@@ -307,11 +316,25 @@ namespace HealthFiles
                 RefreshTrayAudio();
             }
 
-            // Show the clean, realistic PC desktop right on the 3D monitor!
+            // Show the clean, realistic PC desktop + Live 3D Mirror right on the 3D monitor!
             osWindowFrame.SetActive(false);
             if (startMenuPopup != null) startMenuPopup.SetActive(false);
-            osTaskbarActiveApp.text = "Desktop";
+            osTaskbarActiveApp.text = "HealthOS";
 
+            if (Case01ShiftManager.Instance != null)
+            {
+                Case01ShiftManager.Instance.OnShiftStateChanged += RefreshLiveMirror;
+                Case01ShiftManager.Instance.OnFileChanged += HandleMirrorFileChanged;
+                Case01ShiftManager.Instance.OnInfectionChanged += HandleMirrorBoolChanged;
+                Case01ShiftManager.Instance.OnFocusChanged += HandleMirrorBoolChanged;
+                Case01ShiftManager.Instance.OnHardwareStateChanged += RefreshLiveMirror;
+            }
+            if (MissionManager.Instance != null)
+            {
+                MissionManager.Instance.OnMissionChanged += HandleMirrorMissionChanged;
+            }
+
+            RefreshLiveMirror();
             OptimizeComputerCameraZoom();
         }
 
@@ -339,10 +362,25 @@ namespace HealthFiles
             if (CameraViewpointController.Instance != null)
                 CameraViewpointController.Instance.OnViewpointChanged -= HandleViewpointChanged;
             if (MissionManager.Instance != null)
+            {
                 MissionManager.Instance.OnAlexComputerOpened -= FocusComputerScreen;
+                MissionManager.Instance.OnMissionChanged -= HandleMirrorMissionChanged;
+            }
             if (SoundManager.Instance != null)
                 SoundManager.Instance.OnAudioSettingsChanged -= RefreshTrayAudio;
+            if (Case01ShiftManager.Instance != null)
+            {
+                Case01ShiftManager.Instance.OnShiftStateChanged -= RefreshLiveMirror;
+                Case01ShiftManager.Instance.OnFileChanged -= HandleMirrorFileChanged;
+                Case01ShiftManager.Instance.OnInfectionChanged -= HandleMirrorBoolChanged;
+                Case01ShiftManager.Instance.OnFocusChanged -= HandleMirrorBoolChanged;
+                Case01ShiftManager.Instance.OnHardwareStateChanged -= RefreshLiveMirror;
+            }
         }
+
+        private void HandleMirrorFileChanged(AuditFileDef _) => RefreshLiveMirror();
+        private void HandleMirrorBoolChanged(bool _) => RefreshLiveMirror();
+        private void HandleMirrorMissionChanged(MissionState _, string __) => RefreshLiveMirror();
 
         private void Update()
         {
@@ -350,9 +388,15 @@ namespace HealthFiles
             {
                 worldCanvas.worldCamera = Camera.main;
             }
-            if (osClockText != null)
+            monitorClockTimer += Time.unscaledDeltaTime;
+            if (monitorClockTimer >= 0.5f)
             {
-                osClockText.text = DateTime.Now.ToString("HH:mm") + "\n" + DateTime.Now.ToString("dd/MM/yyyy");
+                monitorClockTimer = 0f;
+                if (osClockText != null)
+                {
+                    osClockText.text = DateTime.Now.ToString("HH:mm") + "\n" + DateTime.Now.ToString("dd/MM/yyyy");
+                }
+                RefreshLiveMirror();
             }
             if (redThreadTimer > 0f && redThreadRect != null)
             {
@@ -374,13 +418,114 @@ namespace HealthFiles
                               CameraViewpointController.Instance.CurrentViewpointId == "Computer";
 
             if (outerMonitorCollider != null) outerMonitorCollider.enabled = !zoomedOnPC;
-            if (worldRaycaster != null) worldRaycaster.enabled = zoomedOnPC;
+            if (worldRaycaster != null) worldRaycaster.enabled = zoomedOnPC && Case01DesktopOS.Instance == null;
         }
 
         public void FocusComputerScreen()
         {
+            if (Case01DesktopOS.Instance != null)
+            {
+                Case01DesktopOS.Instance.OpenFromMonitorClick();
+                return;
+            }
+            if (Case01WorkstationUI.Instance != null)
+            {
+                Case01WorkstationUI.Instance.OpenFromMonitorClick();
+                return;
+            }
+
             CameraViewpointController.Instance?.MoveToViewpoint("Computer");
             // Always land on the clean Windows Desktop first so the player opens Browser / apps naturally!
+        }
+
+        public void RefreshLiveMirror()
+        {
+            if (mirrorOverlayObj == null) return;
+            var sm = Case01ShiftManager.Instance;
+            var mm = MissionManager.Instance;
+            var os = Case01DesktopOS.Instance;
+            var apps = Case01DesktopApps.Instance;
+
+            string activeWin = os != null ? os.GetMirrorAppLabel() : "HEALTHOS DESKTOP";
+            int mailUnread = apps != null ? apps.UnreadMailCount : 0;
+            int chatUnread = apps != null ? apps.UnreadChatCount : 0;
+            bool lanOn = sm == null || sm.IsLanConnected;
+            string lanTag = lanOn ? "<color=#6EE7B7>LAN: ONLINE</color>" : "<color=#FCD34D>LAN: UNPLUGGED</color>";
+            string inboxNote = $"Mail:{mailUnread}  Chat:{chatUnread}";
+            string modNote = sm != null && sm.InstalledModuleCount > 0 ? $"  •  +{sm.InstalledModuleCount} Mod" : "";
+
+            if (sm == null || (mm != null && mm.CurrentState < MissionState.Alex_InspectBlogAndPolicy) || sm.Phase == ShiftPhase.LockedPreShift)
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.24f, 0.56f, 0.72f, 0.96f);
+                mirrorHeaderText.text = $"<b>HEALTHOS 26.2  ·  LOCKED</b>   <color=#94A3B8>({activeWin})</color>";
+                mirrorClockText.text = "09:00";
+                mirrorClockText.color = Color.white;
+                mirrorFileText.text = "DAY 1  •  STANDBY  •  Collect Alex's Envelope (Drawer B-02)";
+                mirrorStatusText.text = $"{lanTag}   |   {inboxNote}   |   <b>Click Monitor to Unlock</b>";
+                return;
+            }
+
+            if (sm.IsC2NetworkLocked)
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.98f, 0.18f, 0.18f, 1f);
+                mirrorHeaderText.text = "<b><color=#FF6B6B>⚠  C2 NETWORK LOCK — UNPLUG LAN AT PC TOWER!</color></b>";
+                mirrorClockText.text = $"{sm.ShiftClockFormatted}";
+                mirrorClockText.color = new Color(1f, 0.42f, 0.42f);
+                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3  •  {sm.CurrentFile.code}  •  CLOCK 2×";
+                mirrorStatusText.text = "<color=#FCA5A5>Click PC Tower (Right) -> Unplug RJ-45 Cable!</color>";
+            }
+            else if (sm.IsInfected)
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.95f, 0.18f, 0.18f, 1f);
+                mirrorHeaderText.text = "<b><color=#FF6B6B>⚠  HEX BREACH ACTIVE — OPEN DEFENDER!</color></b>";
+                mirrorClockText.text = $"{sm.ShiftClockFormatted}";
+                mirrorClockText.color = new Color(1f, 0.42f, 0.42f);
+                mirrorFileText.text = $"WINDOW: {activeWin}  •  WAVE {sm.CurrentWave}/3 ({sm.CurrentFile.code})";
+                mirrorStatusText.text = $"{lanTag}   |   DEFENDER BREACH   |   <b>Click Monitor to Purge</b>";
+            }
+            else if (sm.HasPendingSupervisorCall)
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.92f, 0.62f, 0.15f, 1f);
+                mirrorHeaderText.text = "<b><color=#FFD54F>DIR. FERRETTI CALLING ON DESK PHONE</color></b>";
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = new Color(1f, 0.85f, 0.45f);
+                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3 PAUSED  •  Answer Desk Telephone";
+                mirrorStatusText.text = $"{lanTag}   |   Strikes: {sm.Citations}/{Case01ShiftManager.MaxCitations}   |   {inboxNote}";
+            }
+            else if (sm.Phase == ShiftPhase.ShiftCompleted || (mm != null && mm.CurrentState > MissionState.Alex_InspectBlogAndPolicy))
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.18f, 0.68f, 0.44f, 1f);
+                mirrorHeaderText.text = "<b><color=#69F0AE>✓  CASE 01 AUDIT COMPLETE</color></b>";
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = new Color(0.55f, 0.95f, 0.72f);
+                mirrorFileText.text = "9 / 9 Files Audited  •  [UNVERIFIED] Logged";
+                mirrorStatusText.text = "Call Alex Moretti on your Desk Phone!";
+            }
+            else if (sm.Phase == ShiftPhase.ShiftFailed)
+            {
+                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.85f, 0.18f, 0.20f, 1f);
+                mirrorHeaderText.text = "<b><color=#FF6B6B>✕  SHIFT SUSPENDED</color></b>";
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = new Color(1f, 0.45f, 0.45f);
+                mirrorFileText.text = $"Wave {sm.CurrentWave}/3 Halted  •  Click Monitor to Retry";
+                mirrorStatusText.text = sm.FailReason;
+            }
+            else
+            {
+                if (mirrorOutline != null)
+                {
+                    mirrorOutline.effectColor = sm.IsFocusActive
+                        ? new Color(0.22f, 0.72f, 0.90f, 1f)
+                        : (lanOn ? new Color(0.28f, 0.50f, 0.68f, 0.96f) : new Color(0.85f, 0.62f, 0.18f, 0.96f));
+                }
+                mirrorHeaderText.text = sm.IsFocusActive
+                    ? $"<b><color=#67E8F9>CAFFEINE FOCUS ({Mathf.CeilToInt(sm.FocusTimeRemaining)}s) · {activeWin}</color></b>"
+                    : $"<b>HEALTHOS 26.2  ·  {activeWin}</b>";
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = sm.IsFocusActive ? new Color(0.55f, 0.90f, 1f) : Color.white;
+                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3  •  FILE {sm.CurrentFileIndex + 1}/9: {sm.CurrentFile.siteHeader}";
+                mirrorStatusText.text = $"{lanTag}   |   SAFE{modNote}   |   Strikes: {sm.Citations}/{Case01ShiftManager.MaxCitations}   |   {inboxNote}";
+            }
         }
 
         private void OpenOSApp(string appId, bool playSound = true)
@@ -1083,6 +1228,47 @@ namespace HealthFiles
 
             // 5. Realistic Windows-style Taskbar
             BuildTaskbar(wall);
+
+            // 6. Live 3D Mirror Status Dashboard (legible from 3D Desk!)
+            BuildLive3DMirrorOverlay(wall);
+        }
+
+        private void BuildLive3DMirrorOverlay(Transform parent)
+        {
+            RectTransform card = CreatePanel(parent, "Live3DMirrorCard", new Color(0.04f, 0.07f, 0.11f, 0.93f), raycast: false, rounded: true);
+            card.anchorMin = new Vector2(0.03f, 0.07f);
+            card.anchorMax = new Vector2(0.97f, 0.95f);
+            card.offsetMin = Vector2.zero;
+            card.offsetMax = Vector2.zero;
+
+            mirrorOutline = card.gameObject.AddComponent<Outline>();
+            mirrorOutline.effectColor = new Color(0.26f, 0.54f, 0.72f, 0.96f);
+            mirrorOutline.effectDistance = new Vector2(4f, -4f);
+
+            VerticalLayoutGroup vLay = card.gameObject.AddComponent<VerticalLayoutGroup>();
+            vLay.padding = new RectOffset(36, 36, 28, 24);
+            vLay.spacing = 10;
+            vLay.childControlHeight = false;
+            vLay.childForceExpandHeight = false;
+            vLay.childAlignment = TextAnchor.MiddleCenter;
+
+            mirrorHeaderText = CreateText(card, "MirrorHdr", "<b>HEALTHOS 26.2  ·  LOCKED</b>", 22, new Color(0.58f, 0.84f, 0.96f), TextAnchor.MiddleCenter);
+            mirrorHeaderText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
+
+            mirrorClockText = CreateText(card, "MirrorClock", "09:00", 88, Color.white, TextAnchor.MiddleCenter);
+            if (monoFont != null) mirrorClockText.font = monoFont;
+            mirrorClockText.fontStyle = FontStyle.Bold;
+            mirrorClockText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 108f);
+
+            mirrorFileText = CreateText(card, "MirrorFile", "", 22, new Color(0.90f, 0.94f, 0.98f), TextAnchor.MiddleCenter);
+            mirrorFileText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
+
+            RectTransform pill = CreatePanel(card, "MirrorBottomPill", new Color(0.10f, 0.15f, 0.22f, 0.95f), raycast: false, rounded: true);
+            pill.sizeDelta = new Vector2(0f, 48f);
+            mirrorStatusText = CreateText(pill, "MirrorStatus", "", 19, new Color(0.84f, 0.90f, 0.96f), TextAnchor.MiddleCenter);
+            SetFill(mirrorStatusText.GetComponent<RectTransform>(), 14f, 4f);
+
+            mirrorOverlayObj = card.gameObject;
         }
 
         private void BuildDesktopIcon(Transform parent, string label, Vector2 pos, Texture2D iconTex, UnityEngine.Events.UnityAction onClick)

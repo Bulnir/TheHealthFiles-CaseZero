@@ -29,6 +29,10 @@ namespace HealthFiles
                 MissionManager.Instance.OnMissionChanged += HandleMissionChanged;
                 HandleMissionChanged(MissionManager.Instance.CurrentState, string.Empty);
             }
+            if (Case01ShiftManager.Instance != null)
+            {
+                Case01ShiftManager.Instance.OnShiftStateChanged += HandleShiftChanged;
+            }
         }
 
         private void OnDestroy()
@@ -37,14 +41,28 @@ namespace HealthFiles
             {
                 MissionManager.Instance.OnMissionChanged -= HandleMissionChanged;
             }
+            if (Case01ShiftManager.Instance != null)
+            {
+                Case01ShiftManager.Instance.OnShiftStateChanged -= HandleShiftChanged;
+            }
+        }
+
+        private void HandleShiftChanged()
+        {
+            if (MissionManager.Instance != null)
+            {
+                HandleMissionChanged(MissionManager.Instance.CurrentState, string.Empty);
+            }
         }
 
         private void HandleMissionChanged(MissionState state, string _)
         {
+            bool supPending = Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.HasPendingSupervisorCall;
             shouldRing = state == MissionState.Prologue_SupervisorCall
                       || state == MissionState.Alex_AnswerFirstCall
                       || state == MissionState.Alex_ObjectionCall
-                      || state == MissionState.Sofia_Ready;
+                      || state == MissionState.Sofia_Ready
+                      || supPending;
 
             if (shouldRing)
             {
