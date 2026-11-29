@@ -256,12 +256,12 @@ namespace HealthFiles
             if (Case01DesktopOS.Instance == null || !Case01DesktopOS.Instance.IsOpen) return;
             if (Case01DesktopOS.Instance.ActiveAppId != "browser") return;
 
-            // CertGuard SSL module pulses padlock when viewing an invalid cert!
+            // CertGuard SSL module pulses padlock smoothly when viewing an invalid cert!
             var sm = Case01ShiftManager.Instance;
             if (sm != null && sm.HasCertGuardModule && sslPadlockBg != null && viewMode == BrowserViewMode.ActiveAuditSite && !sm.CurrentFile.sslValid)
             {
-                bool blink = Mathf.FloorToInt(Time.unscaledTime * 4f) % 2 == 0;
-                sslPadlockBg.color = blink ? Case01Palette.MalwareRed : Case01Palette.WarningOchre;
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.2f);
+                sslPadlockBg.color = Color.Lerp(new Color(0.62f, 0.16f, 0.16f, 1f), new Color(0.78f, 0.42f, 0.14f, 1f), pulse);
             }
 
             // Guard InputField focus so typing spaces or 1/2/3 in search never triggers audit hotkeys
@@ -1298,7 +1298,7 @@ namespace HealthFiles
             if (refCardsParent == null) return;
             var sm = Case01ShiftManager.Instance;
             int wave = sm != null ? sm.CurrentWave : 1;
-            bool showGuidedGlow = sm != null && sm.ShowGuidedTabHints && inspectMode && selectedLeftFieldIdx >= 0;
+            bool showGuidedGlow = sm != null && (sm.ShowGuidedTabHints || sm.IsClearSightActive) && inspectMode && selectedLeftFieldIdx >= 0;
             int targetDiscrepancyId = (showGuidedGlow && selectedLeftFieldIdx < sm.CurrentFile.fields.Length)
                 ? sm.CurrentFile.fields[selectedLeftFieldIdx].discrepancyId
                 : -1;

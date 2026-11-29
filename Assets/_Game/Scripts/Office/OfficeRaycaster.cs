@@ -33,10 +33,10 @@ namespace HealthFiles
         {
             if (mainCam == null) return;
 
-            // Do not raycast through open UI panels, main menu, or during monitor/hardware transitions
+            // Do not raycast through open UI panels, main menu, or during monitor/reboot transitions
             if (MainMenuOverlay.IsActive ||
                 (Case01DesktopOS.Instance != null && (Case01DesktopOS.Instance.IsOpen || Case01DesktopOS.Instance.IsTransitioning)) ||
-                (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen) ||
+                (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsRebooting) ||
                 (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
             {
                 ClearHover();

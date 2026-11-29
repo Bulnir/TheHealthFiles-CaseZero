@@ -8,6 +8,8 @@ namespace HealthFiles
     /// </summary>
     public class OfficeAtmosphereController : MonoBehaviour
     {
+        public static OfficeAtmosphereController Instance { get; private set; }
+
         private Light sunLight;
         private Camera mainCam;
         private AudioSource ambienceSource;
@@ -17,6 +19,11 @@ namespace HealthFiles
         private float targetSunIntensity;
         private Color targetSkyBg;
         private Color targetAmbientSky;
+
+        private void Awake()
+        {
+            Instance = this;
+        }
 
         private void Start()
         {
@@ -63,8 +70,36 @@ namespace HealthFiles
             ApplyLightingForState(state);
         }
 
+        public void SetMorningDaylightImmediate()
+        {
+            targetSunRot = Quaternion.Euler(40f, -125f, 0f);
+            targetSunColor = new Color(1.00f, 0.97f, 0.90f);
+            targetSunIntensity = 1.12f;
+            targetSkyBg = new Color(0.55f, 0.76f, 0.95f);
+            targetAmbientSky = new Color(0.52f, 0.58f, 0.68f);
+
+            if (sunLight != null)
+            {
+                sunLight.transform.rotation = targetSunRot;
+                sunLight.color = targetSunColor;
+                sunLight.intensity = targetSunIntensity;
+            }
+            if (mainCam != null) mainCam.backgroundColor = targetSkyBg;
+            RenderSettings.ambientSkyColor = targetAmbientSky;
+        }
+
         private void ApplyLightingForState(MissionState state)
         {
+            if (MissionManager.Instance != null && MissionManager.Instance.CurrentDay >= 2)
+            {
+                // Fresh Day 2 Morning Sunlight
+                targetSunRot = Quaternion.Euler(40f, -125f, 0f);
+                targetSunColor = new Color(1.00f, 0.97f, 0.90f);
+                targetSunIntensity = 1.12f;
+                targetSkyBg = new Color(0.55f, 0.76f, 0.95f);
+                targetAmbientSky = new Color(0.52f, 0.58f, 0.68f);
+                return;
+            }
             if (state <= MissionState.Alex_AnswerFirstCall)
             {
                 // Fresh Bright Morning Daylight

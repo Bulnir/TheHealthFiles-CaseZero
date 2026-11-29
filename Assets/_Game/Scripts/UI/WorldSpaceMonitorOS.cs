@@ -460,6 +460,34 @@ namespace HealthFiles
             if (mirrorDateText != null)
                 mirrorDateText.text = DateTime.Now.ToString("dddd, MMMM d", System.Globalization.CultureInfo.InvariantCulture);
 
+            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsRebooting)
+            {
+                Color accent = new Color(0.24f, 0.56f, 0.72f, 0.96f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
+                mirrorClockText.text = "--:--";
+                mirrorClockText.color = new Color(0.65f, 0.85f, 0.98f);
+                mirrorFileText.text = "<b><color=#7DD3FC>DHIO BIOS POST  ·  REBOOTING...</color></b>\nClearing volatile adware pop-ups...";
+                mirrorHeaderText.text = "Please wait for HealthOS 26.2 startup";
+                mirrorStatusText.text = lanTag;
+                return;
+            }
+
+            if (sm != null && !sm.IsDisplayCableConnected)
+            {
+                Color accent = new Color(0.45f, 0.48f, 0.54f, 0.95f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
+                mirrorClockText.text = "--:--";
+                mirrorClockText.color = new Color(0.60f, 0.64f, 0.70f);
+                mirrorFileText.text = "<b><color=#FCD34D>NO VIDEO SIGNAL (DP / HDMI)</color></b>\nDisplay cable unplugged from PC Tower rear I/O";
+                mirrorHeaderText.text = "Click PC Tower (Right) -> Plug DP/HDMI Cable Back In";
+                mirrorStatusText.text = lanTag;
+                return;
+            }
+
             if (sm == null || (mm != null && mm.CurrentState < MissionState.Alex_InspectBlogAndPolicy) || sm.Phase == ShiftPhase.LockedPreShift)
             {
                 // Calm, authentic idle Windows 11 / macOS lock screen — let the wallpaper & clock shine!

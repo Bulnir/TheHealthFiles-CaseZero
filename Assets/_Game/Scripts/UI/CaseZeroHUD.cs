@@ -46,6 +46,8 @@ namespace HealthFiles
         private GameObject hudCanvasObj;
         public GameObject HudCanvasObject => hudCanvasObj;
         private GameObject objectivePillObj;
+        private GameObject activeBuffsPillObj;
+        private Text activeBuffsText;
         private GameObject topRightBarObj;
         private Text objectiveText;
         private Text evidenceCountBtnText;
@@ -275,7 +277,6 @@ namespace HealthFiles
                 MissionManager.Instance.OnBookOpened += OpenBookReader;
                 MissionManager.Instance.OnPrinterJamOpened += OpenPrinterJamModal;
                 MissionManager.Instance.OnObjectionSplash += TriggerObjectionSplash;
-                MissionManager.Instance.OnCase01Completed += OpenCase01CompleteModal;
 
                 HandleMissionChanged(MissionManager.Instance.CurrentState, "");
             }
@@ -285,6 +286,7 @@ namespace HealthFiles
                 CameraViewpointController.Instance.OnViewpointChanged += HandleViewpointChanged;
                 RefreshTurnArrows();
             }
+            SlidingDrawer.OnAnyDrawerStateChanged += HandleDrawerStateChanged;
 
             if (EvidenceManager.Instance != null)
             {
@@ -313,10 +315,6 @@ namespace HealthFiles
             {
                 Case01DesktopOS.Instance.OnWorkstationVisibilityChanged += SetWorkstationVisibility;
             }
-            if (Case01HardwarePanel.Instance != null)
-            {
-                Case01HardwarePanel.Instance.OnHardwarePanelVisibilityChanged += SetWorkstationVisibility;
-            }
 
             SyncDeskClipboardVisualToLegalPad();
             EnhanceAlexEnvelopeClickability();
@@ -331,9 +329,12 @@ namespace HealthFiles
 
         private void Update()
         {
+            RefreshActiveBuffsPill();
+
             if ((Case01DesktopOS.Instance != null && (Case01DesktopOS.Instance.IsOpen || Case01DesktopOS.Instance.IsTransitioning)) ||
                 (Case01WorkstationUI.Instance != null && Case01WorkstationUI.Instance.IsOpen) ||
-                (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen) ||
+                (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) ||
+                (DayTransitionController.Instance != null && DayTransitionController.Instance.IsPlaying) ||
                 Case01DesktopOS.LastEscapeConsumedFrame == Time.frameCount)
             {
                 return;
@@ -407,6 +408,11 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("ui_click", 0.45f);
                 CloseAllModals();
             }
+            else if (SlidingDrawer.IsAnyDrawerOpen)
+            {
+                SoundManager.Instance?.Play("drawer_slide", 0.34f);
+                SlidingDrawer.CloseAllOpenDrawers();
+            }
             else if (CameraViewpointController.Instance != null && CameraViewpointController.Instance.CurrentViewpointId != "Desk")
             {
                 // If zoomed into Monitor/Cabinet/Bookshelf/Printer, let Esc step back to Desk first (WP2 feel)
@@ -430,20 +436,20 @@ namespace HealthFiles
                 MissionManager.Instance.OnBookOpened -= OpenBookReader;
                 MissionManager.Instance.OnPrinterJamOpened -= OpenPrinterJamModal;
                 MissionManager.Instance.OnObjectionSplash -= TriggerObjectionSplash;
-                MissionManager.Instance.OnCase01Completed -= OpenCase01CompleteModal;
             }
             if (CameraViewpointController.Instance != null) CameraViewpointController.Instance.OnViewpointChanged -= HandleViewpointChanged;
+            SlidingDrawer.OnAnyDrawerStateChanged -= HandleDrawerStateChanged;
             if (EvidenceManager.Instance != null) EvidenceManager.Instance.OnInventoryChanged -= RefreshInventoryUI;
             if (PersonalizationManager.Instance != null) PersonalizationManager.Instance.OnProfileUpdated -= RefreshDhliDrawer;
             if (OfficeRaycaster.Instance != null) OfficeRaycaster.Instance.OnHoverLabelChanged -= HandleHoverChanged;
             if (SoundManager.Instance != null) SoundManager.Instance.OnAudioSettingsChanged -= RefreshAudioUI;
             if (Case01DesktopOS.Instance != null) Case01DesktopOS.Instance.OnWorkstationVisibilityChanged -= SetWorkstationVisibility;
-            if (Case01HardwarePanel.Instance != null) Case01HardwarePanel.Instance.OnHardwarePanelVisibilityChanged -= SetWorkstationVisibility;
         }
 
         private void SetWorkstationVisibility(bool workstationOpen)
         {
             if (objectivePillObj != null) objectivePillObj.SetActive(!workstationOpen);
+            if (activeBuffsPillObj != null && workstationOpen) activeBuffsPillObj.SetActive(false);
             if (topRightBarObj != null) topRightBarObj.SetActive(!workstationOpen);
             if (hoverPill != null && workstationOpen) hoverPill.SetActive(false);
             if (workstationOpen)
@@ -515,18 +521,47 @@ namespace HealthFiles
             SyncModalLock();
         }
 
+        private void RefreshActiveBuffsPill()
+        {
+            if (activeBuffsPillObj == null || activeBuffsText == null) return;
+            var sm = Case01ShiftManager.Instance;
+            bool wsOpen = Case01DesktopOS.Instance != null && Case01DesktopOS.Instance.IsOpen;
+            if (sm == null || wsOpen || (!sm.IsFocusActive && !sm.IsHydrationActive && !sm.IsClearSightActive))
+            {
+                if (activeBuffsPillObj.activeSelf) activeBuffsPillObj.SetActive(false);
+                return;
+            }
+
+            var parts = new List<string>();
+            if (sm.IsFocusActive) parts.Add($"☕ FOCUS {Mathf.CeilToInt(sm.FocusTimeRemaining)}s");
+            if (sm.IsHydrationActive) parts.Add($"💧 HYDRATED {Mathf.CeilToInt(sm.HydrationTimeRemaining)}s");
+            if (sm.IsClearSightActive) parts.Add($"👁 EYE BREAK {Mathf.CeilToInt(sm.ClearSightTimeRemaining)}s");
+            activeBuffsText.text = string.Join("   •   ", parts);
+            if (!activeBuffsPillObj.activeSelf) activeBuffsPillObj.SetActive(true);
+        }
+
         private void HandleViewpointChanged(CameraViewpoint _) => RefreshTurnArrows();
+        private void HandleDrawerStateChanged(SlidingDrawer _) => RefreshTurnArrows();
 
         private void RefreshTurnArrows()
         {
             var ctrl = CameraViewpointController.Instance;
             if (ctrl == null) return;
             bool locked = ctrl.IsCameraLockedByModal;
-            bool onPC = ctrl.CurrentViewpointId == "Computer";
+            bool onPC = ctrl.CurrentViewpointId == "Computer" || ctrl.CurrentViewpointId == "PCBack";
+            bool drawerOpen = SlidingDrawer.IsAnyDrawerOpen;
 
-            if (leftTurnBtnObj != null) leftTurnBtnObj.SetActive(!locked && !onPC && ctrl.CanTurnLeft());
-            if (rightTurnBtnObj != null) rightTurnBtnObj.SetActive(!locked && !onPC && ctrl.CanTurnRight());
-            if (backToDeskBtnObj != null) backToDeskBtnObj.SetActive(!locked && ctrl.CurrentViewpointId != "Desk");
+            if (leftTurnBtnObj != null) leftTurnBtnObj.SetActive(!locked && !onPC && !drawerOpen && ctrl.CanTurnLeft());
+            if (rightTurnBtnObj != null) rightTurnBtnObj.SetActive(!locked && !onPC && !drawerOpen && ctrl.CanTurnRight());
+            if (backToDeskBtnObj != null)
+            {
+                backToDeskBtnObj.SetActive(!locked && (ctrl.CurrentViewpointId != "Desk" || drawerOpen));
+                Text btnTxt = backToDeskBtnObj.GetComponentInChildren<Text>();
+                if (btnTxt != null)
+                {
+                    btnTxt.text = drawerOpen ? "↓ Close Drawer (Esc)" : "↓ Back to Desk (Esc)";
+                }
+            }
         }
 
         private void OpenPauseMenu()
@@ -1628,6 +1663,16 @@ namespace HealthFiles
             objectiveText.fontStyle = FontStyle.Bold;
             SetFill(objectiveText.GetComponent<RectTransform>(), 14, 4);
 
+            RectTransform buffPill = CreatePanel(canvasGo.transform, "ActiveBuffsPill", new Color(0.08f, 0.14f, 0.20f, 0.88f), raycast: false);
+            AddSubtleBorder(buffPill.gameObject, new Color(0.42f, 0.85f, 0.96f, 0.45f));
+            buffPill.anchorMin = new Vector2(0f, 1f); buffPill.anchorMax = new Vector2(0f, 1f); buffPill.pivot = new Vector2(0f, 1f);
+            buffPill.sizeDelta = new Vector2(460f, 28f); buffPill.anchoredPosition = new Vector2(14f, -54f);
+            activeBuffsText = CreateText(buffPill, "BuffTxt", "", 12, new Color(0.65f, 0.95f, 0.98f), TextAnchor.MiddleLeft, false);
+            activeBuffsText.fontStyle = FontStyle.Bold;
+            SetFill(activeBuffsText.GetComponent<RectTransform>(), 12, 2);
+            activeBuffsPillObj = buffPill.gameObject;
+            activeBuffsPillObj.SetActive(false);
+
             // 2. Top-Right Compact Bar (Evidence + DHLI Profile + SFX Mute + Menu)
             RectTransform topRight = CreatePanel(canvasGo.transform, "TopRightBtns", new Color(0, 0, 0, 0), raycast: false, rounded: false);
             topRightBarObj = topRight.gameObject;
@@ -1700,6 +1745,12 @@ namespace HealthFiles
 
             Button backBtn = CreateButton(canvasGo.transform, "BackToDeskBtn", "↓ Back to Desk (Esc)", new Color(0.12f, 0.18f, 0.26f, 0.90f), 34f, () =>
             {
+                if (SlidingDrawer.IsAnyDrawerOpen)
+                {
+                    SoundManager.Instance?.Play("drawer_slide", 0.34f);
+                    SlidingDrawer.CloseAllOpenDrawers();
+                    return;
+                }
                 SoundManager.Instance?.Play("ui_click", 0.45f);
                 CameraViewpointController.Instance?.MoveToViewpoint("Desk");
             }, PaperWhite);
