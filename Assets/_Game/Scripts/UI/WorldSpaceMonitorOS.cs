@@ -97,11 +97,14 @@ namespace HealthFiles
         private GameObject bookcaseStickyObj;
         private Text bookcaseStickyText;
 
-        // Live 3D Mirror Dashboard (reflects exact Case 01 workstation state from the 3D office!)
+        // Live 3D Mirror Dashboard / Realistic Idle PC Lock Screen
         private GameObject mirrorOverlayObj;
+        private GameObject mirrorNotifCardObj;
         private Outline mirrorOutline;
+        private Image mirrorAccentStripe;
         private Text mirrorHeaderText;
         private Text mirrorClockText;
+        private Text mirrorDateText;
         private Text mirrorFileText;
         private Text mirrorStatusText;
         private float monitorClockTimer;
@@ -454,77 +457,96 @@ namespace HealthFiles
             string inboxNote = $"Mail:{mailUnread}  Chat:{chatUnread}";
             string modNote = sm != null && sm.InstalledModuleCount > 0 ? $"  •  +{sm.InstalledModuleCount} Mod" : "";
 
+            if (mirrorDateText != null)
+                mirrorDateText.text = DateTime.Now.ToString("dddd, MMMM d", System.Globalization.CultureInfo.InvariantCulture);
+
             if (sm == null || (mm != null && mm.CurrentState < MissionState.Alex_InspectBlogAndPolicy) || sm.Phase == ShiftPhase.LockedPreShift)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.24f, 0.56f, 0.72f, 0.96f);
-                mirrorHeaderText.text = $"<b>HEALTHOS 26.2  ·  LOCKED</b>   <color=#94A3B8>({activeWin})</color>";
+                // Calm, authentic idle Windows 11 / macOS lock screen — let the wallpaper & clock shine!
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(false);
                 mirrorClockText.text = "09:00";
                 mirrorClockText.color = Color.white;
-                mirrorFileText.text = "DAY 1  •  STANDBY  •  Collect Alex's Envelope (Drawer B-02)";
-                mirrorStatusText.text = $"{lanTag}   |   {inboxNote}   |   <b>Click Monitor to Unlock</b>";
+                mirrorHeaderText.text = "Click monitor to unlock";
+                mirrorStatusText.text = $"{lanTag}   ·   {inboxNote}";
                 return;
             }
 
             if (sm.IsC2NetworkLocked)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.98f, 0.18f, 0.18f, 1f);
-                mirrorHeaderText.text = "<b><color=#FF6B6B>⚠  C2 NETWORK LOCK — UNPLUG LAN AT PC TOWER!</color></b>";
-                mirrorClockText.text = $"{sm.ShiftClockFormatted}";
-                mirrorClockText.color = new Color(1f, 0.42f, 0.42f);
-                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3  •  {sm.CurrentFile.code}  •  CLOCK 2×";
-                mirrorStatusText.text = "<color=#FCA5A5>Click PC Tower (Right) -> Unplug RJ-45 Cable!</color>";
+                Color accent = new Color(0.98f, 0.22f, 0.22f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = new Color(1f, 0.55f, 0.55f);
+                mirrorFileText.text = "<b><color=#FF6B6B>C2 NETWORK LOCK</color></b>\nUnplug RJ-45 cable at the PC Tower (Right)";
+                mirrorHeaderText.text = $"WAVE {sm.CurrentWave}/3  ·  CLOCK 2×";
+                mirrorStatusText.text = lanTag;
             }
             else if (sm.IsInfected)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.95f, 0.18f, 0.18f, 1f);
-                mirrorHeaderText.text = "<b><color=#FF6B6B>⚠  HEX BREACH ACTIVE — OPEN DEFENDER!</color></b>";
-                mirrorClockText.text = $"{sm.ShiftClockFormatted}";
-                mirrorClockText.color = new Color(1f, 0.42f, 0.42f);
-                mirrorFileText.text = $"WINDOW: {activeWin}  •  WAVE {sm.CurrentWave}/3 ({sm.CurrentFile.code})";
-                mirrorStatusText.text = $"{lanTag}   |   DEFENDER BREACH   |   <b>Click Monitor to Purge</b>";
+                Color accent = new Color(0.95f, 0.22f, 0.22f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = new Color(1f, 0.55f, 0.55f);
+                mirrorFileText.text = "<b><color=#FF6B6B>HEX BREACH DETECTED</color></b>\nClick monitor & open DHIO Defender to purge";
+                mirrorHeaderText.text = $"WAVE {sm.CurrentWave}/3  ·  {sm.CurrentFile.code}";
+                mirrorStatusText.text = $"{lanTag}   ·   DEFENDER ALERT";
             }
             else if (sm.HasPendingSupervisorCall)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.92f, 0.62f, 0.15f, 1f);
-                mirrorHeaderText.text = "<b><color=#FFD54F>DIR. FERRETTI CALLING ON DESK PHONE</color></b>";
+                Color accent = new Color(0.94f, 0.68f, 0.18f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = new Color(1f, 0.85f, 0.45f);
-                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3 PAUSED  •  Answer Desk Telephone";
-                mirrorStatusText.text = $"{lanTag}   |   Strikes: {sm.Citations}/{Case01ShiftManager.MaxCitations}   |   {inboxNote}";
+                mirrorClockText.color = new Color(1f, 0.90f, 0.55f);
+                mirrorFileText.text = "<b><color=#FFD54F>INCOMING CALL — DIR. FERRETTI</color></b>\nAnswer your desk telephone to continue shift";
+                mirrorHeaderText.text = $"WAVE {sm.CurrentWave}/3 PAUSED";
+                mirrorStatusText.text = $"{lanTag}   ·   {inboxNote}";
             }
             else if (sm.Phase == ShiftPhase.ShiftCompleted || (mm != null && mm.CurrentState > MissionState.Alex_InspectBlogAndPolicy))
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.18f, 0.68f, 0.44f, 1f);
-                mirrorHeaderText.text = "<b><color=#69F0AE>✓  CASE 01 AUDIT COMPLETE</color></b>";
+                Color accent = new Color(0.22f, 0.78f, 0.52f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = new Color(0.55f, 0.95f, 0.72f);
-                mirrorFileText.text = "9 / 9 Files Audited  •  [UNVERIFIED] Logged";
-                mirrorStatusText.text = "Call Alex Moretti on your Desk Phone!";
+                mirrorClockText.color = new Color(0.72f, 0.98f, 0.84f);
+                mirrorFileText.text = "<b><color=#69F0AE>CASE 01 AUDIT COMPLETE</color></b>\nCall Alex Moretti on your desk phone";
+                mirrorHeaderText.text = "9 / 9 Files Audited";
+                mirrorStatusText.text = $"{lanTag}   ·   ALL CLEAR";
             }
             else if (sm.Phase == ShiftPhase.ShiftFailed)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.85f, 0.18f, 0.20f, 1f);
-                mirrorHeaderText.text = "<b><color=#FF6B6B>✕  SHIFT SUSPENDED</color></b>";
+                Color accent = new Color(0.88f, 0.22f, 0.24f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = new Color(1f, 0.45f, 0.45f);
-                mirrorFileText.text = $"Wave {sm.CurrentWave}/3 Halted  •  Click Monitor to Retry";
-                mirrorStatusText.text = sm.FailReason;
+                mirrorClockText.color = new Color(1f, 0.55f, 0.55f);
+                mirrorFileText.text = $"<b><color=#FF6B6B>SHIFT SUSPENDED</color></b>\n{sm.FailReason}";
+                mirrorHeaderText.text = "Click monitor to retry wave";
+                mirrorStatusText.text = lanTag;
             }
             else
             {
-                if (mirrorOutline != null)
-                {
-                    mirrorOutline.effectColor = sm.IsFocusActive
-                        ? new Color(0.22f, 0.72f, 0.90f, 1f)
-                        : (lanOn ? new Color(0.28f, 0.50f, 0.68f, 0.96f) : new Color(0.85f, 0.62f, 0.18f, 0.96f));
-                }
-                mirrorHeaderText.text = sm.IsFocusActive
-                    ? $"<b><color=#67E8F9>CAFFEINE FOCUS ({Mathf.CeilToInt(sm.FocusTimeRemaining)}s) · {activeWin}</color></b>"
-                    : $"<b>HEALTHOS 26.2  ·  {activeWin}</b>";
+                // Active shift idle screen: clean clock + subtle single glass card for current file
+                Color accent = sm.IsFocusActive
+                    ? new Color(0.26f, 0.78f, 0.96f, 1f)
+                    : (lanOn ? new Color(0.32f, 0.68f, 0.90f, 0.92f) : new Color(0.90f, 0.66f, 0.20f, 0.95f));
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = sm.IsFocusActive ? new Color(0.55f, 0.90f, 1f) : Color.white;
-                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3  •  FILE {sm.CurrentFileIndex + 1}/9: {sm.CurrentFile.siteHeader}";
-                mirrorStatusText.text = $"{lanTag}   |   SAFE{modNote}   |   Strikes: {sm.Citations}/{Case01ShiftManager.MaxCitations}   |   {inboxNote}";
+                mirrorClockText.color = sm.IsFocusActive ? new Color(0.65f, 0.94f, 1f) : Color.white;
+                mirrorFileText.text = sm.IsFocusActive
+                    ? $"<b><color=#67E8F9>CAFFEINE FOCUS ({Mathf.CeilToInt(sm.FocusTimeRemaining)}s)</color></b>\nFile {sm.CurrentFileIndex + 1}/9 · {sm.CurrentFile.siteHeader}"
+                    : $"<b>{activeWin}</b>\nWave {sm.CurrentWave}/3 · File {sm.CurrentFileIndex + 1}/9: {sm.CurrentFile.siteHeader}";
+                mirrorHeaderText.text = "Click monitor to resume";
+                mirrorStatusText.text = $"{lanTag}   ·   Strikes {sm.Citations}/{Case01ShiftManager.MaxCitations}{modNote}   ·   {inboxNote}";
             }
         }
 
@@ -1235,38 +1257,98 @@ namespace HealthFiles
 
         private void BuildLive3DMirrorOverlay(Transform parent)
         {
-            RectTransform card = CreatePanel(parent, "Live3DMirrorCard", new Color(0.04f, 0.07f, 0.11f, 0.93f), raycast: false, rounded: true);
-            card.anchorMin = new Vector2(0.03f, 0.07f);
-            card.anchorMax = new Vector2(0.97f, 0.95f);
+            // 100% opaque realistic Windows 11 / macOS idle Lock Screen (no background icon bleed-through!)
+            RectTransform card = CreatePanel(parent, "Live3DMirrorCard", new Color(0.05f, 0.08f, 0.13f, 1f), raycast: false, rounded: false);
+            card.anchorMin = Vector2.zero;
+            card.anchorMax = Vector2.one;
             card.offsetMin = Vector2.zero;
             card.offsetMax = Vector2.zero;
 
-            mirrorOutline = card.gameObject.AddComponent<Outline>();
-            mirrorOutline.effectColor = new Color(0.26f, 0.54f, 0.72f, 0.96f);
-            mirrorOutline.effectDistance = new Vector2(4f, -4f);
+            // Crisp full-brightness scenic desktop wallpaper
+            Texture2D wpTex = Resources.Load<Texture2D>("Textures/os_wallpaper");
+            if (wpTex != null)
+            {
+                GameObject wpGo = new GameObject("LockWallpaper");
+                wpGo.transform.SetParent(card, false);
+                RawImage wpImg = wpGo.AddComponent<RawImage>();
+                wpImg.texture = wpTex;
+                wpImg.color = new Color(0.92f, 0.95f, 1f, 1f);
+                wpImg.raycastTarget = false;
+                RectTransform wpRt = wpGo.GetComponent<RectTransform>();
+                wpRt.anchorMin = Vector2.zero; wpRt.anchorMax = Vector2.one;
+                wpRt.offsetMin = Vector2.zero; wpRt.offsetMax = Vector2.zero;
+            }
 
-            VerticalLayoutGroup vLay = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(36, 36, 28, 24);
-            vLay.spacing = 10;
-            vLay.childControlHeight = false;
-            vLay.childForceExpandHeight = false;
-            vLay.childAlignment = TextAnchor.MiddleCenter;
+            // Very light atmospheric scrim (18% opacity) so white clock & date pop cleanly over the wallpaper
+            RectTransform scrim = CreatePanel(card, "LockScrim", new Color(0.02f, 0.04f, 0.08f, 0.22f), raycast: false, rounded: false);
+            scrim.anchorMin = Vector2.zero; scrim.anchorMax = Vector2.one;
+            scrim.offsetMin = Vector2.zero; scrim.offsetMax = Vector2.zero;
 
-            mirrorHeaderText = CreateText(card, "MirrorHdr", "<b>HEALTHOS 26.2  ·  LOCKED</b>", 22, new Color(0.58f, 0.84f, 0.96f), TextAnchor.MiddleCenter);
-            mirrorHeaderText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
-
-            mirrorClockText = CreateText(card, "MirrorClock", "09:00", 88, Color.white, TextAnchor.MiddleCenter);
-            if (monoFont != null) mirrorClockText.font = monoFont;
+            // 1. Upper-Center Floating Clock & Date (just like Windows 11 / macOS Lock Screen!)
+            mirrorClockText = CreateText(card, "MirrorClock", "09:00", 132, Color.white, TextAnchor.MiddleCenter);
             mirrorClockText.fontStyle = FontStyle.Bold;
-            mirrorClockText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 108f);
+            Shadow clkShadow = mirrorClockText.gameObject.AddComponent<Shadow>();
+            clkShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+            clkShadow.effectDistance = new Vector2(0f, -5f);
+            RectTransform clkRt = mirrorClockText.GetComponent<RectTransform>();
+            clkRt.anchorMin = new Vector2(0.10f, 0.56f);
+            clkRt.anchorMax = new Vector2(0.90f, 0.86f);
+            clkRt.offsetMin = Vector2.zero; clkRt.offsetMax = Vector2.zero;
 
-            mirrorFileText = CreateText(card, "MirrorFile", "", 22, new Color(0.90f, 0.94f, 0.98f), TextAnchor.MiddleCenter);
-            mirrorFileText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
+            mirrorDateText = CreateText(card, "MirrorDate", "Sunday, November 29", 26, new Color(0.95f, 0.97f, 1f, 0.96f), TextAnchor.MiddleCenter);
+            Shadow dateShadow = mirrorDateText.gameObject.AddComponent<Shadow>();
+            dateShadow.effectColor = new Color(0f, 0f, 0f, 0.50f);
+            dateShadow.effectDistance = new Vector2(0f, -2f);
+            RectTransform dateRt = mirrorDateText.GetComponent<RectTransform>();
+            dateRt.anchorMin = new Vector2(0.10f, 0.47f);
+            dateRt.anchorMax = new Vector2(0.90f, 0.56f);
+            dateRt.offsetMin = Vector2.zero; dateRt.offsetMax = Vector2.zero;
 
-            RectTransform pill = CreatePanel(card, "MirrorBottomPill", new Color(0.10f, 0.15f, 0.22f, 0.95f), raycast: false, rounded: true);
-            pill.sizeDelta = new Vector2(0f, 48f);
-            mirrorStatusText = CreateText(pill, "MirrorStatus", "", 19, new Color(0.84f, 0.90f, 0.96f), TextAnchor.MiddleCenter);
-            SetFill(mirrorStatusText.GetComponent<RectTransform>(), 14f, 4f);
+            // 2. Optional Sleek Glass Notification Card (shown only during active shift / calls / alerts!)
+            RectTransform notifCard = CreatePanel(card, "LockNotifCard", new Color(0.06f, 0.10f, 0.16f, 0.84f), raycast: false, rounded: true);
+            notifCard.anchorMin = new Vector2(0.16f, 0.21f);
+            notifCard.anchorMax = new Vector2(0.84f, 0.39f);
+            notifCard.offsetMin = Vector2.zero; notifCard.offsetMax = Vector2.zero;
+            mirrorOutline = notifCard.gameObject.AddComponent<Outline>();
+            mirrorOutline.effectColor = new Color(0.32f, 0.68f, 0.90f, 0.70f);
+            mirrorOutline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            HorizontalLayoutGroup ncLay = notifCard.gameObject.AddComponent<HorizontalLayoutGroup>();
+            ncLay.padding = new RectOffset(0, 18, 0, 0);
+            ncLay.spacing = 16;
+            ncLay.childControlWidth = true; ncLay.childForceExpandWidth = false;
+            ncLay.childControlHeight = true; ncLay.childForceExpandHeight = true;
+
+            RectTransform stripe = CreatePanel(notifCard, "AccentStripe", new Color(0.32f, 0.68f, 0.90f, 1f), raycast: false, rounded: false);
+            LayoutElement stripeLe = stripe.gameObject.AddComponent<LayoutElement>();
+            stripeLe.minWidth = 7f; stripeLe.preferredWidth = 7f; stripeLe.flexibleWidth = 0f;
+            mirrorAccentStripe = stripe.GetComponent<Image>();
+
+            mirrorFileText = CreateText(notifCard, "MirrorFile", "", 20, new Color(0.95f, 0.98f, 1f), TextAnchor.MiddleLeft);
+            mirrorFileText.lineSpacing = 1.18f;
+            mirrorFileText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            mirrorNotifCardObj = notifCard.gameObject;
+            mirrorNotifCardObj.SetActive(false);
+
+            // 3. Subtle Bottom-Center Unlock Hint (pure floating text with soft shadow, no bulky box!)
+            mirrorHeaderText = CreateText(card, "MirrorHdr", "Click monitor to unlock", 18, new Color(0.92f, 0.96f, 1f, 0.88f), TextAnchor.MiddleCenter);
+            Shadow hintShadow = mirrorHeaderText.gameObject.AddComponent<Shadow>();
+            hintShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+            hintShadow.effectDistance = new Vector2(0f, -2f);
+            RectTransform hdrRt = mirrorHeaderText.GetComponent<RectTransform>();
+            hdrRt.anchorMin = new Vector2(0.15f, 0.06f);
+            hdrRt.anchorMax = new Vector2(0.85f, 0.14f);
+            hdrRt.offsetMin = Vector2.zero; hdrRt.offsetMax = Vector2.zero;
+
+            // 4. Minimal Bottom-Right System Status (like Windows 11 lock-screen network/mail corner)
+            mirrorStatusText = CreateText(card, "MirrorStatus", "", 15, new Color(0.90f, 0.94f, 0.98f, 0.85f), TextAnchor.MiddleRight);
+            Shadow stShadow = mirrorStatusText.gameObject.AddComponent<Shadow>();
+            stShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+            stShadow.effectDistance = new Vector2(0f, -1.5f);
+            RectTransform stRt = mirrorStatusText.GetComponent<RectTransform>();
+            stRt.anchorMin = new Vector2(0.50f, 0.02f);
+            stRt.anchorMax = new Vector2(0.96f, 0.08f);
+            stRt.offsetMin = Vector2.zero; stRt.offsetMax = Vector2.zero;
 
             mirrorOverlayObj = card.gameObject;
         }

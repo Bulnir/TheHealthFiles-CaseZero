@@ -79,20 +79,66 @@ namespace HealthFiles
         private GameObject modalBackdrop;
         private GameObject welcomePanel;
         private GameObject onboardingPanel;
-        private readonly int[] onboardingAnswers = { 2, 2, 2 }; // 1=Low, 2=Medium, 3=High
-        private readonly Image[,] onboardingOptionImages = new Image[3, 3];
-        private readonly Text[,] onboardingOptionTexts = new Text[3, 3];
-        private readonly string[,] onboardingBaseLabels =
-        {
-            { "Usually trust it", "Sometimes double-check", "Always verify the source" },
-            { "Tap 'Allow All'", "Check some of them", "Allow only what's needed" },
-            { "Confusing to me", "Manageable with time", "Easy & straightforward" }
-        };
-        private Text onboardingPreviewText;
-        private Outline onboardingPreviewOutline;
+        private readonly int[] onboardingAnswers = { 0, 0, 0 }; // 0=Unselected, 1=Low, 2=Medium, 3=High
+        private int onboardingStep; // 0..2 = questions, 3 = badge summary
+        private Text onboardingStepBadgeText;
+        private readonly Image[] onboardingProgressSegments = new Image[4];
+        private GameObject onboardingQuestionView;
+        private GameObject onboardingBadgeView;
+        private Text onboardingDomainTagText;
+        private Text onboardingQuestionText;
+        private readonly Image[] onboardingChoiceImages = new Image[3];
+        private readonly Text[] onboardingChoiceTexts = new Text[3];
+        private Text onboardingBadgeModeText;
+        private Text onboardingBadgeDescText;
+        private Outline onboardingBadgeOutline;
+        private readonly Image[] onboardingBadgeBarFills = new Image[3];
+        private readonly Text[] onboardingBadgeBarLabels = new Text[3];
+        private Button onboardingSaveBtn;
         private Text onboardingSaveBtnText;
+        private Image onboardingSaveBtnBg;
         private Text onboardingBackBtnText;
         private bool returnToPauseAfterOnboarding;
+
+        private static readonly string[] onboardingDomains =
+        {
+            "01  ·  SOURCE RELIABILITY",
+            "02  ·  APP PRIVACY",
+            "03  ·  PORTAL NAVIGATION"
+        };
+
+        private static readonly string[] onboardingPrompts =
+        {
+            "A viral post claims a new supplement cures fatigue overnight. What's your first instinct?",
+            "A free symptom-diary app asks for Contacts, GPS Location & Microphone access. You...",
+            "You need official clinical guidance on an unfamiliar hospital portal. Usually it feels..."
+        };
+
+        private static readonly string[,] onboardingChoiceTitles =
+        {
+            { "Take it at face value", "Skim & double-check later", "Verify source & evidence first" },
+            { "Tap \"Allow All\" quickly", "Check a few permissions", "Allow only what's essential" },
+            { "Confusing & overwhelming", "Manageable with a bit of time", "Clear & straightforward" }
+        };
+
+        private static readonly string[,] onboardingChoiceDescs =
+        {
+            {
+                "If thousands shared it, there's probably some truth to it.",
+                "I stay skeptical, but don't always trace the original study.",
+                "Check author credentials, dates, and traceable medical sources."
+            },
+            {
+                "Just get into the app — permission details can wait.",
+                "I block obvious ones, though background access might slip by.",
+                "Deny Contacts, GPS & Mic unless a feature truly requires them."
+            },
+            {
+                "Too many menus and look-alike links — easy to lose track.",
+                "I find what I need after clicking around for a minute.",
+                "I spot verified domains and official guidance right away."
+            }
+        };
 
         private GameObject phonePanel;
         private RawImage phonePortraitImage;
@@ -2234,13 +2280,8 @@ namespace HealthFiles
             Button recalBtn = CreateButton(dhliBtnRow.transform, "RecalibrateBtn", "Edit Profile", AccentBurgundy, 32f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                returnToPauseAfterOnboarding = false;
                 dhliDrawer.SetActive(false);
-                RefreshOnboardingButtons();
-                if (modalBackdrop != null) modalBackdrop.SetActive(true);
-                onboardingPanel.SetActive(true);
-                AnimateModalPopIn(onboardingPanel);
-                SyncModalLock();
+                OpenOnboardingModal(fromPause: false);
             }, PaperWhite);
             recalBtn.GetComponent<LayoutElement>().flexibleWidth = 1.6f;
 
@@ -2307,13 +2348,8 @@ namespace HealthFiles
             Button onbBtn = CreateButton(modal, "OnboardingBtn", "Personalize Profile", AccentBurgundy, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.6f);
-                returnToPauseAfterOnboarding = false;
                 welcomePanel.SetActive(false);
-                RefreshOnboardingButtons();
-                if (modalBackdrop != null) modalBackdrop.SetActive(true);
-                onboardingPanel.SetActive(true);
-                AnimateModalPopIn(onboardingPanel);
-                SyncModalLock();
+                OpenOnboardingModal(fromPause: false);
             }, PaperWhite);
             onbBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
 
@@ -2329,99 +2365,212 @@ namespace HealthFiles
             welcomePanel.SetActive(false);
         }
 
+        private void OpenOnboardingModal(bool fromPause)
+        {
+            returnToPauseAfterOnboarding = fromPause;
+            onboardingStep = 0;
+            if (PersonalizationManager.Instance == null || !PersonalizationManager.Instance.onboardingCompleted)
+            {
+                onboardingAnswers[0] = 0;
+                onboardingAnswers[1] = 0;
+                onboardingAnswers[2] = 0;
+            }
+            RefreshOnboardingButtons();
+            if (modalBackdrop != null) modalBackdrop.SetActive(true);
+            onboardingPanel.SetActive(true);
+            AnimateModalPopIn(onboardingPanel);
+            SyncModalLock();
+        }
+
         private void BuildOnboardingModal(Transform parent)
         {
             RectTransform modal = CreatePanel(parent, "OnboardingModal", PaperBase, raycast: true);
             AddSubtleBorder(modal.gameObject, PaperBorder);
-            modal.anchorMin = new Vector2(0.12f, 0.06f); modal.anchorMax = new Vector2(0.88f, 0.94f);
+            modal.anchorMin = new Vector2(0.18f, 0.12f); modal.anchorMax = new Vector2(0.82f, 0.88f);
             modal.offsetMin = Vector2.zero; modal.offsetMax = Vector2.zero;
 
             VerticalLayoutGroup lay = modal.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(28, 28, 18, 18); lay.spacing = 9;
+            lay.padding = new RectOffset(28, 28, 20, 20); lay.spacing = 10;
+            lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            RectTransform topTag = CreatePanel(modal, "OnbTopTag", PaperCard, raycast: false);
-            topTag.sizeDelta = new Vector2(0f, 22f);
-            Text topTagTxt = CreateText(topTag, "Tag", "DAY 1 INTAKE DOSSIER  •  DHLI PERSONALIZATION", 11, AccentBurgundy, TextAnchor.MiddleCenter, false);
+            // Top intake header + step counter
+            GameObject headerRow = new GameObject("OnbHeaderRow");
+            headerRow.transform.SetParent(modal, false);
+            headerRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+            HorizontalLayoutGroup hLay = headerRow.AddComponent<HorizontalLayoutGroup>();
+            hLay.spacing = 10; hLay.childControlWidth = true; hLay.childForceExpandWidth = false;
+            hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
+
+            Text topTagTxt = CreateText(headerRow.transform, "Tag", "DAY 1 INTAKE  •  DHIO INVESTIGATOR CALIBRATION", 11, AccentBurgundy, TextAnchor.MiddleLeft, false);
             topTagTxt.fontStyle = FontStyle.Bold;
-            SetFill(topTagTxt.GetComponent<RectTransform>(), 8f, 2f);
+            topTagTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            Text title = CreateText(modal, "OnbTitle", "INVESTIGATOR BADGE SETUP", 22, InkPrimary, TextAnchor.MiddleCenter, false);
-            title.fontStyle = FontStyle.Bold; title.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
+            onboardingStepBadgeText = CreateText(headerRow.transform, "StepBadge", "STEP 1 OF 3", 11, InkMuted, TextAnchor.MiddleRight, false);
+            onboardingStepBadgeText.fontStyle = FontStyle.Bold;
+            LayoutElement stepLe = onboardingStepBadgeText.gameObject.AddComponent<LayoutElement>();
+            stepLe.minWidth = 110f; stepLe.flexibleWidth = 0f;
 
-            Text sub = CreateText(modal, "OnbSub",
-                "Select the habits closest to yours — your case file calibrates hint support to your style.",
-                13, InkMuted, TextAnchor.MiddleCenter, false);
-            sub.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+            // 4-segment progress bar (Q1, Q2, Q3, Badge)
+            GameObject progRow = new GameObject("OnbProgressBar");
+            progRow.transform.SetParent(modal, false);
+            progRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 6f);
+            HorizontalLayoutGroup pLay = progRow.AddComponent<HorizontalLayoutGroup>();
+            pLay.spacing = 6; pLay.childControlWidth = true; pLay.childForceExpandWidth = true;
+            pLay.childControlHeight = true; pLay.childForceExpandHeight = true;
+
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform seg = CreatePanel(progRow.transform, $"ProgSeg_{i}", PaperBtn, raycast: false, rounded: false);
+                Image segImg = seg.GetComponent<Image>();
+                if (pillSprite != null) { segImg.sprite = pillSprite; segImg.type = Image.Type.Sliced; segImg.pixelsPerUnitMultiplier = 2f; }
+                onboardingProgressSegments[i] = segImg;
+            }
 
             CreateDividerLine(modal, PaperBorder);
 
-            string[] questions =
+            // ── VIEW A: SINGLE-QUESTION INTERACTIVE CARD (Steps 0..2) ──
+            GameObject qView = new GameObject("OnboardingQuestionView");
+            qView.transform.SetParent(modal, false);
+            qView.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 368f);
+            VerticalLayoutGroup qvLay = qView.AddComponent<VerticalLayoutGroup>();
+            qvLay.spacing = 8;
+            qvLay.childControlWidth = true; qvLay.childForceExpandWidth = true;
+            qvLay.childControlHeight = false; qvLay.childForceExpandHeight = false;
+
+            // Director Ferretti mini-briefing card
+            RectTransform promptCard = CreatePanel(qView.transform, "PromptCard", PaperCard, raycast: false);
+            AddSubtleBorder(promptCard.gameObject, PaperBorder);
+            promptCard.sizeDelta = new Vector2(0f, 92f);
+            HorizontalLayoutGroup pcLay = promptCard.gameObject.AddComponent<HorizontalLayoutGroup>();
+            pcLay.padding = new RectOffset(14, 16, 12, 12); pcLay.spacing = 14;
+            pcLay.childControlWidth = true; pcLay.childForceExpandWidth = false;
+            pcLay.childControlHeight = true; pcLay.childForceExpandHeight = true;
+
+            if (portraits.TryGetValue("supervisor", out Texture2D supTex) && supTex != null)
             {
-                "<color=#7D2629>01  RELIABILITY</color>  —  When you see a viral health claim online, what is your first reaction?",
-                "<color=#7D2629>02  PRIVACY</color>  —  When a new health app asks for Contacts, Location & Microphone access:",
-                "<color=#7D2629>03  NAVIGATION</color>  —  Finding official medical guidance on a hospital or health portal feels:"
-            };
+                RectTransform portFrame = CreatePanel(promptCard, "SupervisorFrame", PaperBase, raycast: false);
+                AddSubtleBorder(portFrame.gameObject, PaperBorder);
+                LayoutElement pfLe = portFrame.gameObject.AddComponent<LayoutElement>();
+                pfLe.minWidth = 68f; pfLe.preferredWidth = 68f; pfLe.flexibleWidth = 0f;
 
-            for (int q = 0; q < 3; q++)
-            {
-                int qIdx = q;
-                RectTransform card = CreatePanel(modal, $"Q{q}_Card", PaperCard, raycast: false);
-                AddSubtleBorder(card.gameObject, PaperBorder);
-                card.sizeDelta = new Vector2(0f, 88f);
-
-                HorizontalLayoutGroup cardRow = card.gameObject.AddComponent<HorizontalLayoutGroup>();
-                cardRow.padding = new RectOffset(0, 14, 0, 0); cardRow.spacing = 12;
-                cardRow.childControlWidth = true; cardRow.childForceExpandWidth = false;
-                cardRow.childControlHeight = true; cardRow.childForceExpandHeight = true;
-
-                RectTransform stripe = CreatePanel(card, "Accent", AccentBurgundy, raycast: false, rounded: false);
-                LayoutElement stripeLe = stripe.gameObject.AddComponent<LayoutElement>();
-                stripeLe.minWidth = 4f; stripeLe.preferredWidth = 4f; stripeLe.flexibleWidth = 0f;
-
-                GameObject contentObj = new GameObject("Content");
-                contentObj.transform.SetParent(card, false);
-                contentObj.AddComponent<RectTransform>();
-                LayoutElement contentLe = contentObj.AddComponent<LayoutElement>();
-                contentLe.minWidth = 200f; contentLe.flexibleWidth = 1f;
-
-                VerticalLayoutGroup cardLay = contentObj.AddComponent<VerticalLayoutGroup>();
-                cardLay.padding = new RectOffset(2, 2, 10, 10); cardLay.spacing = 8;
-                cardLay.childControlWidth = true; cardLay.childForceExpandWidth = true;
-                cardLay.childControlHeight = false; cardLay.childForceExpandHeight = false;
-
-                Text qTxt = CreateText(contentObj.transform, $"Q{q}_Lbl", questions[q], 13, InkPrimary, TextAnchor.MiddleLeft, false);
-                qTxt.fontStyle = FontStyle.Bold; qTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
-
-                GameObject optRow = new GameObject($"Q{q}_Opts");
-                optRow.transform.SetParent(contentObj.transform, false);
-                optRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 38f);
-                HorizontalLayoutGroup oLay = optRow.AddComponent<HorizontalLayoutGroup>();
-                oLay.spacing = 10; oLay.childControlWidth = true; oLay.childForceExpandWidth = true;
-                oLay.childControlHeight = true; oLay.childForceExpandHeight = true;
-
-                for (int opt = 0; opt < 3; opt++)
-                {
-                    int levelVal = opt + 1;
-                    Button optBtn = CreateButton(optRow.transform, $"Q{q}_Opt{opt}", onboardingBaseLabels[q, opt], PaperBtn, 36f, () =>
-                    {
-                        SoundManager.Instance?.Play("ui_click", 0.5f);
-                        onboardingAnswers[qIdx] = levelVal;
-                        RefreshOnboardingButtons();
-                    }, InkPrimary);
-                    onboardingOptionImages[q, opt] = optBtn.GetComponent<Image>();
-                    onboardingOptionTexts[q, opt] = optBtn.GetComponentInChildren<Text>();
-                }
+                GameObject rawGo = new GameObject("PortraitImg");
+                rawGo.transform.SetParent(portFrame, false);
+                RawImage rawImg = rawGo.AddComponent<RawImage>();
+                rawImg.texture = supTex;
+                rawImg.raycastTarget = false;
+                SetFill(rawGo.GetComponent<RectTransform>(), 3f, 3f);
             }
 
-            RectTransform previewBox = CreatePanel(modal, "ModePreview", PaperCard, raycast: false);
-            onboardingPreviewOutline = previewBox.gameObject.AddComponent<Outline>();
-            onboardingPreviewOutline.effectColor = AccentSage;
-            onboardingPreviewOutline.effectDistance = new Vector2(1.5f, -1.5f);
-            previewBox.sizeDelta = new Vector2(0f, 48f);
-            onboardingPreviewText = CreateText(previewBox, "PreviewTxt", "", 13, InkPrimary, TextAnchor.MiddleCenter, false);
-            SetFill(onboardingPreviewText.GetComponent<RectTransform>(), 14f, 4f);
+            GameObject promptTextCol = new GameObject("PromptTextCol");
+            promptTextCol.transform.SetParent(promptCard, false);
+            promptTextCol.AddComponent<RectTransform>();
+            LayoutElement ptLe = promptTextCol.AddComponent<LayoutElement>();
+            ptLe.minWidth = 220f; ptLe.flexibleWidth = 1f;
+            VerticalLayoutGroup ptLay = promptTextCol.AddComponent<VerticalLayoutGroup>();
+            ptLay.spacing = 4;
+            ptLay.childControlWidth = true; ptLay.childForceExpandWidth = true;
+            ptLay.childControlHeight = false; ptLay.childForceExpandHeight = false;
 
+            onboardingDomainTagText = CreateText(promptTextCol.transform, "DomainTag", onboardingDomains[0], 12, AccentBurgundy, TextAnchor.MiddleLeft, false);
+            onboardingDomainTagText.fontStyle = FontStyle.Bold;
+            onboardingDomainTagText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+
+            onboardingQuestionText = CreateText(promptTextCol.transform, "QuestionPrompt", onboardingPrompts[0], 16, InkPrimary, TextAnchor.UpperLeft, false);
+            onboardingQuestionText.fontStyle = FontStyle.Bold;
+            onboardingQuestionText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 48f);
+
+            // 3 stacked tactile option cards (high-contrast cream paper + A/B/C badge)
+            for (int opt = 0; opt < 3; opt++)
+            {
+                int levelVal = opt + 1;
+                Button optBtn = CreateButton(qView.transform, $"ChoiceCard_{opt}", "", PaperCard, 72f, () =>
+                {
+                    OnOnboardingOptionSelected(levelVal);
+                }, InkPrimary);
+
+                Image btnImg = optBtn.GetComponent<Image>();
+                AddSubtleBorder(optBtn.gameObject, PaperBorder);
+                Text btnTxt = optBtn.GetComponentInChildren<Text>();
+                btnTxt.alignment = TextAnchor.MiddleLeft;
+                btnTxt.supportRichText = true;
+                btnTxt.lineSpacing = 1.22f;
+                SetFill(btnTxt.GetComponent<RectTransform>(), 20f, 8f);
+
+                onboardingChoiceImages[opt] = btnImg;
+                onboardingChoiceTexts[opt] = btnTxt;
+            }
+
+            Text microHint = CreateText(qView.transform, "MicroHint",
+                "Choose the response closest to yours, then press Next → to continue.",
+                12, new Color(0.24f, 0.20f, 0.16f, 1f), TextAnchor.MiddleCenter, false);
+            microHint.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 20f);
+
+            onboardingQuestionView = qView;
+
+            // ── VIEW B: INVESTIGATOR BADGE SUMMARY (Step 3) ──
+            GameObject bView = new GameObject("OnboardingBadgeView");
+            bView.transform.SetParent(modal, false);
+            bView.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 360f);
+            VerticalLayoutGroup bvLay = bView.AddComponent<VerticalLayoutGroup>();
+            bvLay.spacing = 10;
+            bvLay.childControlWidth = true; bvLay.childForceExpandWidth = true;
+            bvLay.childControlHeight = false; bvLay.childForceExpandHeight = false;
+
+            RectTransform badgeCard = CreatePanel(bView.transform, "BadgeCard", PaperCard, raycast: false);
+            onboardingBadgeOutline = badgeCard.gameObject.AddComponent<Outline>();
+            onboardingBadgeOutline.effectColor = AccentSage;
+            onboardingBadgeOutline.effectDistance = new Vector2(2f, -2f);
+            badgeCard.sizeDelta = new Vector2(0f, 336f);
+
+            VerticalLayoutGroup bcLay = badgeCard.gameObject.AddComponent<VerticalLayoutGroup>();
+            bcLay.padding = new RectOffset(24, 24, 18, 18); bcLay.spacing = 10;
+            bcLay.childControlWidth = true; bcLay.childForceExpandWidth = true;
+            bcLay.childControlHeight = false; bcLay.childForceExpandHeight = false;
+
+            Text badgeHeader = CreateText(badgeCard, "BadgeHeader", "OFFICIAL DHIO CREDENTIAL  •  INVESTIGATOR BADGE READY", 11, AccentBurgundy, TextAnchor.MiddleCenter, false);
+            badgeHeader.fontStyle = FontStyle.Bold;
+            badgeHeader.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+
+            onboardingBadgeModeText = CreateText(badgeCard, "BadgeMode", "BALANCED INVESTIGATOR", 22, InkPrimary, TextAnchor.MiddleCenter, false);
+            onboardingBadgeModeText.fontStyle = FontStyle.Bold;
+            onboardingBadgeModeText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 30f);
+
+            onboardingBadgeDescText = CreateText(badgeCard, "BadgeDesc", "", 13, InkMuted, TextAnchor.MiddleCenter, false);
+            onboardingBadgeDescText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 38f);
+
+            CreateDividerLine(badgeCard, PaperBorder);
+
+            string[] barNames = { "Reliability", "Privacy", "Navigation" };
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject row = new GameObject($"BadgeBar_{barNames[i]}");
+                row.transform.SetParent(badgeCard, false);
+                row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+                VerticalLayoutGroup rLay = row.AddComponent<VerticalLayoutGroup>();
+                rLay.spacing = 4;
+                rLay.childControlWidth = true; rLay.childForceExpandWidth = true;
+                rLay.childControlHeight = false; rLay.childForceExpandHeight = false;
+
+                onboardingBadgeBarLabels[i] = CreateText(row.transform, "Lbl", barNames[i], 12, InkPrimary, TextAnchor.MiddleLeft, false);
+                onboardingBadgeBarLabels[i].GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+
+                RectTransform track = CreatePanel(row.transform, "Track", PaperBtn, raycast: false, rounded: false);
+                track.sizeDelta = new Vector2(0f, 12f);
+                Image trackImg = track.GetComponent<Image>();
+                if (pillSprite != null) { trackImg.sprite = pillSprite; trackImg.type = Image.Type.Sliced; trackImg.pixelsPerUnitMultiplier = 2f; }
+
+                RectTransform fillRt = CreatePanel(track, "Fill", AccentOchre, raycast: false, rounded: false);
+                fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = new Vector2(0.55f, 1f);
+                fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
+                onboardingBadgeBarFills[i] = fillRt.GetComponent<Image>();
+                if (pillSprite != null) { onboardingBadgeBarFills[i].sprite = pillSprite; onboardingBadgeBarFills[i].type = Image.Type.Sliced; onboardingBadgeBarFills[i].pixelsPerUnitMultiplier = 2f; }
+            }
+
+            onboardingBadgeView = bView;
+            onboardingBadgeView.SetActive(false);
+
+            // ── FOOTER ACTIONS ──
             GameObject actionRow = new GameObject("OnbActions");
             actionRow.transform.SetParent(modal, false);
             actionRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 46f);
@@ -2432,7 +2581,12 @@ namespace HealthFiles
             Button backBtn = CreateButton(actionRow.transform, "SkipOnbBtn", "Skip", PaperBtn, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                if (returnToPauseAfterOnboarding)
+                if (onboardingStep > 0)
+                {
+                    onboardingStep--;
+                    RefreshOnboardingButtons();
+                }
+                else if (returnToPauseAfterOnboarding)
                 {
                     OpenPauseMenu();
                 }
@@ -2444,12 +2598,25 @@ namespace HealthFiles
                 }
             }, InkPrimary);
             onboardingBackBtnText = backBtn.GetComponentInChildren<Text>();
-            backBtn.GetComponent<LayoutElement>().flexibleWidth = 1.1f;
+            backBtn.GetComponent<LayoutElement>().flexibleWidth = 1.2f;
 
-            Button saveBtn = CreateButton(actionRow.transform, "SaveOnbBtn", "Start Game", AccentBurgundy, 44f, () =>
+            Button saveBtn = CreateButton(actionRow.transform, "SaveOnbBtn", "Next  →", AccentBurgundy, 44f, () =>
             {
+                if (onboardingStep < 3)
+                {
+                    if (onboardingAnswers[onboardingStep] <= 0) return;
+                    SoundManager.Instance?.Play("ui_click", 0.5f);
+                    onboardingStep++;
+                    if (onboardingStep == 3) SoundManager.Instance?.Play("evidence_unlock", 0.45f);
+                    RefreshOnboardingButtons();
+                    return;
+                }
+
                 SoundManager.Instance?.Play("evidence_unlock", 0.7f);
-                PersonalizationManager.Instance?.ApplyOnboardingSelfCheck(onboardingAnswers[0], onboardingAnswers[1], onboardingAnswers[2]);
+                int r = onboardingAnswers[0] > 0 ? onboardingAnswers[0] : 2;
+                int p = onboardingAnswers[1] > 0 ? onboardingAnswers[1] : 2;
+                int n = onboardingAnswers[2] > 0 ? onboardingAnswers[2] : 2;
+                PersonalizationManager.Instance?.ApplyOnboardingSelfCheck(r, p, n);
                 RefreshDhliDrawer();
                 string mode = PersonalizationManager.Instance != null ? PersonalizationManager.Instance.GetAssignedModeLabel() : "Investigator";
                 ShowToast($"Badge issued: {mode}! Focus: {PersonalizationManager.Instance?.GetWeakestDomain()}.");
@@ -2465,62 +2632,148 @@ namespace HealthFiles
                     SyncModalLock();
                 }
             }, PaperWhite);
+            onboardingSaveBtn = saveBtn;
+            onboardingSaveBtnBg = saveBtn.GetComponent<Image>();
             onboardingSaveBtnText = saveBtn.GetComponentInChildren<Text>();
             onboardingSaveBtnText.fontStyle = FontStyle.Bold;
-            saveBtn.GetComponent<LayoutElement>().flexibleWidth = 2.8f;
+            saveBtn.GetComponent<LayoutElement>().flexibleWidth = 2.4f;
 
             onboardingPanel = modal.gameObject;
             onboardingPanel.SetActive(false);
         }
 
+        private void OnOnboardingOptionSelected(int levelVal)
+        {
+            if (onboardingStep < 0 || onboardingStep > 2) return;
+            SoundManager.Instance?.Play("ui_click", 0.55f);
+            onboardingAnswers[onboardingStep] = levelVal;
+            RefreshOnboardingButtons();
+        }
+
         private void RefreshOnboardingButtons()
         {
-            for (int q = 0; q < 3; q++)
+            bool isSummary = onboardingStep >= 3;
+
+            if (onboardingStepBadgeText != null)
             {
+                onboardingStepBadgeText.text = isSummary ? "BADGE READY" : $"STEP {onboardingStep + 1} OF 3";
+                onboardingStepBadgeText.color = isSummary ? AccentSage : InkMuted;
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (onboardingProgressSegments[i] == null) continue;
+                if (i < onboardingStep) onboardingProgressSegments[i].color = AccentSage;
+                else if (i == onboardingStep) onboardingProgressSegments[i].color = AccentBurgundy;
+                else onboardingProgressSegments[i].color = PaperBtn;
+            }
+
+            if (onboardingQuestionView != null) onboardingQuestionView.SetActive(!isSummary);
+            if (onboardingBadgeView != null) onboardingBadgeView.SetActive(isSummary);
+
+            if (!isSummary)
+            {
+                int q = Mathf.Clamp(onboardingStep, 0, 2);
+                if (onboardingDomainTagText != null) onboardingDomainTagText.text = onboardingDomains[q];
+                if (onboardingQuestionText != null) onboardingQuestionText.text = onboardingPrompts[q];
+
+                string[] letterBadges = { "A", "B", "C" };
                 for (int opt = 0; opt < 3; opt++)
                 {
                     bool isSelected = onboardingAnswers[q] == opt + 1;
-                    if (onboardingOptionImages[q, opt] != null)
-                        onboardingOptionImages[q, opt].color = isSelected ? AccentSage : PaperBtn;
+                    if (onboardingChoiceImages[opt] != null)
+                        onboardingChoiceImages[opt].color = isSelected ? AccentSage : PaperCard;
 
-                    if (onboardingOptionTexts[q, opt] != null)
+                    if (onboardingChoiceTexts[opt] != null)
                     {
-                        onboardingOptionTexts[q, opt].text = isSelected
-                            ? $"✓  {onboardingBaseLabels[q, opt]}"
-                            : onboardingBaseLabels[q, opt];
-                        onboardingOptionTexts[q, opt].fontStyle = isSelected ? FontStyle.Bold : FontStyle.Normal;
-                        onboardingOptionTexts[q, opt].color = isSelected ? PaperWhite : InkPrimary;
+                        string badge = isSelected ? "[✓]" : $"[{letterBadges[opt]}]";
+                        string badgeColor = isSelected ? "#FFFFFF" : "#7D2629";
+                        string descColor = isSelected ? "#F5FBF7" : "#2D261F";
+                        onboardingChoiceTexts[opt].color = isSelected ? PaperWhite : InkPrimary;
+                        onboardingChoiceTexts[opt].text =
+                            $"<size=15><b><color={badgeColor}>{badge}</color>   {onboardingChoiceTitles[q, opt]}</b></size>\n" +
+                            $"<size=13><color={descColor}>{onboardingChoiceDescs[q, opt]}</color></size>";
+                    }
+                }
+            }
+            else
+            {
+                bool anyLow = onboardingAnswers[0] == 1 || onboardingAnswers[1] == 1 || onboardingAnswers[2] == 1;
+                bool allHigh = onboardingAnswers[0] == 3 && onboardingAnswers[1] == 3 && onboardingAnswers[2] == 3;
+
+                if (anyLow)
+                {
+                    string focus = onboardingAnswers[0] == 1 ? "Reliability"
+                        : (onboardingAnswers[1] == 1 ? "Privacy" : "Navigation");
+                    if (onboardingBadgeModeText != null) { onboardingBadgeModeText.text = "GUIDED INVESTIGATOR"; onboardingBadgeModeText.color = AccentBurgundy; }
+                    if (onboardingBadgeDescText != null) onboardingBadgeDescText.text = $"Extra adaptive hints enabled early.\nPrimary training focus: <b>{focus}</b>.";
+                    if (onboardingBadgeOutline != null) onboardingBadgeOutline.effectColor = AccentBurgundy;
+                }
+                else if (allHigh)
+                {
+                    if (onboardingBadgeModeText != null) { onboardingBadgeModeText.text = "INDEPENDENT ANALYST"; onboardingBadgeModeText.color = AccentSage; }
+                    if (onboardingBadgeDescText != null) onboardingBadgeDescText.text = "Minimal scaffolding — solve clues on your own.\nAdaptive tips activate only if you get stuck.";
+                    if (onboardingBadgeOutline != null) onboardingBadgeOutline.effectColor = AccentSage;
+                }
+                else
+                {
+                    if (onboardingBadgeModeText != null) { onboardingBadgeModeText.text = "BALANCED INVESTIGATOR"; onboardingBadgeModeText.color = AccentOchre; }
+                    if (onboardingBadgeDescText != null) onboardingBadgeDescText.text = "Standard investigator hints enabled.\nYour profile adapts live as you audit cases.";
+                    if (onboardingBadgeOutline != null) onboardingBadgeOutline.effectColor = AccentOchre;
+                }
+
+                string[] domainLabels = { "Source Reliability (Case 01 · Alex)", "App Privacy (Case 02 · Sofia)", "Portal Navigation (Case 03 · Daniel)" };
+                for (int i = 0; i < 3; i++)
+                {
+                    int ans = onboardingAnswers[i];
+                    float pct = ans == 1 ? 0.38f : (ans == 3 ? 0.72f : 0.55f);
+                    string lvl = ans == 1 ? "Low  •  Guided" : (ans == 3 ? "High  •  Independent" : "Balanced");
+                    Color col = ans == 1 ? AccentBurgundy : (ans == 3 ? AccentSage : AccentOchre);
+
+                    if (onboardingBadgeBarLabels[i] != null)
+                        onboardingBadgeBarLabels[i].text = $"<b>{domainLabels[i]}</b>  —  {lvl}";
+                    if (onboardingBadgeBarFills[i] != null)
+                    {
+                        onboardingBadgeBarFills[i].color = col;
+                        RectTransform rt = onboardingBadgeBarFills[i].rectTransform;
+                        rt.anchorMax = new Vector2(pct, 1f);
                     }
                 }
             }
 
             if (onboardingBackBtnText != null)
-                onboardingBackBtnText.text = returnToPauseAfterOnboarding ? "←  Back" : "Skip";
+            {
+                if (onboardingStep == 0)
+                    onboardingBackBtnText.text = returnToPauseAfterOnboarding ? "←  Back" : "Skip";
+                else if (isSummary)
+                    onboardingBackBtnText.text = "←  Edit Answers";
+                else
+                    onboardingBackBtnText.text = "←  Previous";
+            }
+
+            bool canAdvance = isSummary || (onboardingStep >= 0 && onboardingStep <= 2 && onboardingAnswers[onboardingStep] > 0);
+
+            if (onboardingSaveBtn != null)
+                onboardingSaveBtn.interactable = canAdvance;
 
             if (onboardingSaveBtnText != null)
-                onboardingSaveBtnText.text = returnToPauseAfterOnboarding ? "Save & Back" : "Start Game";
-
-            if (onboardingPreviewText == null) return;
-
-            bool anyLow = onboardingAnswers[0] == 1 || onboardingAnswers[1] == 1 || onboardingAnswers[2] == 1;
-            bool allHigh = onboardingAnswers[0] == 3 && onboardingAnswers[1] == 3 && onboardingAnswers[2] == 3;
-
-            if (anyLow)
             {
-                string focus = onboardingAnswers[0] == 1 ? "Reliability"
-                    : (onboardingAnswers[1] == 1 ? "Privacy" : "Navigation");
-                onboardingPreviewText.text = $"Mode:  <b><color=#7D2629>Guided</color></b>  •  Extra hints enabled (Focus: <b>{focus}</b>)";
-                if (onboardingPreviewOutline != null) onboardingPreviewOutline.effectColor = AccentBurgundy;
+                if (!isSummary)
+                {
+                    if (!canAdvance) onboardingSaveBtnText.text = "Select an option";
+                    else onboardingSaveBtnText.text = onboardingStep == 2 ? "View Badge  →" : "Next  →";
+                }
+                else
+                {
+                    onboardingSaveBtnText.text = returnToPauseAfterOnboarding ? "Save Badge & Back" : "STAMP BADGE & START";
+                }
+                onboardingSaveBtnText.color = canAdvance ? PaperWhite : InkMuted;
             }
-            else if (allHigh)
+
+            if (onboardingSaveBtnBg != null)
             {
-                onboardingPreviewText.text = "Mode:  <b><color=#2B5E4D>Independent</color></b>  •  Minimal hints";
-                if (onboardingPreviewOutline != null) onboardingPreviewOutline.effectColor = AccentSage;
-            }
-            else
-            {
-                onboardingPreviewText.text = "Mode:  <b><color=#94631F>Balanced</color></b>  •  Standard hints";
-                if (onboardingPreviewOutline != null) onboardingPreviewOutline.effectColor = AccentOchre;
+                if (!canAdvance) onboardingSaveBtnBg.color = PaperBtn;
+                else onboardingSaveBtnBg.color = isSummary ? AccentSage : AccentBurgundy;
             }
         }
 
@@ -2776,13 +3029,8 @@ namespace HealthFiles
             CreateButton(mainView.transform, "PauseRecalBtn", "★  DHLI Profile", PaperBtn, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                returnToPauseAfterOnboarding = true;
                 pausePanel.SetActive(false);
-                RefreshOnboardingButtons();
-                if (modalBackdrop != null) modalBackdrop.SetActive(true);
-                onboardingPanel.SetActive(true);
-                AnimateModalPopIn(onboardingPanel);
-                SyncModalLock();
+                OpenOnboardingModal(fromPause: true);
             }, InkPrimary);
 
             CreateButton(mainView.transform, "RestartBtn", "↻  Restart", PaperBtn, 44f, () =>
