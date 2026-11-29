@@ -439,7 +439,7 @@ namespace HealthFiles
         {
             // RULEBOOK (6 Escalating Rules across Waves 1-3)
             new RefEntryDef(RefTab.Rulebook, 1, "RULE #1 · SOURCE & WHOIS AGE",
-                "Check <b>WHOIS & Author</b>. Anonymous blogs or domains registered <b>&lt; 30 days ago</b> are <b>UNVERIFIED</b>.",
+                "Check <b>WHOIS & Author</b>. Anonymous blogs or domains registered <b>under 30 days ago</b> are <b>UNVERIFIED</b>.",
                 11, 22, 41),
             new RefEntryDef(RefTab.Rulebook, 1, "RULE #2 · DATE & POLICY v4.2",
                 "Only <b>Policy v4.2 (Oct 2026)</b> is valid. Outdated 2022 v1.0 leaks are <b>UNVERIFIED</b>.",

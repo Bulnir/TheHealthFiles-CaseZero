@@ -614,11 +614,12 @@ namespace HealthFiles
             BuildDesktopIcon("notes",    "CaseNotes\n.txt",     new Vector2(208f, -374f), new Color(0.18f, 0.32f, 0.46f));
             BuildDesktopIcon("recycle",  "Recycle Bin",         new Vector2(208f, -542f), new Color(0.22f, 0.26f, 0.32f));
 
-            // Shared Application Window Chrome (with soft drop shadow + glass header)
+            // Shared Application Window Chrome (pinned strictly 10px above 64px taskbar at ALL aspect ratios!)
             RectTransform win = MakePanel(desktopRootRect, "OS_WindowChrome", Case01Palette.GlassDark, true, true);
-            win.anchorMin = new Vector2(0.014f, 0.072f);
-            win.anchorMax = new Vector2(0.986f, 0.986f);
-            win.offsetMin = Vector2.zero; win.offsetMax = Vector2.zero;
+            win.anchorMin = new Vector2(0.014f, 0f);
+            win.anchorMax = new Vector2(0.986f, 1f);
+            win.offsetMin = new Vector2(0f, 74f);
+            win.offsetMax = new Vector2(0f, -14f);
             Outline winOl = win.gameObject.AddComponent<Outline>();
             winOl.effectColor = Case01Palette.GlassBorder; winOl.effectDistance = new Vector2(2f, -2f);
 
@@ -719,6 +720,7 @@ namespace HealthFiles
 
             VerticalLayoutGroup vLay = menu.gameObject.AddComponent<VerticalLayoutGroup>();
             vLay.padding = new RectOffset(24, 24, 22, 20); vLay.spacing = 16;
+            vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
             vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
 
             Text hdr = MakeText(menu, "Hdr", "HEALTHOS 26.2  •  AGENCY WORKSPACE", Case01Palette.FontCaption, Case01Palette.TextMuted, TextAnchor.MiddleLeft, true);
@@ -784,7 +786,7 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("ui_click", 0.4f);
                 startMenuObj.SetActive(!startMenuObj.activeSelf);
             });
-            startBtn.gameObject.AddComponent<LayoutElement>().minWidth = 104f;
+            SetFixedWidth(startBtn.gameObject, 104f);
 
             AddTaskbarAppBtn(bar, "browser",  "Browser",  122f);
             AddTaskbarAppBtn(bar, "mail",     "Mail",     100f);
@@ -796,14 +798,17 @@ namespace HealthFiles
             GameObject spacer = new GameObject("TraySpacer");
             spacer.transform.SetParent(bar, false);
             spacer.AddComponent<RectTransform>();
-            spacer.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement spLe = spacer.AddComponent<LayoutElement>();
+            spLe.minWidth = 0f; spLe.preferredWidth = 0f; spLe.flexibleWidth = 1f;
 
             // System Tray: Strikes + LAN Status + Defender Shield + Clock + Call + Mute + Office
             RectTransform citBox = MakePanel(bar, "TrayCitations", new Color(0.12f, 0.15f, 0.21f, 1f), false, true);
-            citBox.gameObject.AddComponent<LayoutElement>().minWidth = 152f;
+            SetFixedWidth(citBox.gameObject, 152f);
             HorizontalLayoutGroup cLay = citBox.gameObject.AddComponent<HorizontalLayoutGroup>();
             cLay.padding = new RectOffset(10, 10, 6, 6); cLay.spacing = 6;
-            cLay.childControlWidth = false; cLay.childControlHeight = false; cLay.childAlignment = TextAnchor.MiddleCenter;
+            cLay.childControlWidth = false; cLay.childForceExpandWidth = false;
+            cLay.childControlHeight = false; cLay.childForceExpandHeight = false;
+            cLay.childAlignment = TextAnchor.MiddleCenter;
             MakeText(citBox, "CLbl", "STRIKES", 13, Case01Palette.TextMuted, TextAnchor.MiddleLeft, true)
                 .GetComponent<RectTransform>().sizeDelta = new Vector2(64f, 24f);
             for (int i = 0; i < trayCitationDots.Length; i++)
@@ -815,7 +820,7 @@ namespace HealthFiles
 
             // LAN Status Tray Button (guides player to PC Tower when needed)
             RectTransform lanRt = MakePanel(bar, "TrayLanBtn", new Color(0.10f, 0.22f, 0.20f, 1f), true, true);
-            lanRt.gameObject.AddComponent<LayoutElement>().minWidth = 108f;
+            SetFixedWidth(lanRt.gameObject, 108f);
             trayLanBg = lanRt.GetComponent<Image>();
             trayLanBtn = lanRt.gameObject.AddComponent<Button>();
             trayLanBtn.targetGraphic = trayLanBg;
@@ -831,32 +836,33 @@ namespace HealthFiles
             HorizontalLayoutGroup lanLay = lanRt.gameObject.AddComponent<HorizontalLayoutGroup>();
             lanLay.padding = new RectOffset(10, 10, 4, 4); lanLay.spacing = 6;
             lanLay.childControlWidth = true; lanLay.childForceExpandWidth = false;
-            lanLay.childControlHeight = false; lanLay.childAlignment = TextAnchor.MiddleCenter;
+            lanLay.childControlHeight = false; lanLay.childForceExpandHeight = false;
+            lanLay.childAlignment = TextAnchor.MiddleCenter;
             trayLanIcon = Case01IconLibrary.AttachIcon(lanRt, "lan_on", 18f, Color.white);
             LayoutElement liLe = trayLanIcon.gameObject.AddComponent<LayoutElement>();
-            liLe.minWidth = 18f; liLe.preferredWidth = 18f; liLe.minHeight = 18f; liLe.preferredHeight = 18f;
+            liLe.minWidth = 18f; liLe.preferredWidth = 18f; liLe.flexibleWidth = 0f; liLe.minHeight = 18f; liLe.preferredHeight = 18f; liLe.flexibleHeight = 0f;
             trayLanText = MakeText(lanRt, "LanTxt", "LAN", 13, Color.white, TextAnchor.MiddleLeft, true);
             trayLanText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             trayLanText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
 
             trayDefenderBtn = MakeIconButton(bar, "TrayDefBtn", "defender", "SAFE", Case01Palette.VerifiedPine, Color.white, 13, () => OpenApp("defender"));
-            trayDefenderBtn.gameObject.AddComponent<LayoutElement>().minWidth = 122f;
+            SetFixedWidth(trayDefenderBtn.gameObject, 122f);
             trayDefenderBg = trayDefenderBtn.GetComponent<Image>();
             trayDefenderText = trayDefenderBtn.GetComponentInChildren<Text>();
 
             RectTransform clk = MakePanel(bar, "TrayClock", new Color(0.13f, 0.17f, 0.24f, 1f), false, true);
-            clk.gameObject.AddComponent<LayoutElement>().minWidth = 152f;
+            SetFixedWidth(clk.gameObject, 152f);
             trayClockBg = clk.GetComponent<Image>();
             trayClockText = MakeText(clk, "ClkTxt", "09:00 / 17:00", 15, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
             if (monoFont != null) trayClockText.font = monoFont;
             SetFill(trayClockText.GetComponent<RectTransform>(), 6f, 2f);
 
             trayCallBtn = MakeIconButton(bar, "TrayCallBtn", "phone", "CALL", Case01Palette.WarningOchre, Color.white, 13, () => CloseToOffice(true, true));
-            trayCallBtn.gameObject.AddComponent<LayoutElement>().minWidth = 122f;
+            SetFixedWidth(trayCallBtn.gameObject, 122f);
             trayCallBtn.gameObject.SetActive(false);
 
             RectTransform muteRt = MakePanel(bar, "TrayMute", new Color(0.16f, 0.20f, 0.26f, 1f), true, true);
-            muteRt.gameObject.AddComponent<LayoutElement>().minWidth = 44f;
+            SetFixedWidth(muteRt.gameObject, 44f);
             trayMuteBtn = muteRt.gameObject.AddComponent<Button>();
             trayMuteBtn.targetGraphic = muteRt.GetComponent<Image>();
             trayMuteBtn.onClick.AddListener(() =>
@@ -867,13 +873,21 @@ namespace HealthFiles
             trayMuteIcon = Case01IconLibrary.AttachIcon(muteRt, "audio_on", 20f, Color.white);
 
             Button offBtn = MakeIconButton(bar, "TrayOffice", "power", "OFFICE [Esc]", new Color(0.22f, 0.26f, 0.34f, 1f), Case01Palette.TextLight, 13, () => CloseToOffice(true));
-            offBtn.gameObject.AddComponent<LayoutElement>().minWidth = 142f;
+            SetFixedWidth(offBtn.gameObject, 142f);
+        }
+
+        private static void SetFixedWidth(GameObject go, float width)
+        {
+            LayoutElement le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
+            le.minWidth = width;
+            le.preferredWidth = width;
+            le.flexibleWidth = 0f;
         }
 
         private void AddTaskbarAppBtn(Transform bar, string appId, string label, float minW)
         {
             RectTransform rt = MakePanel(bar, "Task_" + appId, new Color(0.11f, 0.14f, 0.20f, 0.92f), true, true);
-            rt.gameObject.AddComponent<LayoutElement>().minWidth = minW;
+            SetFixedWidth(rt.gameObject, minW);
             Button btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = rt.GetComponent<Image>();
             btn.onClick.AddListener(() =>
@@ -886,10 +900,11 @@ namespace HealthFiles
             HorizontalLayoutGroup hl = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.padding = new RectOffset(10, 10, 4, 4); hl.spacing = 6;
             hl.childControlWidth = true; hl.childForceExpandWidth = false;
-            hl.childControlHeight = false; hl.childAlignment = TextAnchor.MiddleCenter;
+            hl.childControlHeight = false; hl.childForceExpandHeight = false;
+            hl.childAlignment = TextAnchor.MiddleCenter;
             Image ic = Case01IconLibrary.AttachIcon(rt, appId, 18f, GetAppAccent(appId));
             LayoutElement icLe = ic.gameObject.AddComponent<LayoutElement>();
-            icLe.minWidth = 18f; icLe.preferredWidth = 18f; icLe.minHeight = 18f; icLe.preferredHeight = 18f;
+            icLe.minWidth = 18f; icLe.preferredWidth = 18f; icLe.flexibleWidth = 0f; icLe.minHeight = 18f; icLe.preferredHeight = 18f; icLe.flexibleHeight = 0f;
             Text lbl = MakeText(rt, "Lbl", label, 14, Case01Palette.TextLight, TextAnchor.MiddleLeft, true);
             lbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             lbl.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
@@ -1003,10 +1018,11 @@ namespace HealthFiles
             HorizontalLayoutGroup hl = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.padding = new RectOffset(10, 10, 4, 4); hl.spacing = 6;
             hl.childControlWidth = true; hl.childForceExpandWidth = false;
-            hl.childControlHeight = false; hl.childAlignment = TextAnchor.MiddleCenter;
+            hl.childControlHeight = false; hl.childForceExpandHeight = false;
+            hl.childAlignment = TextAnchor.MiddleCenter;
             Image ic = Case01IconLibrary.AttachIcon(rt, iconId, 18f, txtCol);
             LayoutElement icLe = ic.gameObject.AddComponent<LayoutElement>();
-            icLe.minWidth = 18f; icLe.preferredWidth = 18f; icLe.minHeight = 18f; icLe.preferredHeight = 18f;
+            icLe.minWidth = 18f; icLe.preferredWidth = 18f; icLe.flexibleWidth = 0f; icLe.minHeight = 18f; icLe.preferredHeight = 18f; icLe.flexibleHeight = 0f;
             Text t = MakeText(rt, "Lbl", label, size, txtCol, TextAnchor.MiddleLeft, true);
             t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             t.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);

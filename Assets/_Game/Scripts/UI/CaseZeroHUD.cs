@@ -692,7 +692,7 @@ namespace HealthFiles
             dhliDetailText.text =
                 $"Mistakes:  <b>R:{pm.reliabilityMistakes}</b>  |  <b>P:{pm.privacyMistakes}</b>  |  <b>N:{pm.navigationMistakes}</b>\n" +
                 $"Focus area: <b>{pm.GetWeakestDomain()}</b>\n" +
-                $"<i>Hints tighten automatically when a domain is Low (&lt;45).</i>";
+                $"<i>Hints tighten automatically when a domain is Low (under 45).</i>";
         }
 
         private static void UpdateSkillBar(Image fillImg, Text label, string domainTitle, int score)

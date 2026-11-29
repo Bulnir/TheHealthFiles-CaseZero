@@ -343,7 +343,7 @@ namespace HealthFiles
 
             RectTransform leftList = MakePanel(root, "MailListCol", Case01Palette.GlassPanel, false, true);
             LayoutElement leftLe = leftList.gameObject.AddComponent<LayoutElement>();
-            leftLe.minWidth = 480f; leftLe.preferredWidth = 520f;
+            leftLe.minWidth = 440f; leftLe.preferredWidth = 460f; leftLe.flexibleWidth = 0f;
             Outline lOl = leftList.gameObject.AddComponent<Outline>();
             lOl.effectColor = Case01Palette.GlassBorder; lOl.effectDistance = new Vector2(1.5f, -1.5f);
             VerticalLayoutGroup lLay = leftList.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -353,7 +353,7 @@ namespace HealthFiles
 
             Text hdr = MakeText(leftList, "Hdr", "INBOX  —  VERIFY @dhio.europa.eu SENDER DOMAINS", Case01Palette.FontCaption, Case01Palette.HighlightGold, TextAnchor.MiddleLeft, true);
             LayoutElement hdrLe = hdr.gameObject.AddComponent<LayoutElement>();
-            hdrLe.preferredHeight = 28f; hdrLe.minHeight = 26f;
+            hdrLe.preferredHeight = 28f; hdrLe.minHeight = 26f; hdrLe.flexibleHeight = 0f;
 
             RectTransform listContent = MakeScrollArea(leftList, "MailListScroll", new Color(0f, 0f, 0f, 0f), false, out _);
             VerticalLayoutGroup ibLay = listContent.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -363,7 +363,8 @@ namespace HealthFiles
             mailListParent = listContent;
 
             RectTransform rightPane = MakePanel(root, "MailBodyPane", Case01Palette.WebWhite, false, true);
-            rightPane.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement rpLe = rightPane.gameObject.AddComponent<LayoutElement>();
+            rpLe.minWidth = 0f; rpLe.preferredWidth = 0f; rpLe.flexibleWidth = 1f;
             VerticalLayoutGroup rLay = rightPane.gameObject.AddComponent<VerticalLayoutGroup>();
             rLay.padding = new RectOffset(32, 32, 24, 22); rLay.spacing = 12;
             rLay.childControlWidth = true; rLay.childForceExpandWidth = true;
@@ -371,11 +372,11 @@ namespace HealthFiles
 
             mailHeaderText = MakeText(rightPane, "MailHdr", "", Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.UpperLeft, true);
             LayoutElement mhLe = mailHeaderText.gameObject.AddComponent<LayoutElement>();
-            mhLe.preferredHeight = 86f; mhLe.minHeight = 76f;
+            mhLe.preferredHeight = 84f; mhLe.minHeight = 74f; mhLe.flexibleHeight = 0f;
 
             RectTransform div = MakePanel(rightPane, "Div", Case01Palette.WebBorder, false, false);
             LayoutElement divLe = div.gameObject.AddComponent<LayoutElement>();
-            divLe.preferredHeight = 2f; divLe.minHeight = 2f;
+            divLe.preferredHeight = 2f; divLe.minHeight = 2f; divLe.flexibleHeight = 0f;
 
             RectTransform bodyContent = MakeScrollArea(rightPane, "MailBodyScroll", new Color(0f, 0f, 0f, 0f), false, out _);
             VerticalLayoutGroup bodyVLay = bodyContent.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -386,15 +387,15 @@ namespace HealthFiles
 
             mailStatusText = MakeText(rightPane, "MailStatus", "", Case01Palette.FontBody, Case01Palette.VerifiedPine, TextAnchor.MiddleLeft, true);
             LayoutElement msLe = mailStatusText.gameObject.AddComponent<LayoutElement>();
-            msLe.preferredHeight = 32f; msLe.minHeight = 28f;
+            msLe.preferredHeight = 32f; msLe.minHeight = 28f; msLe.flexibleHeight = 0f;
 
             GameObject actRow = new GameObject("MailActions");
             actRow.transform.SetParent(rightPane, false);
             actRow.AddComponent<RectTransform>();
             LayoutElement arLe = actRow.AddComponent<LayoutElement>();
-            arLe.preferredHeight = 56f; arLe.minHeight = 50f;
+            arLe.preferredHeight = 54f; arLe.minHeight = 48f; arLe.flexibleHeight = 0f;
             HorizontalLayoutGroup aLay = actRow.AddComponent<HorizontalLayoutGroup>();
-            aLay.spacing = 16; aLay.childControlWidth = true; aLay.childForceExpandWidth = true; aLay.childControlHeight = true;
+            aLay.spacing = 16; aLay.childControlWidth = true; aLay.childForceExpandWidth = true; aLay.childControlHeight = true; aLay.childForceExpandHeight = true;
 
             mailTrapBtn = MakeButton(actRow.transform, "TrapBtn", "Action", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, OnMailActionClicked);
             mailReportBtn = MakeButton(actRow.transform, "ReportBtn", "Report Phishing Domain", Case01Palette.AlertCrimson, Color.white, Case01Palette.FontBody, OnMailReportPhishingClicked);
@@ -423,7 +424,7 @@ namespace HealthFiles
                     Case01DesktopOS.Instance?.RefreshSystemTrayAndBadges();
                 });
                 LayoutElement bLe = b.gameObject.AddComponent<LayoutElement>();
-                bLe.minHeight = 84f; bLe.preferredHeight = 86f;
+                bLe.minHeight = 84f; bLe.preferredHeight = 86f; bLe.flexibleHeight = 0f;
                 b.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleLeft;
             }
 
@@ -436,7 +437,7 @@ namespace HealthFiles
                     : "#334155";
                 mailHeaderText.text =
                     $"<b>{cur.subject}</b>\n" +
-                    $"<color=#64748B>From:</color> {cur.senderName}  <color={domainCol}>&lt;{cur.senderEmail}&gt;</color>   •   {cur.timeLabel}";
+                    $"<color=#64748B>From:</color> {cur.senderName}  <color={domainCol}>({cur.senderEmail})</color>   •   {cur.timeLabel}";
                 mailBodyText.text = cur.body;
 
                 bool showPhishBtns = cur.isPhishing && !cur.resolved;
@@ -511,7 +512,7 @@ namespace HealthFiles
 
             Text hdr = MakeText(root, "Hdr", "DHIO INTERNAL MESSENGER  •  #floor5-analysts  |  #it-security-tickets", Case01Palette.FontField, Case01Palette.HighlightGold, TextAnchor.MiddleLeft, true);
             LayoutElement hLe = hdr.gameObject.AddComponent<LayoutElement>();
-            hLe.preferredHeight = 34f; hLe.minHeight = 30f;
+            hLe.preferredHeight = 34f; hLe.minHeight = 30f; hLe.flexibleHeight = 0f;
 
             RectTransform feedContent = MakeScrollArea(root, "FeedBox", new Color(0.05f, 0.08f, 0.12f, 1f), true, out chatScrollRect);
             Outline ol = chatScrollRect.gameObject.AddComponent<Outline>();
@@ -524,15 +525,15 @@ namespace HealthFiles
 
             chatStatusText = MakeText(root, "Status", "Quick Reply (Optional — verify IT Ticket # & SHA hashes above):", Case01Palette.FontCaption, Case01Palette.TextMuted, TextAnchor.MiddleLeft, false);
             LayoutElement stLe = chatStatusText.gameObject.AddComponent<LayoutElement>();
-            stLe.preferredHeight = 24f; stLe.minHeight = 22f;
+            stLe.preferredHeight = 24f; stLe.minHeight = 22f; stLe.flexibleHeight = 0f;
 
             GameObject replyRow = new GameObject("ReplyRow");
             replyRow.transform.SetParent(root, false);
             replyRow.AddComponent<RectTransform>();
             LayoutElement rrLe = replyRow.AddComponent<LayoutElement>();
-            rrLe.preferredHeight = 54f; rrLe.minHeight = 48f;
+            rrLe.preferredHeight = 52f; rrLe.minHeight = 48f; rrLe.flexibleHeight = 0f;
             HorizontalLayoutGroup rLay = replyRow.AddComponent<HorizontalLayoutGroup>();
-            rLay.spacing = 16; rLay.childControlWidth = true; rLay.childForceExpandWidth = true; rLay.childControlHeight = true;
+            rLay.spacing = 16; rLay.childControlWidth = true; rLay.childForceExpandWidth = true; rLay.childControlHeight = true; rLay.childForceExpandHeight = true;
 
             chatReplyABtn = MakeButton(replyRow.transform, "RepA", "Got the Ticket # & SHA hashes — watching updates!", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, () =>
             {
@@ -575,6 +576,7 @@ namespace HealthFiles
             SetFill(root, 0f, 0f);
             VerticalLayoutGroup vLay = root.gameObject.AddComponent<VerticalLayoutGroup>();
             vLay.padding = new RectOffset(36, 36, 28, 28); vLay.spacing = 14;
+            vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
             vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
 
             Text hdr = MakeText(root, "Hdr", "THIS PC  ›  DHIO WORKSTATION-12  ›  CASE FILES", Case01Palette.FontHeading, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
@@ -601,7 +603,9 @@ namespace HealthFiles
 
             HorizontalLayoutGroup hl = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.padding = new RectOffset(20, 20, 10, 10); hl.spacing = 16;
-            hl.childControlWidth = false; hl.childControlHeight = false; hl.childAlignment = TextAnchor.MiddleLeft;
+            hl.childControlWidth = false; hl.childForceExpandWidth = false;
+            hl.childControlHeight = false; hl.childForceExpandHeight = false;
+            hl.childAlignment = TextAnchor.MiddleLeft;
             Case01IconLibrary.AttachIcon(rt, iconId, 32f, Case01Palette.WebBlue);
             Text t = MakeText(rt, "Lbl", label, Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
             t.GetComponent<RectTransform>().sizeDelta = new Vector2(1200f, 44f);
@@ -668,10 +672,12 @@ namespace HealthFiles
             SetFill(root, 0f, 0f);
             VerticalLayoutGroup vLay = root.gameObject.AddComponent<VerticalLayoutGroup>();
             vLay.padding = new RectOffset(36, 36, 30, 30); vLay.spacing = 20;
+            vLay.childControlWidth = true; vLay.childForceExpandWidth = false;
             vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
 
             recycleText = MakeText(root, "RecTxt", "", Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
             recycleText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 420f);
+            recycleText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             emptyRecycleBtn = MakeButton(root, "EmptyBtn", "Empty Recycle Bin", Case01Palette.AlertCrimson, Color.white, Case01Palette.FontBody, () =>
             {
@@ -680,6 +686,8 @@ namespace HealthFiles
                 RefreshRecycleUI();
             });
             emptyRecycleBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
+            LayoutElement ebLe = emptyRecycleBtn.gameObject.AddComponent<LayoutElement>();
+            ebLe.minWidth = 320f; ebLe.preferredWidth = 320f; ebLe.flexibleWidth = 0f;
         }
 
         private void RefreshRecycleUI()
@@ -697,7 +705,8 @@ namespace HealthFiles
         private RectTransform MakeScrollArea(Transform parent, string name, Color bgCol, bool rounded, out ScrollRect scrollRect)
         {
             RectTransform scrollRt = MakePanel(parent, name, bgCol, true, rounded);
-            scrollRt.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            LayoutElement sLe = scrollRt.gameObject.AddComponent<LayoutElement>();
+            sLe.flexibleHeight = 1f; sLe.minHeight = 120f; sLe.preferredHeight = 0f;
             scrollRt.gameObject.AddComponent<RectMask2D>();
 
             scrollRect = scrollRt.gameObject.AddComponent<ScrollRect>();

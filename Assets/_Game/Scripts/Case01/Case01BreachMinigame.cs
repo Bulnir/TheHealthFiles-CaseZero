@@ -514,11 +514,11 @@ namespace HealthFiles
 
             Text hdr = MakeText(p, "Hdr", "HEALTHOS DEFENDER — ENDPOINT PROTECTION & MODULE RACK", Case01Palette.FontHeading, new Color(0.45f, 0.95f, 0.72f), TextAnchor.MiddleLeft, true);
             LayoutElement hdrLe = hdr.gameObject.AddComponent<LayoutElement>();
-            hdrLe.preferredHeight = 36f; hdrLe.minHeight = 32f;
+            hdrLe.preferredHeight = 36f; hdrLe.minHeight = 32f; hdrLe.flexibleHeight = 0f;
 
             RectTransform statusCard = MakePanel(p, "StatusCard", Case01Palette.GlassElevated, false, true);
             LayoutElement scLe = statusCard.gameObject.AddComponent<LayoutElement>();
-            scLe.preferredHeight = 86f; scLe.minHeight = 76f;
+            scLe.preferredHeight = 86f; scLe.minHeight = 76f; scLe.flexibleHeight = 0f;
             Outline ol = statusCard.gameObject.AddComponent<Outline>();
             ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
             cleanTelemetryText = MakeText(statusCard, "TelTxt", "", Case01Palette.FontBody, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
@@ -529,9 +529,9 @@ namespace HealthFiles
             modRow.transform.SetParent(p, false);
             modRow.AddComponent<RectTransform>();
             LayoutElement mrLe = modRow.AddComponent<LayoutElement>();
-            mrLe.preferredHeight = 128f; mrLe.minHeight = 112f;
+            mrLe.preferredHeight = 128f; mrLe.minHeight = 112f; mrLe.flexibleHeight = 0f;
             HorizontalLayoutGroup mLay = modRow.AddComponent<HorizontalLayoutGroup>();
-            mLay.spacing = 14; mLay.childControlWidth = true; mLay.childForceExpandWidth = true; mLay.childControlHeight = true;
+            mLay.spacing = 14; mLay.childControlWidth = true; mLay.childForceExpandWidth = true; mLay.childControlHeight = true; mLay.childForceExpandHeight = true;
 
             BuildModuleCard(modRow.transform, "AdShield", out modAdShieldBg, out modAdShieldText);
             BuildModuleCard(modRow.transform, "WhoisLens", out modWhoisBg, out modWhoisText);
@@ -541,9 +541,9 @@ namespace HealthFiles
             scanRow.transform.SetParent(p, false);
             scanRow.AddComponent<RectTransform>();
             LayoutElement srLe = scanRow.AddComponent<LayoutElement>();
-            srLe.preferredHeight = 46f; srLe.minHeight = 42f;
+            srLe.preferredHeight = 46f; srLe.minHeight = 42f; srLe.flexibleHeight = 0f;
             HorizontalLayoutGroup srLay = scanRow.AddComponent<HorizontalLayoutGroup>();
-            srLay.childControlWidth = false; srLay.childForceExpandWidth = false; srLay.childControlHeight = true;
+            srLay.childControlWidth = false; srLay.childForceExpandWidth = false; srLay.childControlHeight = true; srLay.childForceExpandHeight = true;
 
             Button scanBtn = MakeButton(scanRow.transform, "QuickScanBtn", "Run Quick Endpoint Scan", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, () =>
             {
@@ -554,10 +554,11 @@ namespace HealthFiles
 
             Text logHdr = MakeText(p, "LogHdr", "RECENT SECURITY EVENT LOG", Case01Palette.FontCaption, Case01Palette.TextMuted, TextAnchor.MiddleLeft, true);
             LayoutElement lhLe = logHdr.gameObject.AddComponent<LayoutElement>();
-            lhLe.preferredHeight = 24f; lhLe.minHeight = 20f;
+            lhLe.preferredHeight = 24f; lhLe.minHeight = 20f; lhLe.flexibleHeight = 0f;
 
             RectTransform logBox = MakePanel(p, "LogBox", new Color(0.05f, 0.08f, 0.12f, 1f), false, true);
-            logBox.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            LayoutElement lbLe = logBox.gameObject.AddComponent<LayoutElement>();
+            lbLe.flexibleHeight = 1f; lbLe.minHeight = 140f; lbLe.preferredHeight = 0f;
             Outline lOl = logBox.gameObject.AddComponent<Outline>();
             lOl.effectColor = Case01Palette.GlassBorder; lOl.effectDistance = new Vector2(1.5f, -1.5f);
             cleanLogText = MakeText(logBox, "LogTxt", "", Case01Palette.FontBody, new Color(0.78f, 0.90f, 0.85f), TextAnchor.UpperLeft, false);
@@ -594,21 +595,23 @@ namespace HealthFiles
             topRow.transform.SetParent(p, false);
             topRow.AddComponent<RectTransform>();
             LayoutElement trLe = topRow.AddComponent<LayoutElement>();
-            trLe.preferredHeight = 42f; trLe.minHeight = 36f;
+            trLe.preferredHeight = 42f; trLe.minHeight = 36f; trLe.flexibleHeight = 0f;
             HorizontalLayoutGroup tLay = topRow.AddComponent<HorizontalLayoutGroup>();
-            tLay.spacing = 16; tLay.childControlWidth = true; tLay.childForceExpandWidth = false; tLay.childControlHeight = true;
+            tLay.spacing = 16; tLay.childControlWidth = true; tLay.childForceExpandWidth = false; tLay.childControlHeight = true; tLay.childForceExpandHeight = true;
 
             breachHeaderText = MakeText(topRow.transform, "BHdr", "HEX BREACH PROTOCOL — CLOCK 2×!", Case01Palette.FontHeading, new Color(1f, 0.44f, 0.44f), TextAnchor.MiddleLeft, true);
             if (monoFont != null) breachHeaderText.font = monoFont;
-            breachHeaderText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement bhLe = breachHeaderText.gameObject.AddComponent<LayoutElement>();
+            bhLe.minWidth = 0f; bhLe.preferredWidth = 0f; bhLe.flexibleWidth = 1f;
 
             breachTimerText = MakeText(topRow.transform, "BTimer", "BREACH TRACE: 25.0s", Case01Palette.FontField, Case01Palette.HighlightGold, TextAnchor.MiddleRight, true);
             if (monoFont != null) breachTimerText.font = monoFont;
-            breachTimerText.gameObject.AddComponent<LayoutElement>().minWidth = 280f;
+            LayoutElement btLe = breachTimerText.gameObject.AddComponent<LayoutElement>();
+            btLe.minWidth = 280f; btLe.preferredWidth = 280f; btLe.flexibleWidth = 0f;
 
             RectTransform barBg = MakePanel(p, "TimerBg", new Color(0.16f, 0.18f, 0.23f, 1f), false, true);
             LayoutElement barLe = barBg.gameObject.AddComponent<LayoutElement>();
-            barLe.preferredHeight = 12f; barLe.minHeight = 10f;
+            barLe.preferredHeight = 12f; barLe.minHeight = 10f; barLe.flexibleHeight = 0f;
             RectTransform barFill = MakePanel(barBg, "TimerFill", Case01Palette.FocusCyan, false, true);
             barFill.anchorMin = Vector2.zero; barFill.anchorMax = Vector2.one;
             barFill.offsetMin = Vector2.zero; barFill.offsetMax = Vector2.zero;
@@ -616,19 +619,20 @@ namespace HealthFiles
 
             breachFeedbackText = MakeText(p, "Feedback", "", Case01Palette.FontBody, Case01Palette.HighlightGold, TextAnchor.MiddleLeft, false);
             LayoutElement fbLe = breachFeedbackText.gameObject.AddComponent<LayoutElement>();
-            fbLe.preferredHeight = 30f; fbLe.minHeight = 26f;
+            fbLe.preferredHeight = 30f; fbLe.minHeight = 26f; fbLe.flexibleHeight = 0f;
 
             // Split Area: Left 5x5 Matrix | Right Target, Bonus & Buffer
             GameObject split = new GameObject("BreachSplit");
             split.transform.SetParent(p, false);
             split.AddComponent<RectTransform>();
             LayoutElement spLe = split.AddComponent<LayoutElement>();
-            spLe.flexibleHeight = 1f; spLe.minHeight = 460f;
+            spLe.flexibleHeight = 1f; spLe.minHeight = 460f; spLe.preferredHeight = 0f;
             HorizontalLayoutGroup sLay = split.AddComponent<HorizontalLayoutGroup>();
-            sLay.spacing = 24; sLay.childControlWidth = true; sLay.childForceExpandWidth = false; sLay.childControlHeight = true;
+            sLay.spacing = 24; sLay.childControlWidth = true; sLay.childForceExpandWidth = false; sLay.childControlHeight = true; sLay.childForceExpandHeight = true;
 
             RectTransform matBox = MakePanel(split.transform, "MatrixBox", new Color(0.09f, 0.12f, 0.17f, 1f), false, true);
-            matBox.gameObject.AddComponent<LayoutElement>().minWidth = 560f;
+            LayoutElement matLe = matBox.gameObject.AddComponent<LayoutElement>();
+            matLe.minWidth = 560f; matLe.preferredWidth = 560f; matLe.flexibleWidth = 0f;
             Outline mOl = matBox.gameObject.AddComponent<Outline>();
             mOl.effectColor = Case01Palette.FocusCyan; mOl.effectDistance = new Vector2(1.5f, -1.5f);
 
@@ -657,23 +661,28 @@ namespace HealthFiles
             }
 
             RectTransform rightInfo = MakePanel(split.transform, "BreachRules", Case01Palette.GlassElevated, false, true);
-            rightInfo.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            LayoutElement riLe = rightInfo.gameObject.AddComponent<LayoutElement>();
+            riLe.minWidth = 0f; riLe.preferredWidth = 0f; riLe.flexibleWidth = 1f;
             VerticalLayoutGroup rLay = rightInfo.gameObject.AddComponent<VerticalLayoutGroup>();
             rLay.padding = new RectOffset(24, 24, 22, 22); rLay.spacing = 16;
+            rLay.childControlWidth = true; rLay.childForceExpandWidth = false;
             rLay.childControlHeight = false; rLay.childForceExpandHeight = false;
 
             breachRailHintText = MakeText(rightInfo, "RailHint", "", Case01Palette.FontField, Case01Palette.FocusCyan, TextAnchor.MiddleLeft, true);
             if (monoFont != null) breachRailHintText.font = monoFont;
             breachRailHintText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+            breachRailHintText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             RectTransform targBox = MakePanel(rightInfo, "TargetBox", new Color(0.10f, 0.14f, 0.20f, 1f), false, true);
             targBox.sizeDelta = new Vector2(0f, 80f);
+            targBox.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             breachTargetText = MakeText(targBox, "TargetTxt", "", 24, Case01Palette.HighlightGold, TextAnchor.MiddleLeft, true);
             if (monoFont != null) breachTargetText.font = monoFont;
             SetFill(breachTargetText.GetComponent<RectTransform>(), 18f, 6f);
 
             RectTransform bonBox = MakePanel(rightInfo, "BonusBox", new Color(0.10f, 0.22f, 0.18f, 1f), false, true);
             bonBox.sizeDelta = new Vector2(0f, 52f);
+            bonBox.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             breachBonusBoxObj = bonBox.gameObject;
             breachBonusText = MakeText(bonBox, "BonusTxt", "", 16, new Color(0.55f, 0.96f, 0.74f), TextAnchor.MiddleLeft, false);
             if (monoFont != null) breachBonusText.font = monoFont;
@@ -681,6 +690,7 @@ namespace HealthFiles
 
             RectTransform bufBox = MakePanel(rightInfo, "BufferBox", new Color(0.10f, 0.14f, 0.20f, 1f), false, true);
             bufBox.sizeDelta = new Vector2(0f, 80f);
+            bufBox.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             breachBufferText = MakeText(bufBox, "BufferTxt", "", 18, Case01Palette.TextLight, TextAnchor.MiddleLeft, true);
             if (monoFont != null) breachBufferText.font = monoFont;
             SetFill(breachBufferText.GetComponent<RectTransform>(), 18f, 6f);
@@ -692,6 +702,7 @@ namespace HealthFiles
                 "•  Avoid red corrupted nodes (██). Optionally match BONUS CACHE first!",
                 16, new Color(0.82f, 0.86f, 0.92f), TextAnchor.UpperLeft, false);
             howTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 118f);
+            howTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             Button resetBtn = MakeButton(rightInfo, "ResetMatBtn", "New Hex Matrix (-2s)", new Color(0.24f, 0.27f, 0.34f, 1f), Case01Palette.TextLight, 16, () =>
             {
@@ -700,6 +711,8 @@ namespace HealthFiles
                 RefreshMatrixVisuals();
             });
             resetBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(280f, 48f);
+            LayoutElement rmLe = resetBtn.gameObject.AddComponent<LayoutElement>();
+            rmLe.minWidth = 280f; rmLe.preferredWidth = 280f; rmLe.flexibleWidth = 0f;
 
             // C2 Network-Lock Gate Overlay (appears over split area until RJ-45 Ethernet cable is unplugged!)
             RectTransform c2Gate = MakePanel(p, "C2NetworkLockGate", new Color(0.14f, 0.04f, 0.06f, 0.97f), true, true);
@@ -711,22 +724,29 @@ namespace HealthFiles
 
             VerticalLayoutGroup gLay = c2Gate.gameObject.AddComponent<VerticalLayoutGroup>();
             gLay.padding = new RectOffset(80, 80, 70, 50); gLay.spacing = 22;
+            gLay.childControlWidth = true; gLay.childForceExpandWidth = false;
             gLay.childControlHeight = false; gLay.childForceExpandHeight = false;
             gLay.childAlignment = TextAnchor.MiddleCenter;
 
-            MakeText(c2Gate, "GHdr", "C2 REMOTE PERSISTENCE LOCK  (185.220.41.9 → ETH0)", 28, new Color(1f, 0.45f, 0.45f), TextAnchor.MiddleCenter, true)
-                .GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 44f);
-            MakeText(c2Gate, "GDesc",
+            Text gHdr = MakeText(c2Gate, "GHdr", "C2 REMOTE PERSISTENCE LOCK  (185.220.41.9 → ETH0)", 28, new Color(1f, 0.45f, 0.45f), TextAnchor.MiddleCenter, true);
+            gHdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 44f);
+            gHdr.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            Text gDesc = MakeText(c2Gate, "GDesc",
                 "Attacker is actively re-injecting the Hex Daemon over your live Ethernet link!\n\n" +
                 "<b>STEP 1:</b> Press <b>[Esc]</b> to return to your 3D Office Desk.\n" +
                 "<b>STEP 2:</b> Click the <b>PC Tower</b> (right corner of your desk) and <b>UNPLUG the RJ-45 Ethernet Cable</b>.\n" +
                 "<b>STEP 3:</b> Click your Monitor again — the Hex Matrix will unlock immediately!",
-                20, Case01Palette.TextLight, TextAnchor.MiddleCenter, false).GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 190f);
+                20, Case01Palette.TextLight, TextAnchor.MiddleCenter, false);
+            gDesc.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 190f);
+            gDesc.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            MakeButton(c2Gate, "GExitBtn", "Step Out to Desk Now [Esc]", Case01Palette.MalwareRed, Color.white, 18, () =>
+            Button gExit = MakeButton(c2Gate, "GExitBtn", "Step Out to Desk Now [Esc]", Case01Palette.MalwareRed, Color.white, 18, () =>
             {
                 Case01DesktopOS.Instance?.CloseToOffice(true);
-            }).GetComponent<RectTransform>().sizeDelta = new Vector2(360f, 56f);
+            });
+            gExit.GetComponent<RectTransform>().sizeDelta = new Vector2(360f, 56f);
+            LayoutElement geLe = gExit.gameObject.AddComponent<LayoutElement>();
+            geLe.minWidth = 360f; geLe.preferredWidth = 360f; geLe.flexibleWidth = 0f;
 
             c2LockGateObj = c2Gate.gameObject;
             c2LockGateObj.SetActive(false);
