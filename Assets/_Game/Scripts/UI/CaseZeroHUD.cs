@@ -143,6 +143,9 @@ namespace HealthFiles
         };
 
         private GameObject phonePanel;
+        private RectTransform phoneModalRect;
+        private RectTransform phoneRowRect;
+        private RectTransform phoneBodyBoxRect;
         private RawImage phonePortraitImage;
         private GameObject phonePortraitFrame;
         private Text phoneSpeakerText;
@@ -862,7 +865,27 @@ namespace HealthFiles
 
             foreach (Transform child in objectionButtonContainer) Destroy(child.gameObject);
 
-            if (allowObjection && EvidenceManager.Instance != null)
+            bool hasObj = allowObjection && EvidenceManager.Instance != null;
+            if (objectionButtonContainer != null) objectionButtonContainer.gameObject.SetActive(hasObj);
+            if (phoneFeedbackText != null) phoneFeedbackText.gameObject.SetActive(hasObj);
+            if (phoneModalRect != null)
+            {
+                if (hasObj)
+                {
+                    phoneModalRect.anchorMin = new Vector2(0.14f, 0.08f);
+                    phoneModalRect.anchorMax = new Vector2(0.86f, 0.92f);
+                }
+                else
+                {
+                    // Sleek, compact vertically centered phone call card!
+                    phoneModalRect.anchorMin = new Vector2(0.15f, 0.25f);
+                    phoneModalRect.anchorMax = new Vector2(0.85f, 0.75f);
+                }
+            }
+            if (phoneRowRect != null) phoneRowRect.sizeDelta = new Vector2(0f, hasObj ? 168f : 210f);
+            if (phoneBodyBoxRect != null) phoneBodyBoxRect.sizeDelta = new Vector2(0f, hasObj ? 164f : 206f);
+
+            if (hasObj)
             {
                 StartInterrogationRound(1);
             }
@@ -1119,7 +1142,7 @@ namespace HealthFiles
             {
                 case "manual":
                     bookTitleBanner.text = "INVESTIGATION MANUAL — DIGITAL HEALTH OFFICE";
-                    bookCoverBorder.color = new Color(0.11f, 0.20f, 0.38f, 1f);
+                    bookCoverBorder.color = new Color(0.11f, 0.16f, 0.25f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1137,7 +1160,7 @@ namespace HealthFiles
 
                 case "myths":
                     bookTitleBanner.text = "101 VIRAL HEALTH MYTHS — FIELD GUIDE";
-                    bookCoverBorder.color = new Color(0.52f, 0.15f, 0.17f, 1f);
+                    bookCoverBorder.color = new Color(0.20f, 0.12f, 0.13f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1155,7 +1178,7 @@ namespace HealthFiles
 
                 case "privacy":
                     bookTitleBanner.text = "DIGITAL PRIVACY 101 — HEALTH APPS";
-                    bookCoverBorder.color = new Color(0.14f, 0.42f, 0.28f, 1f);
+                    bookCoverBorder.color = new Color(0.10f, 0.19f, 0.16f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1173,7 +1196,7 @@ namespace HealthFiles
 
                 default:
                     bookTitleBanner.text = "DETECTIVE'S ESPRESSO & SURVIVAL GUIDE";
-                    bookCoverBorder.color = new Color(0.56f, 0.36f, 0.16f, 1f);
+                    bookCoverBorder.color = new Color(0.20f, 0.15f, 0.11f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1401,28 +1424,108 @@ namespace HealthFiles
         }
 
         /// <summary>
-        /// Applies a subtle clothbound book-linen texture to 3D bookshelf books at runtime (zero edits to WP2 assets!).
+        /// Runtime-only aesthetic polish for the 3D Bookshelf & Books (zero edits to WP2 scripts or scene assets!):
+        /// - Rounded-shading cloth/leather texture on book spines & covers
+        /// - Stacked-paper edge texture on page blocks
+        /// - Real metallic antique-gold sheen on spine bands
+        /// - Warm walnut wood grain on bookcase shelves
         /// </summary>
         private static void PolishBookshelfVisuals()
         {
             Texture2D clothTex = CreateBookClothTexture();
+            Texture2D pagesTex = CreateBookPagesTexture();
+            Texture2D woodTex = CreateWalnutWoodTexture();
+
             Renderer[] allRenderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
             foreach (Renderer r in allRenderers)
             {
                 if (r == null || r.sharedMaterial == null) continue;
+                if (r is SpriteRenderer) continue;
+
                 string n = r.gameObject.name;
-                if (n.IndexOf("Book", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    (n.IndexOf("Spine", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     n.IndexOf("Cover", StringComparison.OrdinalIgnoreCase) >= 0))
+                // Never touch text/label/canvas renderers!
+                if (n.IndexOf("Text", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Label", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("TMP", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
+                bool isBand = n.IndexOf("Band", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isPages = n.IndexOf("Page", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isBook = n.IndexOf("Book", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                              n.IndexOf("Binder", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                              n.IndexOf("Vol", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isBookcaseWood = (n.IndexOf("Bookcase", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       n.IndexOf("Bookshelf", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       n.IndexOf("Shelf", StringComparison.OrdinalIgnoreCase) >= 0) && !isBook;
+
+                if (isBook && isBand)
                 {
-                    Material inst = r.material; // runtime instance only!
-                    inst.mainTexture = clothTex;
-                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.16f);
+                    Material inst = r.material;
+                    if (inst.HasProperty("_Metallic")) inst.SetFloat("_Metallic", 0.78f);
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.64f);
+                }
+                else if (isBook && isPages)
+                {
+                    Material inst = r.material;
+                    ApplyRuntimeTexture(inst, pagesTex, new Vector2(1f, 2f));
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.08f);
+                }
+                else if (isBook)
+                {
+                    Material inst = r.material;
+                    ApplyRuntimeTexture(inst, clothTex, new Vector2(1f, 1f));
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.22f);
+                    if (inst.HasProperty("_Metallic")) inst.SetFloat("_Metallic", 0.04f);
+                }
+                else if (isBookcaseWood)
+                {
+                    Material inst = r.material;
+                    ApplyRuntimeTexture(inst, woodTex, new Vector2(2f, 2f));
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.30f);
                 }
             }
         }
 
+        private static void ApplyRuntimeTexture(Material mat, Texture2D tex, Vector2 tiling)
+        {
+            if (mat == null || tex == null) return;
+            mat.mainTexture = tex;
+            mat.mainTextureScale = tiling;
+            if (mat.HasProperty("_BaseMap"))
+            {
+                mat.SetTexture("_BaseMap", tex);
+                mat.SetTextureScale("_BaseMap", tiling);
+            }
+        }
+
         private static Texture2D CreateBookClothTexture()
+        {
+            const int s = 128;
+            Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < s; y++)
+            {
+                float ny = (float)y / (s - 1);
+                float endWear = (ny < 0.06f || ny > 0.94f) ? -0.06f : 0f;
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = (float)x / (s - 1);
+                    // Subtle cylindrical spine shading (darker left/right edges, soft center highlight!)
+                    float distCenter = Mathf.Abs(nx - 0.5f) * 2f;
+                    float curveShade = 0.08f - distCenter * distCenter * 0.22f;
+                    // Tactile woven leather/buckram grain
+                    float weave = ((x % 2 == 0) ? 0.025f : -0.020f) + ((y % 3 == 0) ? 0.022f : -0.016f);
+                    float grain = (Mathf.PerlinNoise(x * 0.28f, y * 0.28f) - 0.5f) * 0.10f;
+                    float v = Mathf.Clamp(0.92f + curveShade + weave + grain + endWear, 0.58f, 1.0f);
+                    tex.SetPixel(x, y, new Color(v, v * 0.99f, v * 0.97f, 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateBookPagesTexture()
         {
             const int s = 64;
             Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
@@ -1432,11 +1535,30 @@ namespace HealthFiles
             {
                 for (int x = 0; x < s; x++)
                 {
-                    // Fine woven buckram book-cloth grain
-                    float weave = ((x % 2 == 0) ? 0.03f : -0.02f) + ((y % 3 == 0) ? 0.025f : -0.015f);
-                    float noise = (((x * 31 + y * 17) % 13) - 6) * 0.004f;
-                    float v = Mathf.Clamp01(0.95f + weave + noise);
-                    tex.SetPixel(x, y, new Color(v, v, v, 1f));
+                    // Fine stacked paper sheet lines
+                    float sheet = (x % 3 == 0) ? -0.09f : ((x % 3 == 1) ? 0.02f : -0.02f);
+                    float warm = 0.94f + sheet + (Mathf.PerlinNoise(x * 0.4f, y * 0.15f) - 0.5f) * 0.05f;
+                    tex.SetPixel(x, y, new Color(Mathf.Clamp01(warm), Mathf.Clamp01(warm * 0.97f), Mathf.Clamp01(warm * 0.91f), 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateWalnutWoodTexture()
+        {
+            const int s = 128;
+            Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float n = Mathf.PerlinNoise(x * 0.04f, y * 0.22f);
+                    float ring = Mathf.Sin((y * 0.18f + n * 6.5f)) * 0.07f;
+                    float v = Mathf.Clamp(0.88f + ring + (n - 0.5f) * 0.14f, 0.65f, 1.0f);
+                    tex.SetPixel(x, y, new Color(v, v * 0.96f, v * 0.92f, 1f));
                 }
             }
             tex.Apply();
@@ -1801,17 +1923,17 @@ namespace HealthFiles
 
         private void BuildOpenBookModal(Transform parent)
         {
-            // Realistic Hardcover Book Backing with drop shadow & subtle gold-foil border
-            RectTransform cover = CreatePanel(parent, "OpenBookModal", new Color(0.14f, 0.22f, 0.36f, 0.99f), raycast: true);
-            cover.anchorMin = new Vector2(0.09f, 0.10f); cover.anchorMax = new Vector2(0.91f, 0.90f);
+            // Refined Hardcover Book Modal — positioned cleanly below the top toast bar (zero overlap!)
+            RectTransform cover = CreatePanel(parent, "OpenBookModal", new Color(0.11f, 0.17f, 0.29f, 0.99f), raycast: true);
+            cover.anchorMin = new Vector2(0.11f, 0.08f); cover.anchorMax = new Vector2(0.89f, 0.85f);
             cover.offsetMin = Vector2.zero; cover.offsetMax = Vector2.zero;
             bookCoverBorder = cover.GetComponent<Image>();
 
             Shadow covShadow = cover.gameObject.AddComponent<Shadow>();
-            covShadow.effectColor = new Color(0f, 0f, 0f, 0.58f);
-            covShadow.effectDistance = new Vector2(10f, -12f);
+            covShadow.effectColor = new Color(0f, 0f, 0f, 0.62f);
+            covShadow.effectDistance = new Vector2(8f, -10f);
             Outline goldFoil = cover.gameObject.AddComponent<Outline>();
-            goldFoil.effectColor = new Color(0.78f, 0.65f, 0.36f, 0.72f);
+            goldFoil.effectColor = new Color(0.80f, 0.66f, 0.36f, 0.80f);
             goldFoil.effectDistance = new Vector2(2f, -2f);
 
             bookTitleBanner = CreateText(cover, "BookTitle", "BOOK", 16, new Color(0.96f, 0.87f, 0.58f), TextAnchor.MiddleCenter, false);
@@ -1819,18 +1941,22 @@ namespace HealthFiles
             bookTitleBanner.fontStyle = FontStyle.Bold;
             RectTransform btRect = bookTitleBanner.GetComponent<RectTransform>();
             btRect.anchorMin = new Vector2(0f, 1f); btRect.anchorMax = new Vector2(1f, 1f); btRect.pivot = new Vector2(0.5f, 1f);
-            btRect.sizeDelta = new Vector2(0f, 32f); btRect.anchoredPosition = new Vector2(0f, -4f);
+            btRect.sizeDelta = new Vector2(0f, 34f); btRect.anchoredPosition = new Vector2(0f, -4f);
 
-            // Two-Page Open Spread with ZERO gap (joined at center spine crease!)
+            // Two-Page Open Spread joined seamlessly at the center spine crease
             GameObject pagesRow = new GameObject("PagesRow");
             pagesRow.transform.SetParent(cover, false);
             RectTransform prRect = pagesRow.AddComponent<RectTransform>();
             prRect.anchorMin = Vector2.zero; prRect.anchorMax = Vector2.one;
-            prRect.offsetMin = new Vector2(18f, 54f); prRect.offsetMax = new Vector2(-18f, -38f);
+            prRect.offsetMin = new Vector2(18f, 56f); prRect.offsetMax = new Vector2(-18f, -40f);
             HorizontalLayoutGroup pLay = pagesRow.AddComponent<HorizontalLayoutGroup>();
             pLay.spacing = 0; pLay.childControlWidth = true; pLay.childForceExpandWidth = true;
 
-            // LEFT REALISTIC BOOK PAGE (curved spine gutter + fore-edge page stack!)
+            Color sepiaInk = new Color(0.11f, 0.09f, 0.07f, 1f);
+            Color runningHdrCol = new Color(0.46f, 0.38f, 0.28f, 0.85f);
+            Color ruleCol = new Color(0.76f, 0.68f, 0.56f, 0.55f);
+
+            // LEFT BOOK PAGE
             GameObject leftGo = new GameObject("LeftPage");
             leftGo.transform.SetParent(pagesRow.transform, false);
             RectTransform leftPage = leftGo.AddComponent<RectTransform>();
@@ -1838,20 +1964,30 @@ namespace HealthFiles
             leftRaw.texture = CreateOpenBookPageTexture(isLeftPage: true);
             leftRaw.raycastTarget = false;
 
-            bookLeftPageText = CreateText(leftPage, "LeftTxt", "", 15, new Color(0.14f, 0.12f, 0.10f), TextAnchor.UpperLeft, false);
+            Text leftRunHdr = CreateText(leftPage, "LeftRunHdr", "DHIO FIELD REFERENCE", 10, runningHdrCol, TextAnchor.MiddleLeft, false);
+            leftRunHdr.fontStyle = FontStyle.Bold;
+            RectTransform lrhRt = leftRunHdr.GetComponent<RectTransform>();
+            lrhRt.anchorMin = new Vector2(0f, 1f); lrhRt.anchorMax = new Vector2(1f, 1f); lrhRt.pivot = new Vector2(0.5f, 1f);
+            lrhRt.offsetMin = new Vector2(40f, -34f); lrhRt.offsetMax = new Vector2(-36f, -16f);
+
+            RectTransform lRule = CreatePanel(leftPage, "LeftRule", ruleCol, raycast: false, rounded: false);
+            lRule.anchorMin = new Vector2(0f, 1f); lRule.anchorMax = new Vector2(1f, 1f); lRule.pivot = new Vector2(0.5f, 1f);
+            lRule.offsetMin = new Vector2(40f, -38f); lRule.offsetMax = new Vector2(-36f, -37f);
+
+            bookLeftPageText = CreateText(leftPage, "LeftTxt", "", 17, sepiaInk, TextAnchor.UpperLeft, false);
             if (headingFont != null) bookLeftPageText.font = headingFont;
-            bookLeftPageText.lineSpacing = 1.20f;
+            bookLeftPageText.lineSpacing = 1.36f;
             RectTransform ltRt = bookLeftPageText.GetComponent<RectTransform>();
             ltRt.anchorMin = Vector2.zero; ltRt.anchorMax = Vector2.one;
-            ltRt.offsetMin = new Vector2(36f, 36f); ltRt.offsetMax = new Vector2(-34f, -26f);
+            ltRt.offsetMin = new Vector2(40f, 40f); ltRt.offsetMax = new Vector2(-36f, -48f);
 
-            bookLeftPageNumText = CreateText(leftPage, "LeftNum", "—  1  —", 12, InkMuted, TextAnchor.LowerCenter, false);
+            bookLeftPageNumText = CreateText(leftPage, "LeftNum", "—  1  —", 12, runningHdrCol, TextAnchor.LowerCenter, false);
             if (headingFont != null) bookLeftPageNumText.font = headingFont;
             RectTransform lnRt = bookLeftPageNumText.GetComponent<RectTransform>();
             lnRt.anchorMin = new Vector2(0f, 0f); lnRt.anchorMax = new Vector2(1f, 0f); lnRt.pivot = new Vector2(0.5f, 0f);
             lnRt.sizeDelta = new Vector2(0f, 24f); lnRt.anchoredPosition = new Vector2(0f, 10f);
 
-            // RIGHT REALISTIC BOOK PAGE (curved spine gutter + fore-edge page stack!)
+            // RIGHT BOOK PAGE
             GameObject rightGo = new GameObject("RightPage");
             rightGo.transform.SetParent(pagesRow.transform, false);
             RectTransform rightPage = rightGo.AddComponent<RectTransform>();
@@ -1859,53 +1995,66 @@ namespace HealthFiles
             rightRaw.texture = CreateOpenBookPageTexture(isLeftPage: false);
             rightRaw.raycastTarget = false;
 
-            bookRightPageText = CreateText(rightPage, "RightTxt", "", 15, new Color(0.14f, 0.12f, 0.10f), TextAnchor.UpperLeft, false);
+            Text rightRunHdr = CreateText(rightPage, "RightRunHdr", "DIGITAL HEALTH LITERACY", 10, runningHdrCol, TextAnchor.MiddleRight, false);
+            rightRunHdr.fontStyle = FontStyle.Bold;
+            RectTransform rrhRt = rightRunHdr.GetComponent<RectTransform>();
+            rrhRt.anchorMin = new Vector2(0f, 1f); rrhRt.anchorMax = new Vector2(1f, 1f); rrhRt.pivot = new Vector2(0.5f, 1f);
+            rrhRt.offsetMin = new Vector2(36f, -34f); rrhRt.offsetMax = new Vector2(-40f, -16f);
+
+            RectTransform rRule = CreatePanel(rightPage, "RightRule", ruleCol, raycast: false, rounded: false);
+            rRule.anchorMin = new Vector2(0f, 1f); rRule.anchorMax = new Vector2(1f, 1f); rRule.pivot = new Vector2(0.5f, 1f);
+            rRule.offsetMin = new Vector2(36f, -38f); rRule.offsetMax = new Vector2(-40f, -37f);
+
+            bookRightPageText = CreateText(rightPage, "RightTxt", "", 17, sepiaInk, TextAnchor.UpperLeft, false);
             if (headingFont != null) bookRightPageText.font = headingFont;
-            bookRightPageText.lineSpacing = 1.20f;
+            bookRightPageText.lineSpacing = 1.36f;
             RectTransform rtRt = bookRightPageText.GetComponent<RectTransform>();
             rtRt.anchorMin = Vector2.zero; rtRt.anchorMax = Vector2.one;
-            rtRt.offsetMin = new Vector2(34f, 36f); rtRt.offsetMax = new Vector2(-36f, -26f);
+            rtRt.offsetMin = new Vector2(36f, 40f); rtRt.offsetMax = new Vector2(-40f, -48f);
 
-            bookRightPageNumText = CreateText(rightPage, "RightNum", "—  2  —", 12, InkMuted, TextAnchor.LowerCenter, false);
+            bookRightPageNumText = CreateText(rightPage, "RightNum", "—  2  —", 12, runningHdrCol, TextAnchor.LowerCenter, false);
             if (headingFont != null) bookRightPageNumText.font = headingFont;
             RectTransform rnRt = bookRightPageNumText.GetComponent<RectTransform>();
             rnRt.anchorMin = new Vector2(0f, 0f); rnRt.anchorMax = new Vector2(1f, 0f); rnRt.pivot = new Vector2(0.5f, 0f);
             rnRt.sizeDelta = new Vector2(0f, 24f); rnRt.anchoredPosition = new Vector2(0f, 10f);
 
-            // Center Spine Binding Crease + Crimson Silk Ribbon Bookmark!
-            RectTransform spineCrease = CreatePanel(cover, "SpineCrease", new Color(0.18f, 0.14f, 0.10f, 0.65f), raycast: false, rounded: false);
+            // Clean, subtle center spine binding crease (no clunky crooked red bar!)
+            RectTransform spineCrease = CreatePanel(cover, "SpineCrease", new Color(0.16f, 0.12f, 0.08f, 0.52f), raycast: false, rounded: false);
             spineCrease.anchorMin = new Vector2(0.5f, 0f); spineCrease.anchorMax = new Vector2(0.5f, 1f); spineCrease.pivot = new Vector2(0.5f, 0.5f);
-            spineCrease.offsetMin = new Vector2(-1.5f, 54f); spineCrease.offsetMax = new Vector2(1.5f, -38f);
+            spineCrease.offsetMin = new Vector2(-1.5f, 56f); spineCrease.offsetMax = new Vector2(1.5f, -40f);
 
-            RectTransform ribbon = CreatePanel(cover, "SilkBookmark", new Color(0.62f, 0.13f, 0.15f, 0.94f), raycast: false, rounded: false);
-            ribbon.anchorMin = new Vector2(0.5f, 1f); ribbon.anchorMax = new Vector2(0.5f, 1f); ribbon.pivot = new Vector2(0.5f, 1f);
-            ribbon.sizeDelta = new Vector2(14f, 128f); ribbon.anchoredPosition = new Vector2(6f, -34f);
-            ribbon.localRotation = Quaternion.Euler(0f, 0f, -2.5f);
-
-            // Handwritten Yellow Sticky Note with drop shadow
-            RectTransform sticky = CreatePanel(rightPage, "StickyNote", new Color(0.97f, 0.90f, 0.48f, 1f), raycast: false, rounded: false);
+            // Crisp, readable Post-It Sticky Note with subtle top tape strip (cleared above page number!)
+            RectTransform sticky = CreatePanel(rightPage, "StickyNote", new Color(0.99f, 0.91f, 0.52f, 1f), raycast: false, rounded: false);
             Shadow stShadow = sticky.gameObject.AddComponent<Shadow>();
-            stShadow.effectColor = new Color(0f, 0f, 0f, 0.28f);
-            stShadow.effectDistance = new Vector2(4f, -5f);
+            stShadow.effectColor = new Color(0f, 0f, 0f, 0.24f);
+            stShadow.effectDistance = new Vector2(3f, -4f);
             sticky.anchorMin = new Vector2(1f, 0f); sticky.anchorMax = new Vector2(1f, 0f); sticky.pivot = new Vector2(1f, 0f);
-            sticky.sizeDelta = new Vector2(286f, 114f);
-            sticky.anchoredPosition = new Vector2(-24f, 28f);
-            sticky.localRotation = Quaternion.Euler(0f, 0f, -2.8f);
-            stickyNoteText = CreateText(sticky, "StickyTxt", "", 14, new Color(0.18f, 0.15f, 0.08f), TextAnchor.UpperLeft, false);
-            if (handwritingFont != null) stickyNoteText.font = handwritingFont;
-            SetFill(stickyNoteText.GetComponent<RectTransform>(), 12f, 10f);
+            sticky.sizeDelta = new Vector2(310f, 122f);
+            sticky.anchoredPosition = new Vector2(-28f, 44f);
+            sticky.localRotation = Quaternion.Euler(0f, 0f, -1.6f);
+
+            RectTransform tape = CreatePanel(sticky, "TapeStrip", new Color(1f, 1f, 1f, 0.48f), raycast: false, rounded: false);
+            tape.anchorMin = new Vector2(0.5f, 1f); tape.anchorMax = new Vector2(0.5f, 1f); tape.pivot = new Vector2(0.5f, 0.5f);
+            tape.sizeDelta = new Vector2(64f, 14f); tape.anchoredPosition = new Vector2(0f, 0f);
+
+            stickyNoteText = CreateText(sticky, "StickyTxt", "", 13, new Color(0.17f, 0.12f, 0.04f, 1f), TextAnchor.UpperLeft, false);
+            stickyNoteText.fontStyle = FontStyle.Italic;
+            stickyNoteText.lineSpacing = 1.18f;
+            SetFill(stickyNoteText.GetComponent<RectTransform>(), 14f, 12f);
             stickyNoteObj = sticky.gameObject;
 
             GameObject navRow = new GameObject("BookNav");
             navRow.transform.SetParent(cover, false);
             RectTransform nrRect = navRow.AddComponent<RectTransform>();
             nrRect.anchorMin = new Vector2(0f, 0f); nrRect.anchorMax = new Vector2(1f, 0f); nrRect.pivot = new Vector2(0.5f, 0f);
-            nrRect.sizeDelta = new Vector2(0f, 44f); nrRect.anchoredPosition = new Vector2(0f, 6f);
+            nrRect.sizeDelta = new Vector2(0f, 46f); nrRect.anchoredPosition = new Vector2(0f, 6f);
             HorizontalLayoutGroup nLay = navRow.AddComponent<HorizontalLayoutGroup>();
-            nLay.padding = new RectOffset(20, 20, 4, 4); nLay.spacing = 14;
+            nLay.padding = new RectOffset(22, 22, 5, 5); nLay.spacing = 14;
             nLay.childControlWidth = true; nLay.childForceExpandWidth = true;
 
-            bookPrevBtn = CreateButton(navRow.transform, "PrevPage", "◄ Previous", PaperBtn, 34f, () =>
+            Color leatherBtn = new Color(0.22f, 0.18f, 0.16f, 0.96f);
+            Color leatherBtnTxt = new Color(0.96f, 0.91f, 0.80f, 1f);
+            bookPrevBtn = CreateButton(navRow.transform, "PrevPage", "‹  Previous Page", leatherBtn, 34f, () =>
             {
                 if (activeSpreadIndex > 0)
                 {
@@ -1913,11 +2062,12 @@ namespace HealthFiles
                     SoundManager.Instance?.Play("paper_rustle", 0.75f);
                     RefreshBookSpread();
                 }
-            }, InkPrimary);
+            }, leatherBtnTxt);
 
-            bookPageCounterText = CreateText(navRow.transform, "PageCounter", "Pages 1–2 / 4", 13, new Color(0.96f, 0.90f, 0.72f), TextAnchor.MiddleCenter, false);
+            bookPageCounterText = CreateText(navRow.transform, "PageCounter", "Pages 1–2 / 4", 13, new Color(0.96f, 0.88f, 0.64f), TextAnchor.MiddleCenter, false);
+            bookPageCounterText.fontStyle = FontStyle.Bold;
 
-            bookNextBtn = CreateButton(navRow.transform, "NextPage", "Next ►", PaperBtn, 34f, () =>
+            bookNextBtn = CreateButton(navRow.transform, "NextPage", "Next Page  ›", leatherBtn, 34f, () =>
             {
                 if (activeBookSpreads != null && activeSpreadIndex < activeBookSpreads.Length - 1)
                 {
@@ -1925,14 +2075,15 @@ namespace HealthFiles
                     SoundManager.Instance?.Play("paper_rustle", 0.75f);
                     RefreshBookSpread();
                 }
-            }, InkPrimary);
+            }, leatherBtnTxt);
 
-            CreateButton(navRow.transform, "CloseBook", "Close Book", AccentBurgundy, 34f, () =>
+            Button closeBookBtn = CreateButton(navRow.transform, "CloseBook", "Close Book", AccentBurgundy, 34f, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.6f);
                 bookModalPanel.SetActive(false);
                 SyncModalLock();
             }, PaperWhite);
+            closeBookBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
 
             bookModalPanel = cover.gameObject;
             bookModalPanel.SetActive(false);
@@ -2171,82 +2322,118 @@ namespace HealthFiles
             clipboardModalPanel.SetActive(false);
         }
 
-        // === HAND-HELD YELLOW ENVELOPE & HANDWRITTEN LETTER FROM ALEX MORETTI ===
+        // === CLEAN SYMMETRICAL IVORY LETTER RISING FROM AN OPEN KRAFT ENVELOPE ===
         private void BuildAlexLetterModal(Transform parent)
         {
-            // Kraft-yellow manila envelope backing with shadow
-            RectTransform envelope = CreatePanel(parent, "AlexLetterModal", new Color(0.84f, 0.71f, 0.42f, 0.99f), raycast: true);
-            AddSubtleBorder(envelope.gameObject, new Color(0.55f, 0.44f, 0.22f, 1f));
-            envelope.anchorMin = new Vector2(0.24f, 0.10f); envelope.anchorMax = new Vector2(0.76f, 0.90f);
-            envelope.offsetMin = Vector2.zero; envelope.offsetMax = Vector2.zero;
-            Shadow envShadow = envelope.gameObject.AddComponent<Shadow>();
-            envShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
-            envShadow.effectDistance = new Vector2(8f, -10f);
+            RectTransform stage = CreatePanel(parent, "AlexLetterModal", new Color(0f, 0f, 0f, 0f), raycast: true, rounded: false);
+            stage.anchorMin = new Vector2(0.20f, 0.06f); stage.anchorMax = new Vector2(0.80f, 0.87f);
+            stage.offsetMin = Vector2.zero; stage.offsetMax = Vector2.zero;
 
-            // Top envelope flap strip
-            RectTransform envFlap = CreatePanel(envelope, "EnvFlap", new Color(0.76f, 0.62f, 0.34f, 1f), raycast: false, rounded: false);
-            envFlap.anchorMin = new Vector2(0f, 1f); envFlap.anchorMax = new Vector2(1f, 1f); envFlap.pivot = new Vector2(0.5f, 1f);
-            envFlap.sizeDelta = new Vector2(0f, 44f); envFlap.anchoredPosition = Vector2.zero;
-            Text envTxt = CreateText(envFlap, "EnvLbl", "MANILA ENVELOPE  •  DRAWER B-02  •  EVIDENCE #letter_alex", 11, new Color(0.28f, 0.20f, 0.08f), TextAnchor.MiddleLeft, false);
-            envTxt.fontStyle = FontStyle.Bold;
-            SetFill(envTxt.GetComponent<RectTransform>(), 16f, 4f);
+            // 1. BACK OF OPEN KRAFT ENVELOPE (symmetrical, straight 0° — open V-flap peeks cleanly behind top!)
+            GameObject envBackGo = new GameObject("EnvelopeBack");
+            envBackGo.transform.SetParent(stage, false);
+            RectTransform envBackRt = envBackGo.AddComponent<RectTransform>();
+            envBackRt.anchorMin = new Vector2(0.02f, 0.00f); envBackRt.anchorMax = new Vector2(0.98f, 0.99f);
+            envBackRt.offsetMin = Vector2.zero; envBackRt.offsetMax = Vector2.zero;
+            RawImage envBackImg = envBackGo.AddComponent<RawImage>();
+            envBackImg.texture = CreateOpenEnvelopeTexture();
+            envBackImg.raycastTarget = false;
+            Shadow envShadow = envBackGo.AddComponent<Shadow>();
+            envShadow.effectColor = new Color(0f, 0f, 0f, 0.48f);
+            envShadow.effectDistance = new Vector2(0f, -8f);
 
-            // Red priority rubber-stamp badge on envelope corner
-            RectTransform stamp = CreatePanel(envFlap, "UrgentStamp", new Color(0.74f, 0.14f, 0.14f, 0.92f), raycast: false);
-            stamp.anchorMin = new Vector2(1f, 0.5f); stamp.anchorMax = new Vector2(1f, 0.5f); stamp.pivot = new Vector2(1f, 0.5f);
-            stamp.sizeDelta = new Vector2(138f, 24f); stamp.anchoredPosition = new Vector2(-12f, 0f);
-            stamp.localRotation = Quaternion.Euler(0f, 0f, -3.5f);
-            Text stTxt = CreateText(stamp, "StTxt", "URGENT CITIZEN TIP", 10, PaperWhite, TextAnchor.MiddleCenter, false);
-            stTxt.fontStyle = FontStyle.Bold;
-            SetFill(stTxt.GetComponent<RectTransform>(), 4f, 2f);
+            // 2. CRISP TEXTURED IVORY STATIONERY LETTER RISING OUT OF THE ENVELOPE (straight & centered!)
+            GameObject letterGo = new GameObject("LetterPaperSheet");
+            letterGo.transform.SetParent(stage, false);
+            RectTransform letter = letterGo.AddComponent<RectTransform>();
+            letter.anchorMin = new Vector2(0.06f, 0.14f); letter.anchorMax = new Vector2(0.94f, 0.90f);
+            letter.offsetMin = Vector2.zero; letter.offsetMax = Vector2.zero;
+            RawImage letterRaw = letterGo.AddComponent<RawImage>();
+            letterRaw.texture = CreateLetterStationeryTexture();
+            letterRaw.raycastTarget = true;
+            Outline letterBorder = letterGo.AddComponent<Outline>();
+            letterBorder.effectColor = new Color(0.72f, 0.65f, 0.54f, 0.95f);
+            letterBorder.effectDistance = new Vector2(1.2f, -1.2f);
+            Shadow letterShadow = letterGo.AddComponent<Shadow>();
+            letterShadow.effectColor = new Color(0f, 0f, 0f, 0.26f);
+            letterShadow.effectDistance = new Vector2(0f, -5f);
 
-            // Folded cream stationery sheet pulled out of the envelope
-            RectTransform sheet = CreatePanel(envelope, "LetterSheet", new Color(0.97f, 0.945f, 0.875f, 1f), raycast: false);
-            AddSubtleBorder(sheet.gameObject, new Color(0.70f, 0.63f, 0.50f, 0.9f));
-            sheet.anchorMin = Vector2.zero; sheet.anchorMax = Vector2.one;
-            sheet.offsetMin = new Vector2(22f, 60f); sheet.offsetMax = new Vector2(-22f, -48f);
-            sheet.localRotation = Quaternion.Euler(0f, 0f, 0.8f);
+            // Classic airmail / stationery dual top trim
+            RectTransform topTrimA = CreatePanel(letter, "TopTrimA", AccentBurgundy, raycast: false, rounded: false);
+            topTrimA.anchorMin = new Vector2(0f, 1f); topTrimA.anchorMax = new Vector2(1f, 1f); topTrimA.pivot = new Vector2(0.5f, 1f);
+            topTrimA.sizeDelta = new Vector2(0f, 5f); topTrimA.anchoredPosition = Vector2.zero;
 
-            // Subtle horizontal paper-fold crease across middle of sheet
-            RectTransform crease = CreatePanel(sheet, "FoldCrease", new Color(0.68f, 0.62f, 0.50f, 0.28f), raycast: false, rounded: false);
-            crease.anchorMin = new Vector2(0.02f, 0.50f); crease.anchorMax = new Vector2(0.98f, 0.50f);
-            crease.sizeDelta = new Vector2(0f, 2f);
+            RectTransform topTrimB = CreatePanel(letter, "TopTrimB", new Color(0.16f, 0.28f, 0.44f, 0.9f), raycast: false, rounded: false);
+            topTrimB.anchorMin = new Vector2(0f, 1f); topTrimB.anchorMax = new Vector2(1f, 1f); topTrimB.pivot = new Vector2(0.5f, 1f);
+            topTrimB.sizeDelta = new Vector2(0f, 2f); topTrimB.anchoredPosition = new Vector2(0f, -7f);
 
-            // Postmark & sender header
-            Text postmark = CreateText(sheet, "Postmark", "MILAN HEALTH OFFICE  •  DELIVERED THIS MORNING\nFROM: ALEX MORETTI (22, RESEARCHER)", 11, InkMuted, TextAnchor.UpperLeft, false);
+            // Letterhead & Postage Stamp Row
+            Text postmark = CreateText(letter, "Postmark",
+                "<b>FROM:</b>  Alex Moretti  (Milan, Italy)\n<b>TO:</b>  Digital Health Investigation Office  •  Drawer B-02",
+                12, new Color(0.32f, 0.28f, 0.22f, 1f), TextAnchor.UpperLeft, false);
             if (monoFont != null) postmark.font = monoFont;
+            postmark.lineSpacing = 1.25f;
             RectTransform pmRt = postmark.GetComponent<RectTransform>();
-            pmRt.anchorMin = new Vector2(0f, 1f); pmRt.anchorMax = new Vector2(1f, 1f); pmRt.pivot = new Vector2(0.5f, 1f);
-            pmRt.offsetMin = new Vector2(24f, -54f); pmRt.offsetMax = new Vector2(-24f, -14f);
+            pmRt.anchorMin = new Vector2(0f, 1f); pmRt.anchorMax = new Vector2(0.72f, 1f); pmRt.pivot = new Vector2(0f, 1f);
+            pmRt.offsetMin = new Vector2(32f, -60f); pmRt.offsetMax = new Vector2(0f, -18f);
 
-            // Handwritten letter body
-            Text letterBody = CreateText(sheet, "LetterBody",
-                "To the Digital Health Investigator,\n\n" +
+            // Crisp Postage / Priority Stamp in top-right corner
+            RectTransform stamp = CreatePanel(letter, "UrgentStamp", new Color(0.95f, 0.91f, 0.84f, 1f), raycast: false, rounded: false);
+            Outline stOl = stamp.gameObject.AddComponent<Outline>();
+            stOl.effectColor = AccentBurgundy; stOl.effectDistance = new Vector2(1.5f, -1.5f);
+            stamp.anchorMin = new Vector2(1f, 1f); stamp.anchorMax = new Vector2(1f, 1f); stamp.pivot = new Vector2(1f, 1f);
+            stamp.sizeDelta = new Vector2(142f, 42f); stamp.anchoredPosition = new Vector2(-30f, -18f);
+            Text stTxt = CreateText(stamp, "StTxt", "<b>URGENT TIP</b>\n<size=9>EVIDENCE #letter_alex</size>", 11, AccentBurgundy, TextAnchor.MiddleCenter, false);
+            SetFill(stTxt.GetComponent<RectTransform>(), 4f, 3f);
+
+            // Thin stationery rule under letterhead
+            RectTransform hRule = CreatePanel(letter, "LetterRule", new Color(0.76f, 0.70f, 0.60f, 0.7f), raycast: false, rounded: false);
+            hRule.anchorMin = new Vector2(0f, 1f); hRule.anchorMax = new Vector2(1f, 1f); hRule.pivot = new Vector2(0.5f, 1f);
+            hRule.offsetMin = new Vector2(32f, -68f); hRule.offsetMax = new Vector2(-32f, -67f);
+
+            // Crisp Fountain-Pen Serif Letter Body
+            Text letterBody = CreateText(letter, "LetterBody",
+                "Dear Digital Health Investigator,\n\n" +
                 "Nobody listens when I warn them, so I'm sending this directly to your desk.\n\n" +
-                "<color=#961C1C><b>\"VitaPulse is secretly selling everyone's private medical information!\"</b></color>\n\n" +
+                "<color=#8B1A1E><b>\"VitaPulse is secretly selling everyone's private medical information!\"</b></color>\n\n" +
                 "I stayed up all night researching it. Everyone keeps repeating corporate PR, " +
                 "but I found an independent blog that finally exposes what's really going on.\n\n" +
-                "Check the link on your computer — don't let them sweep this under the rug!\n\n" +
-                "<i>— Alex Moretti</i>",
-                17, new Color(0.14f, 0.18f, 0.30f), TextAnchor.UpperLeft, false);
-            if (handwritingFont != null) letterBody.font = handwritingFont;
-            letterBody.lineSpacing = 1.12f;
+                "Please check the link on your computer — don't let them sweep this under the rug.\n\n" +
+                "<b>— Alex Moretti</b>",
+                15, new Color(0.11f, 0.14f, 0.22f, 1f), TextAnchor.UpperLeft, false);
+            if (headingFont != null) letterBody.font = headingFont;
+            letterBody.fontStyle = FontStyle.Italic;
+            letterBody.lineSpacing = 1.24f;
             RectTransform lbRt = letterBody.GetComponent<RectTransform>();
             lbRt.anchorMin = Vector2.zero; lbRt.anchorMax = Vector2.one;
-            lbRt.offsetMin = new Vector2(26f, 76f); lbRt.offsetMax = new Vector2(-26f, -64f);
+            lbRt.offsetMin = new Vector2(34f, 76f); lbRt.offsetMax = new Vector2(-34f, -80f);
 
-            // Highlighted URL slip clipped to the bottom of the letter
-            RectTransform urlSlip = CreatePanel(sheet, "UrlSlip", new Color(0.95f, 0.91f, 0.72f, 1f), raycast: false);
-            AddSubtleBorder(urlSlip.gameObject, AccentOchre);
-            urlSlip.anchorMin = new Vector2(0.05f, 0f); urlSlip.anchorMax = new Vector2(0.95f, 0f); urlSlip.pivot = new Vector2(0.5f, 0f);
-            urlSlip.sizeDelta = new Vector2(0f, 54f); urlSlip.anchoredPosition = new Vector2(0f, 14f);
+            // Clean P.S. URL Reference Note at bottom of the letter
+            RectTransform urlSlip = CreatePanel(letter, "UrlSlip", new Color(0.94f, 0.90f, 0.80f, 1f), raycast: false, rounded: true);
+            AddSubtleBorder(urlSlip.gameObject, new Color(0.72f, 0.64f, 0.48f, 0.9f));
+            urlSlip.anchorMin = new Vector2(0f, 0f); urlSlip.anchorMax = new Vector2(1f, 0f); urlSlip.pivot = new Vector2(0.5f, 0f);
+            urlSlip.offsetMin = new Vector2(32f, 18f); urlSlip.offsetMax = new Vector2(-32f, 68f);
             Text urlTxt = CreateText(urlSlip, "UrlTxt",
-                "<b>BLOG LINK UNLOCKED IN HEALTHBROWSER (3D MONITOR):</b>\n<color=#7D2629>http://truth-health-watch.blog/vitapulse-exposed</color>",
+                "<b>P.S. — Blog URL logged for your Office PC:</b>\n<color=#7D2629>http://truth-health-watch.blog/vitapulse-exposed</color>",
                 12, InkPrimary, TextAnchor.MiddleCenter, false);
             if (monoFont != null) urlTxt.font = monoFont;
-            SetFill(urlTxt.GetComponent<RectTransform>(), 10f, 6f);
+            urlTxt.lineSpacing = 1.20f;
+            SetFill(urlTxt.GetComponent<RectTransform>(), 12f, 4f);
 
-            Button keepBtn = CreateButton(envelope, "KeepAlexLetterBtn", "Keep Letter as Evidence (Close)", AccentSage, 38f, () =>
+            // 3. FRONT KRAFT ENVELOPE POCKET LIP CRADLING THE BOTTOM OF THE LETTER!
+            RectTransform pocket = CreatePanel(stage, "EnvelopeFrontPocket", new Color(0.79f, 0.67f, 0.46f, 1f), raycast: true, rounded: false);
+            pocket.anchorMin = new Vector2(0.02f, 0.00f); pocket.anchorMax = new Vector2(0.98f, 0.16f);
+            pocket.offsetMin = Vector2.zero; pocket.offsetMax = Vector2.zero;
+            Outline pocketBorder = pocket.gameObject.AddComponent<Outline>();
+            pocketBorder.effectColor = new Color(0.56f, 0.45f, 0.28f, 0.9f);
+            pocketBorder.effectDistance = new Vector2(1.2f, -1.2f);
+
+            // Crisp top crease shadow on the envelope pocket lip
+            RectTransform pocketLip = CreatePanel(pocket, "PocketLipShadow", new Color(0.52f, 0.41f, 0.25f, 0.55f), raycast: false, rounded: false);
+            pocketLip.anchorMin = new Vector2(0f, 1f); pocketLip.anchorMax = new Vector2(1f, 1f); pocketLip.pivot = new Vector2(0.5f, 1f);
+            pocketLip.sizeDelta = new Vector2(0f, 3f); pocketLip.anchoredPosition = Vector2.zero;
+
+            Button keepBtn = CreateButton(pocket, "KeepAlexLetterBtn", "✓  Keep Letter as Evidence", AccentSage, 40f, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.65f);
                 alexLetterModalPanel.SetActive(false);
@@ -2254,11 +2441,68 @@ namespace HealthFiles
             }, PaperWhite);
             keepBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
             RectTransform kbRt = keepBtn.GetComponent<RectTransform>();
-            kbRt.anchorMin = new Vector2(0.16f, 0f); kbRt.anchorMax = new Vector2(0.84f, 0f); kbRt.pivot = new Vector2(0.5f, 0f);
-            kbRt.sizeDelta = new Vector2(0f, 38f); kbRt.anchoredPosition = new Vector2(0f, 12f);
+            kbRt.anchorMin = new Vector2(0.24f, 0.5f); kbRt.anchorMax = new Vector2(0.76f, 0.5f); kbRt.pivot = new Vector2(0.5f, 0.5f);
+            kbRt.sizeDelta = new Vector2(0f, 40f); kbRt.anchoredPosition = Vector2.zero;
 
-            alexLetterModalPanel = envelope.gameObject;
+            alexLetterModalPanel = stage.gameObject;
             alexLetterModalPanel.SetActive(false);
+        }
+
+        private static Texture2D CreateOpenEnvelopeTexture()
+        {
+            const int w = 256, h = 220;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (float)x / (w - 1);
+                    // Top 22% is a realistic open triangular envelope flap!
+                    float flapLine = 0.78f + (1f - Mathf.Abs(nx - 0.5f) * 2f) * 0.21f;
+                    if (ny > flapLine)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+                    float grain = (Mathf.PerlinNoise(x * 0.18f, y * 0.18f) - 0.5f) * 0.07f;
+                    bool isFlap = ny > 0.78f;
+                    float edgeDark = (nx < 0.03f || nx > 0.97f || ny < 0.03f) ? -0.07f : 0f;
+                    float seamShadow = Mathf.Abs(ny - 0.78f) < 0.014f ? -0.09f : 0f;
+                    float baseR = (isFlap ? 0.73f : 0.78f) + grain + edgeDark + seamShadow;
+                    float baseG = (isFlap ? 0.60f : 0.65f) + grain * 0.9f + edgeDark + seamShadow;
+                    float baseB = (isFlap ? 0.39f : 0.43f) + grain * 0.7f + edgeDark + seamShadow;
+                    tex.SetPixel(x, y, new Color(Mathf.Clamp01(baseR), Mathf.Clamp01(baseG), Mathf.Clamp01(baseB), 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateLetterStationeryTexture()
+        {
+            const int w = 256, h = 320;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (float)x / (w - 1);
+                    float edgeVig = Mathf.Pow(Mathf.Max(Mathf.Abs(nx - 0.5f), Mathf.Abs(ny - 0.5f)) * 2f, 3f) * 0.035f;
+                    float fiber = (Mathf.PerlinNoise(x * 0.25f, y * 0.25f) - 0.5f) * 0.022f;
+                    float r = Mathf.Clamp01(0.985f + fiber - edgeVig);
+                    float g = Mathf.Clamp01(0.968f + fiber - edgeVig * 1.1f);
+                    float b = Mathf.Clamp01(0.925f + fiber - edgeVig * 1.3f);
+                    tex.SetPixel(x, y, new Color(r, g, b, 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
         }
 
         private void BuildEvidenceDrawer(Transform parent)
@@ -2907,15 +3151,33 @@ namespace HealthFiles
         {
             RectTransform modal = CreatePanel(parent, "PhoneModal", PaperBase, raycast: true);
             AddSubtleBorder(modal.gameObject, PaperBorder);
-            modal.anchorMin = new Vector2(0.15f, 0.08f); modal.anchorMax = new Vector2(0.85f, 0.92f);
+            modal.anchorMin = new Vector2(0.15f, 0.25f); modal.anchorMax = new Vector2(0.85f, 0.75f);
             modal.offsetMin = Vector2.zero; modal.offsetMax = Vector2.zero;
+            phoneModalRect = modal;
 
             VerticalLayoutGroup lay = modal.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(24, 24, 16, 16); lay.spacing = 7;
+            lay.padding = new RectOffset(24, 24, 16, 16); lay.spacing = 10;
+            lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            phoneSpeakerText = CreateText(modal, "Speaker", "TELEPHONE", 19, AccentBurgundy, TextAnchor.MiddleLeft, false);
-            phoneSpeakerText.fontStyle = FontStyle.Bold; phoneSpeakerText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
+            // Top Telephone Call Header (Speaker Name + Live Call Badge)
+            GameObject hdrRow = new GameObject("PhoneHdrRow");
+            hdrRow.transform.SetParent(modal, false);
+            hdrRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 30f);
+            HorizontalLayoutGroup hdrLay = hdrRow.AddComponent<HorizontalLayoutGroup>();
+            hdrLay.spacing = 12; hdrLay.childControlWidth = true; hdrLay.childForceExpandWidth = false;
+            hdrLay.childControlHeight = true; hdrLay.childForceExpandHeight = true;
+
+            phoneSpeakerText = CreateText(hdrRow.transform, "Speaker", "TELEPHONE", 19, AccentBurgundy, TextAnchor.MiddleLeft, false);
+            phoneSpeakerText.fontStyle = FontStyle.Bold;
+            phoneSpeakerText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            RectTransform livePill = CreatePanel(hdrRow.transform, "LiveCallPill", AccentSage, raycast: false);
+            LayoutElement lpLe = livePill.gameObject.AddComponent<LayoutElement>();
+            lpLe.minWidth = 166f; lpLe.preferredWidth = 166f; lpLe.flexibleWidth = 0f;
+            Text liveTxt = CreateText(livePill, "LiveTxt", "●  LIVE CALL  ·  LINE 1", 11, PaperWhite, TextAnchor.MiddleCenter, false);
+            liveTxt.fontStyle = FontStyle.Bold;
+            SetFill(liveTxt.GetComponent<RectTransform>(), 8f, 2f);
 
             // Timed Interrogation Patience Bar (hidden on normal calls)
             RectTransform patBar = CreatePanel(modal, "PatienceBar", PaperCard, raycast: false);
@@ -2935,25 +3197,27 @@ namespace HealthFiles
 
             GameObject row = new GameObject("Row");
             row.transform.SetParent(modal, false);
-            row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 146f);
+            phoneRowRect = row.AddComponent<RectTransform>();
+            phoneRowRect.sizeDelta = new Vector2(0f, 210f);
             HorizontalLayoutGroup rLay = row.AddComponent<HorizontalLayoutGroup>();
-            rLay.spacing = 16; rLay.childControlWidth = true; rLay.childForceExpandWidth = false;
+            rLay.spacing = 18; rLay.childControlWidth = true; rLay.childForceExpandWidth = false;
             rLay.childControlHeight = false; rLay.childForceExpandHeight = false;
 
-            RectTransform frame = CreatePanel(row.transform, "PortraitFrame", PaperCard, raycast: false);
+            RectTransform frame = CreatePanel(row.transform, "PortraitFrame", PaperWhite, raycast: false);
             AddSubtleBorder(frame.gameObject, PaperBorder);
-            frame.sizeDelta = new Vector2(134f, 134f);
+            frame.sizeDelta = new Vector2(142f, 142f);
             LayoutElement fLe = frame.gameObject.AddComponent<LayoutElement>();
-            fLe.minWidth = 134f; fLe.preferredWidth = 134f; fLe.flexibleWidth = 0f;
+            fLe.minWidth = 142f; fLe.preferredWidth = 142f; fLe.flexibleWidth = 0f;
             GameObject raw = new GameObject("Raw");
             raw.transform.SetParent(frame, false);
             SetFill(raw.AddComponent<RectTransform>(), 4, 4);
             phonePortraitImage = raw.AddComponent<RawImage>();
             phonePortraitFrame = frame.gameObject;
 
-            RectTransform bodyBox = CreatePanel(row.transform, "DialogueClickBox", PaperCard, raycast: true);
+            RectTransform bodyBox = CreatePanel(row.transform, "DialogueClickBox", PaperWhite, raycast: true);
             AddSubtleBorder(bodyBox.gameObject, PaperBorder);
-            bodyBox.sizeDelta = new Vector2(0f, 142f);
+            bodyBox.sizeDelta = new Vector2(0f, 206f);
+            phoneBodyBoxRect = bodyBox;
             LayoutElement bLe = bodyBox.gameObject.AddComponent<LayoutElement>();
             bLe.minWidth = 240f; bLe.flexibleWidth = 1f;
             Button skipClickBtn = bodyBox.gameObject.AddComponent<Button>();
@@ -2961,31 +3225,46 @@ namespace HealthFiles
             skipClickBtn.onClick.AddListener(CompleteTypewriterImmediately);
 
             phoneBodyText = CreateText(bodyBox, "Body", "", 15, InkPrimary, TextAnchor.UpperLeft, false);
-            SetFill(phoneBodyText.GetComponent<RectTransform>(), 12f, 10f);
+            phoneBodyText.lineSpacing = 1.24f;
+            SetFill(phoneBodyText.GetComponent<RectTransform>(), 16f, 14f);
 
             phoneSkipHintText = CreateText(bodyBox, "SkipHint", "Click to reveal »", 11, InkMuted, TextAnchor.LowerRight, false);
             phoneSkipHintText.fontStyle = FontStyle.Italic;
-            SetFill(phoneSkipHintText.GetComponent<RectTransform>(), 10f, 6f);
+            SetFill(phoneSkipHintText.GetComponent<RectTransform>(), 12f, 8f);
             phoneSkipHintText.gameObject.SetActive(false);
 
             phoneFeedbackText = CreateText(modal, "Feedback", "", 13, AccentSage, TextAnchor.UpperLeft, false);
-            phoneFeedbackText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 56f);
+            phoneFeedbackText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
 
             GameObject box = new GameObject("ObjBtns");
             box.transform.SetParent(modal, false);
-            box.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 224f);
+            box.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 196f);
             VerticalLayoutGroup bLay = box.AddComponent<VerticalLayoutGroup>();
             bLay.spacing = 4; bLay.childControlHeight = false; bLay.childForceExpandHeight = false;
             objectionButtonContainer = box.transform;
 
-            CreateButton(modal, "HangUpBtn", "Hang Up", PaperBtn, 36f, () =>
+            // Footer row: subtle hint on left + crisp red End Call button on right
+            GameObject footRow = new GameObject("PhoneFootRow");
+            footRow.transform.SetParent(modal, false);
+            footRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+            HorizontalLayoutGroup fLay = footRow.AddComponent<HorizontalLayoutGroup>();
+            fLay.spacing = 12; fLay.childControlWidth = true; fLay.childForceExpandWidth = false;
+            fLay.childControlHeight = true; fLay.childForceExpandHeight = true;
+
+            Text callHint = CreateText(footRow.transform, "CallHint", "Tip: Click the speech box to reveal full text immediately.", 12, InkMuted, TextAnchor.MiddleLeft, false);
+            callHint.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            Button hangUpBtn = CreateButton(footRow.transform, "HangUpBtn", "📞  End Call", AccentBurgundy, 38f, () =>
             {
                 interrogationActive = false;
                 StopActiveSpeech();
                 SoundManager.Instance?.Play("ui_click", 0.5f);
                 phonePanel.SetActive(false);
                 SyncModalLock();
-            }, InkPrimary);
+            }, PaperWhite);
+            hangUpBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            LayoutElement huLe = hangUpBtn.GetComponent<LayoutElement>();
+            huLe.minWidth = 176f; huLe.preferredWidth = 176f; huLe.flexibleWidth = 0f;
 
             phonePanel = modal.gameObject;
             phonePanel.SetActive(false);
