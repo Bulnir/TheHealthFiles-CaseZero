@@ -12,9 +12,14 @@ namespace HealthFiles
     /// </summary>
     public class OfficePropInteractions : MonoBehaviour
     {
+        public static OfficePropInteractions Instance { get; private set; }
+
         private Light deskLampLight;
         private Renderer lampBulbRenderer;
         private Transform waterBubbleAnchor;
+        private ParticleSystem coffeeSteamParticles;
+        private InteractableObject windowInteractable;
+        private InteractableObject coffeeInteractable;
         private AudioSource propAudio;
         private AudioClip clipLamp;
         private AudioClip clipSip;
@@ -73,6 +78,7 @@ namespace HealthFiles
 
         private void Awake()
         {
+            Instance = this;
             propAudio = gameObject.AddComponent<AudioSource>();
             propAudio.playOnAwake = false;
             propAudio.spatialBlend = 0f;
@@ -90,12 +96,44 @@ namespace HealthFiles
             if (bulbObj != null) lampBulbRenderer = bulbObj.GetComponent<Renderer>();
 
             GameObject mugObj = GameObject.Find("CoffeeMug");
-            if (mugObj != null) AttachWispyCoffeeSteam(mugObj.transform);
+            if (mugObj != null)
+            {
+                coffeeInteractable = mugObj.GetComponent<InteractableObject>();
+                coffeeSteamParticles = AttachWispyCoffeeSteam(mugObj.transform);
+                coffeeInteractable?.RefreshCachedRenderers();
+            }
+
+            foreach (InteractableObject io in FindObjectsByType<InteractableObject>(FindObjectsSortMode.None))
+            {
+                if (io != null && io.interactableId == "office_window")
+                {
+                    windowInteractable = io;
+                    break;
+                }
+            }
 
             GameObject jugObj = GameObject.Find("Jug_WaterInside");
             if (jugObj != null) waterBubbleAnchor = jugObj.transform;
 
+            if (Day1IntroController.Instance != null && !Day1IntroController.Instance.IsIntroComplete)
+            {
+                SetDeskLampOn(false, playSound: false);
+            }
+
             InteractableObject.OnAnyObjectClicked += HandlePropClicked;
+        }
+
+        public void SetDeskLampOn(bool on, bool playSound = false)
+        {
+            if (playSound && clipLamp != null && propAudio != null)
+            {
+                propAudio.PlayOneShot(clipLamp, 0.65f);
+            }
+            if (deskLampLight != null)
+            {
+                deskLampLight.enabled = on;
+            }
+            UpdateBulbVisual(on);
         }
 
         private void OnDestroy()
@@ -121,14 +159,23 @@ namespace HealthFiles
                     break;
 
                 case "desk_coffee":
-                    if (clipSip != null) propAudio.PlayOneShot(clipSip, 0.7f);
                     if (Case01ShiftManager.Instance != null)
                     {
                         var (activated, focusMsg) = Case01ShiftManager.Instance.ActivateCoffeeFocus();
-                        MissionManager.Instance?.NotifyStatus(activated ? focusMsg : focusMsg);
+                        if (activated)
+                        {
+                            if (clipSip != null) propAudio.PlayOneShot(clipSip, 0.7f);
+                            SetCoffeeMugFilledVisual(false);
+                        }
+                        else
+                        {
+                            SoundManager.Instance?.Play("ui_click", 0.35f);
+                        }
+                        MissionManager.Instance?.NotifyStatus(focusMsg);
                     }
                     else
                     {
+                        if (clipSip != null) propAudio.PlayOneShot(clipSip, 0.7f);
                         MissionManager.Instance?.NotifyStatus(CoffeeQuips[coffeeIdx % CoffeeQuips.Length]);
                         coffeeIdx++;
                     }
@@ -156,6 +203,7 @@ namespace HealthFiles
                     break;
 
                 case "office_window":
+                    obj.SetInteractionEnabled(false);
                     SoundManager.Instance?.Play("ui_click", 0.35f);
                     if (windowGlanceRoutine != null) StopCoroutine(windowGlanceRoutine);
                     windowGlanceRoutine = StartCoroutine(WindowEyeBreakGlanceRoutine());
@@ -170,6 +218,28 @@ namespace HealthFiles
                         windowIdx++;
                     }
                     break;
+            }
+        }
+
+        public void ResetPropsForNewShift()
+        {
+            SetCoffeeMugFilledVisual(true);
+            windowInteractable?.SetInteractionEnabled(true);
+        }
+
+        public void SetCoffeeMugFilledVisual(bool filled)
+        {
+            OfficeWorldEnricher.Instance?.SetCoffeeMugFilled(filled);
+            if (coffeeSteamParticles != null)
+            {
+                if (filled && !coffeeSteamParticles.isPlaying) coffeeSteamParticles.Play();
+                else if (!filled && coffeeSteamParticles.isPlaying) coffeeSteamParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+            if (coffeeInteractable != null)
+            {
+                coffeeInteractable.displayLabel = filled
+                    ? "Italian Espresso Mug (1× Caffeine Focus)"
+                    : "Empty Coffee Mug";
             }
         }
 
@@ -189,7 +259,7 @@ namespace HealthFiles
         /// <summary>
         /// Creates a soft, realistic translucent wispy steam ParticleSystem rising gently from the coffee mug!
         /// </summary>
-        private static void AttachWispyCoffeeSteam(Transform mug)
+        private static ParticleSystem AttachWispyCoffeeSteam(Transform mug)
         {
             GameObject psObj = new GameObject("CoffeeWispySteam");
             psObj.transform.SetParent(mug, false);
@@ -263,6 +333,7 @@ namespace HealthFiles
 
             var rend = ps.GetComponent<ParticleSystemRenderer>();
             rend.material = mat;
+            return ps;
         }
 
         private IEnumerator SpawnWaterBubblesRoutine()

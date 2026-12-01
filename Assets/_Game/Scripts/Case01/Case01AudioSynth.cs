@@ -51,11 +51,22 @@ namespace HealthFiles
             clips["bios_beep"]         = MakeBiosBeep();
             clips["module_install"]    = MakeModuleInstall();
             clips["c2_static"]         = MakeC2Static();
+            clips["footstep_a"]        = MakeFootstep(0.95f);
+            clips["footstep_b"]        = MakeFootstep(1.06f);
+            clips["pc_power_on"]       = MakePcPowerOn();
+            clips["os_chime"]          = MakeOsStartupChime();
+            clips["verify_tick"]       = MakeVerifyTick();
+            clips["neutral_bump"]      = MakeNeutralBump();
+            clips["stamp_success"]     = MakeStampSuccess(false);
+            clips["stamp_bonus"]       = MakeStampSuccess(true);
         }
 
         public void PlayStampThud()        => Play("stamp_thud", 0.85f);
         public void PlayCitationPrint()    => Play("citation_print", 0.72f);
         public void PlayDiscrepancyMatch() => Play("discrepancy_match", 0.75f);
+        public void PlayVerifyTick()       => Play("verify_tick", 0.72f);
+        public void PlayNeutralBump()      => Play("neutral_bump", 0.50f);
+        public void PlayStampSuccess(bool bonus = false) => Play(bonus ? "stamp_bonus" : "stamp_success", bonus ? 0.68f : 0.56f);
         public void PlayPopupSpawn()       => Play("popup_spawn", 0.55f);
         public void PlayMalwareAlarm()     => Play("malware_alarm", 0.75f);
         public void PlayFirewallPurge()    => Play("firewall_purge", 0.80f);
@@ -68,6 +79,9 @@ namespace HealthFiles
         public void PlayBiosBeep()         => Play("bios_beep", 0.65f);
         public void PlayModuleInstall()    => Play("module_install", 0.78f);
         public void PlayC2Static()         => Play("c2_static", 0.45f);
+        public void PlayFootstep(bool alternate) => Play(alternate ? "footstep_b" : "footstep_a", 0.36f);
+        public void PlayPcPowerOn()        => Play("pc_power_on", 0.72f);
+        public void PlayOsStartupChime()   => Play("os_chime", 0.62f);
 
         private void Play(string key, float volume)
         {
@@ -250,6 +264,103 @@ namespace HealthFiles
                 float mod = Mathf.Sin(2f * Mathf.PI * 1420f * t) * 0.35f;
                 float env = Mathf.Sin(Mathf.PI * u) * 0.4f;
                 return (burst * 0.6f + mod) * env;
+            });
+        }
+
+        private static AudioClip MakeFootstep(float pitchScale)
+        {
+            return MakeClip($"synth_footstep_{pitchScale:0.00}", 0.11f, (t, u) =>
+            {
+                float env = Mathf.Exp(-t * 36f);
+                float bodyFreq = Mathf.Lerp(95f, 42f, Mathf.Clamp01(t / 0.06f)) * pitchScale;
+                float thud = Mathf.Sin(2f * Mathf.PI * bodyFreq * t) * env * 0.70f;
+                float scuff = Mathf.Sin(2f * Mathf.PI * 520f * pitchScale * t) *
+                              Mathf.Sin(2f * Mathf.PI * 193f * t) *
+                              Mathf.Exp(-t * 58f) * 0.16f;
+                return thud + scuff;
+            });
+        }
+
+        private static AudioClip MakePcPowerOn()
+        {
+            return MakeClip("synth_pc_power_on", 0.90f, (t, u) =>
+            {
+                float snap = t < 0.03f
+                    ? Mathf.Sin(2f * Mathf.PI * 1620f * t) * (1f - t / 0.03f) * 0.62f
+                    : 0f;
+                float humFreq = Mathf.Lerp(70f, 180f, Mathf.SmoothStep(0f, 1f, u));
+                float humEnv = Mathf.Sin(Mathf.PI * Mathf.Clamp01(u * 1.15f)) * (1f - u * 0.35f);
+                float hum = Mathf.Sin(2f * Mathf.PI * humFreq * t) * humEnv * 0.34f;
+                float air = Mathf.Sin(2f * Mathf.PI * 410f * t) * Mathf.Sin(2f * Mathf.PI * 1170f * t) *
+                            Mathf.Clamp01(u * 3f) * (1f - u) * 0.16f;
+                return snap + hum + air;
+            });
+        }
+
+        private static AudioClip MakeOsStartupChime()
+        {
+            return MakeClip("synth_os_chime", 0.95f, (t, u) =>
+            {
+                float sample = 0f;
+                float[] freqs = { 523.25f, 659.25f, 783.99f };
+                float[] starts = { 0.00f, 0.14f, 0.28f };
+                for (int i = 0; i < 3; i++)
+                {
+                    if (t < starts[i]) continue;
+                    float lt = t - starts[i];
+                    float atk = Mathf.Clamp01(lt / 0.018f);
+                    float env = atk * Mathf.Exp(-lt * 4.4f);
+                    float fundamental = Mathf.Sin(2f * Mathf.PI * freqs[i] * lt);
+                    float overtone = Mathf.Sin(2f * Mathf.PI * freqs[i] * 2f * lt) * 0.22f;
+                    sample += (fundamental + overtone) * env * 0.34f;
+                }
+                return sample;
+            });
+        }
+
+        private static AudioClip MakeVerifyTick()
+        {
+            // Tactile pen-tick + crisp ascending major-third confirmation bell
+            return MakeClip("synth_verify_tick", 0.24f, (t, u) =>
+            {
+                float click = t < 0.018f ? Mathf.Sin(2f * Mathf.PI * 1950f * t) * (1f - t / 0.018f) * 0.30f : 0f;
+                float n1 = Mathf.Sin(2f * Mathf.PI * 587.33f * t) * Mathf.Exp(-t * 22f) * 0.45f; // D5
+                float n2 = t >= 0.065f
+                    ? (Mathf.Sin(2f * Mathf.PI * 783.99f * (t - 0.065f)) * 0.55f +
+                       Mathf.Sin(2f * Mathf.PI * 1567.98f * (t - 0.065f)) * 0.16f) * Mathf.Exp(-(t - 0.065f) * 16f)
+                    : 0f; // G5
+                return click + n1 + n2;
+            });
+        }
+
+        private static AudioClip MakeNeutralBump()
+        {
+            // Soft muted wooden tap — gentle non-punishing "no relation" feedback
+            return MakeClip("synth_neutral_bump", 0.11f, (t, u) =>
+            {
+                float env = Mathf.Exp(-t * 34f);
+                float freq = Mathf.Lerp(260f, 175f, u);
+                return Mathf.Sin(2f * Mathf.PI * freq * t) * env * 0.55f;
+            });
+        }
+
+        private static AudioClip MakeStampSuccess(bool bonus)
+        {
+            float dur = bonus ? 0.46f : 0.32f;
+            return MakeClip(bonus ? "synth_stamp_bonus" : "synth_stamp_success", dur, (t, u) =>
+            {
+                float sample = 0f;
+                float[] freqs = bonus ? new[] { 523.25f, 659.25f, 783.99f, 1046.5f } : new[] { 523.25f, 659.25f, 783.99f };
+                float[] starts = bonus ? new[] { 0.04f, 0.11f, 0.18f, 0.25f } : new[] { 0.04f, 0.11f, 0.18f };
+                for (int i = 0; i < freqs.Length; i++)
+                {
+                    if (t < starts[i]) continue;
+                    float lt = t - starts[i];
+                    float env = Mathf.Clamp01(lt / 0.012f) * Mathf.Exp(-lt * 10.5f);
+                    sample += (Mathf.Sin(2f * Mathf.PI * freqs[i] * lt) +
+                               Mathf.Sin(2f * Mathf.PI * freqs[i] * 2f * lt) * 0.18f) * env * 0.26f;
+                }
+                return sample;
             });
         }
     }

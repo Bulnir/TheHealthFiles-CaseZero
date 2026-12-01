@@ -221,12 +221,28 @@ namespace HealthFiles
         public void OpenFromMonitorClick()
         {
             if (IsOpen || isTransitioning) return;
-            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) return;
-            if (Case01ShiftManager.Instance != null && !Case01ShiftManager.Instance.IsDisplayCableConnected)
+            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsRebooting || Case01HardwarePanel.Instance.IsPoweringOn)) return;
+            var sm = Case01ShiftManager.Instance;
+            if (sm != null && !sm.IsPcPoweredOn)
+            {
+                SoundManager.Instance?.Play("wrong_buzz", 0.35f);
+                MissionManager.Instance?.NotifyStatus("Workstation-12 is powered OFF — click the PC Tower on the right to plug in the power cord!");
+                return;
+            }
+            if (sm != null && sm.IsPcBooting)
+            {
+                MissionManager.Instance?.NotifyStatus("Workstation-12 is booting HealthOS 26.2... please wait a moment.");
+                return;
+            }
+            if (sm != null && !sm.IsDisplayCableConnected)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.55f);
                 MissionManager.Instance?.NotifyStatus("Monitor shows NO SIGNAL — click the PC Tower on your desk and plug the Display/HDMI cable back in!");
                 return;
+            }
+            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen)
+            {
+                Case01HardwarePanel.Instance.NotifyExitedPCBackView();
             }
             if (transitionRoutine != null) StopCoroutine(transitionRoutine);
             transitionRoutine = StartCoroutine(OpenRoutine());
@@ -262,7 +278,12 @@ namespace HealthFiles
             desktopRootRect.localScale = new Vector3(0.96f, 0.96f, 1f);
             Case01AudioSynth.Instance?.PlayMonitorHum(true);
 
-            if (!string.IsNullOrEmpty(LastWindowAppId))
+            if (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWaitingForMorningNews)
+            {
+                OpenApp("browser", playSound: false);
+                Case01WorkstationUI.Instance?.GoHome();
+            }
+            else if (!string.IsNullOrEmpty(LastWindowAppId))
             {
                 OpenApp(LastWindowAppId, playSound: false);
             }
@@ -505,7 +526,7 @@ namespace HealthFiles
                 else
                 {
                     trayClockBg.color = new Color(0.13f, 0.17f, 0.24f, 1f);
-                    trayClockText.text = $"{sm.ShiftClockFormatted} / 17:00";
+                    trayClockText.text = $"{sm.ShiftClockFormatted} / 18:00";
                 }
             }
 
@@ -1151,7 +1172,7 @@ namespace HealthFiles
             });
             clk.gameObject.AddComponent<UIHoverFX>().Configure(1.03f);
             AttachTaskbarTooltip(clk, "Calendar & Shift Schedule");
-            trayClockText = MakeText(clk, "ClkTxt", "09:00 / 17:00", 15, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
+            trayClockText = MakeText(clk, "ClkTxt", "09:00 / 18:00", 15, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
             if (monoFont != null) trayClockText.font = monoFont;
             SetFill(trayClockText.GetComponent<RectTransform>(), 6f, 2f);
 

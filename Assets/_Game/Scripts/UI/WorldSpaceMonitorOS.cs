@@ -6,6 +6,14 @@ using UnityEngine.UI;
 
 namespace HealthFiles
 {
+    public enum MonitorPowerVisual
+    {
+        Online,
+        PoweredOff,
+        BiosPost,
+        OsLoading
+    }
+
     /// <summary>
     /// WP3 + WP2: Realistic World-Space PC Desktop ('HealthOS') mounted directly onto the 3D Monitor!
     /// Features:
@@ -107,6 +115,16 @@ namespace HealthFiles
         private Text mirrorDateText;
         private Text mirrorFileText;
         private Text mirrorStatusText;
+        private GameObject poweredOffOverlayObj;
+        private GameObject bootOverlayObj;
+        private CanvasGroup bootOverlayGroup;
+        private GameObject bootBiosViewObj;
+        private Text bootBiosLogText;
+        private GameObject bootOsLoadViewObj;
+        private Image bootProgressFill;
+        private Text bootStageText;
+        private Text bootPercentText;
+        private MonitorPowerVisual currentPowerVisual = MonitorPowerVisual.Online;
         private float monitorClockTimer;
         private RectTransform inspectionDeskRect;
         private RectTransform redThreadRect;
@@ -441,6 +459,51 @@ namespace HealthFiles
             // Always land on the clean Windows Desktop first so the player opens Browser / apps naturally!
         }
 
+        public void SetPowerBootVisual(MonitorPowerVisual state, float progress, string biosLog, string statusLine, float overlayAlpha = 1f)
+        {
+            currentPowerVisual = state;
+            if (poweredOffOverlayObj == null || bootOverlayObj == null) return;
+
+            switch (state)
+            {
+                case MonitorPowerVisual.PoweredOff:
+                    poweredOffOverlayObj.SetActive(true);
+                    bootOverlayObj.SetActive(false);
+                    break;
+
+                case MonitorPowerVisual.BiosPost:
+                    poweredOffOverlayObj.SetActive(false);
+                    bootOverlayObj.SetActive(true);
+                    if (bootOverlayGroup != null) bootOverlayGroup.alpha = Mathf.Clamp01(overlayAlpha);
+                    if (bootBiosViewObj != null) bootBiosViewObj.SetActive(true);
+                    if (bootOsLoadViewObj != null) bootOsLoadViewObj.SetActive(false);
+                    if (bootBiosLogText != null) bootBiosLogText.text = biosLog ?? "";
+                    break;
+
+                case MonitorPowerVisual.OsLoading:
+                    poweredOffOverlayObj.SetActive(false);
+                    bootOverlayObj.SetActive(true);
+                    if (bootOverlayGroup != null) bootOverlayGroup.alpha = Mathf.Clamp01(overlayAlpha);
+                    if (bootBiosViewObj != null) bootBiosViewObj.SetActive(false);
+                    if (bootOsLoadViewObj != null) bootOsLoadViewObj.SetActive(true);
+                    float clamped = Mathf.Clamp01(progress);
+                    if (bootProgressFill != null)
+                    {
+                        RectTransform rt = bootProgressFill.rectTransform;
+                        rt.anchorMax = new Vector2(clamped, 1f);
+                    }
+                    if (bootStageText != null) bootStageText.text = statusLine ?? "Starting HealthOS 26.2...";
+                    if (bootPercentText != null) bootPercentText.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
+                    break;
+
+                default:
+                    poweredOffOverlayObj.SetActive(false);
+                    bootOverlayObj.SetActive(false);
+                    if (bootOverlayGroup != null) bootOverlayGroup.alpha = 1f;
+                    break;
+            }
+        }
+
         public void RefreshLiveMirror()
         {
             if (mirrorOverlayObj == null) return;
@@ -448,6 +511,20 @@ namespace HealthFiles
             var mm = MissionManager.Instance;
             var os = Case01DesktopOS.Instance;
             var apps = Case01DesktopApps.Instance;
+
+            if (sm != null && !sm.IsPcPoweredOn)
+            {
+                SetPowerBootVisual(MonitorPowerVisual.PoweredOff, 0f, "", "", 1f);
+                return;
+            }
+            if (sm != null && sm.IsPcBooting)
+            {
+                return;
+            }
+            if (currentPowerVisual != MonitorPowerVisual.Online)
+            {
+                SetPowerBootVisual(MonitorPowerVisual.Online, 1f, "", "", 0f);
+            }
 
             string activeWin = os != null ? os.GetMirrorAppLabel() : "HEALTHOS DESKTOP";
             int mailUnread = apps != null ? apps.UnreadMailCount : 0;
@@ -1378,7 +1455,104 @@ namespace HealthFiles
             stRt.anchorMax = new Vector2(0.96f, 0.08f);
             stRt.offsetMin = Vector2.zero; stRt.offsetMax = Vector2.zero;
 
+            BuildMonitorPowerAndBootOverlays(card);
+
             mirrorOverlayObj = card.gameObject;
+        }
+
+        private void BuildMonitorPowerAndBootOverlays(Transform parent)
+        {
+            // 1. Powered-Off Screen (clean pure obsidian matte glass + standby amber dot)
+            RectTransform offRt = CreatePanel(parent, "MonitorPoweredOffOverlay", new Color(0.015f, 0.018f, 0.025f, 1f), raycast: false, rounded: false);
+            offRt.anchorMin = Vector2.zero; offRt.anchorMax = Vector2.one;
+            offRt.offsetMin = Vector2.zero; offRt.offsetMax = Vector2.zero;
+
+            Text standbyTxt = CreateText(offRt, "StandbyDot", "<color=#D97706>●</color>  STANDBY  ·  NO AC POWER", 14, new Color(0.39f, 0.45f, 0.55f, 0.92f), TextAnchor.MiddleRight);
+            RectTransform sbRt = standbyTxt.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(0.45f, 0.03f); sbRt.anchorMax = new Vector2(0.96f, 0.10f);
+            sbRt.offsetMin = Vector2.zero; sbRt.offsetMax = Vector2.zero;
+
+            poweredOffOverlayObj = offRt.gameObject;
+            poweredOffOverlayObj.SetActive(false);
+
+            // 2. Boot Sequence Root (BIOS POST + HealthOS 26.2 Loading Splash)
+            RectTransform bootRoot = CreatePanel(parent, "MonitorBootOverlay", new Color(0.016f, 0.024f, 0.035f, 1f), raycast: false, rounded: false);
+            bootRoot.anchorMin = Vector2.zero; bootRoot.anchorMax = Vector2.one;
+            bootRoot.offsetMin = Vector2.zero; bootRoot.offsetMax = Vector2.zero;
+            bootOverlayGroup = bootRoot.gameObject.AddComponent<CanvasGroup>();
+            bootOverlayObj = bootRoot.gameObject;
+
+            // 2a. UEFI BIOS POST View
+            RectTransform biosRt = CreatePanel(bootRoot, "BiosPostView", new Color(0.016f, 0.024f, 0.035f, 1f), raycast: false, rounded: false);
+            biosRt.anchorMin = Vector2.zero; biosRt.anchorMax = Vector2.one;
+            biosRt.offsetMin = Vector2.zero; biosRt.offsetMax = Vector2.zero;
+
+            bootBiosLogText = CreateText(biosRt, "BiosLog", "", 20, new Color(0.82f, 0.98f, 0.90f), TextAnchor.UpperLeft);
+            if (monoFont != null) bootBiosLogText.font = monoFont;
+            bootBiosLogText.lineSpacing = 1.28f;
+            RectTransform blogRt = bootBiosLogText.GetComponent<RectTransform>();
+            blogRt.anchorMin = Vector2.zero; blogRt.anchorMax = Vector2.one;
+            blogRt.offsetMin = new Vector2(44f, 36f); blogRt.offsetMax = new Vector2(-44f, -38f);
+            bootBiosViewObj = biosRt.gameObject;
+            bootBiosViewObj.SetActive(false);
+
+            // 2b. HealthOS 26.2 Loading Splash View (clean edge-to-edge navy, geometrically centered emblem cross)
+            RectTransform osRt = CreatePanel(bootRoot, "OsLoadView", new Color(0.039f, 0.086f, 0.157f, 1f), raycast: false, rounded: false);
+            osRt.anchorMin = Vector2.zero; osRt.anchorMax = Vector2.one;
+            osRt.offsetMin = Vector2.zero; osRt.offsetMax = Vector2.zero;
+
+            RectTransform badgeRt = CreatePanel(osRt, "OsEmblem", new Color(0.055f, 0.647f, 0.914f, 1f), raycast: false, rounded: true);
+            badgeRt.anchorMin = new Vector2(0.5f, 0.66f); badgeRt.anchorMax = new Vector2(0.5f, 0.66f);
+            badgeRt.sizeDelta = new Vector2(74f, 74f);
+
+            RectTransform hBar = CreatePanel(badgeRt, "HorizontalBar", Color.white, raycast: false, rounded: false);
+            hBar.anchorMin = new Vector2(0.5f, 0.5f); hBar.anchorMax = new Vector2(0.5f, 0.5f);
+            hBar.pivot = new Vector2(0.5f, 0.5f);
+            hBar.sizeDelta = new Vector2(36f, 10f);
+            hBar.anchoredPosition = Vector2.zero;
+
+            RectTransform vBar = CreatePanel(badgeRt, "VerticalBar", Color.white, raycast: false, rounded: false);
+            vBar.anchorMin = new Vector2(0.5f, 0.5f); vBar.anchorMax = new Vector2(0.5f, 0.5f);
+            vBar.pivot = new Vector2(0.5f, 0.5f);
+            vBar.sizeDelta = new Vector2(10f, 36f);
+            vBar.anchoredPosition = Vector2.zero;
+
+            Text titleTxt = CreateText(osRt, "OsTitle", "HealthOS 26.2", 48, Color.white, TextAnchor.MiddleCenter);
+            titleTxt.fontStyle = FontStyle.Bold;
+            RectTransform tRt = titleTxt.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.10f, 0.48f); tRt.anchorMax = new Vector2(0.90f, 0.59f);
+            tRt.offsetMin = Vector2.zero; tRt.offsetMax = Vector2.zero;
+
+            Text subTxt = CreateText(osRt, "OsSub", "DIGITAL HEALTH INVESTIGATION OFFICE", 15, new Color(0.49f, 0.83f, 0.99f), TextAnchor.MiddleCenter);
+            subTxt.fontStyle = FontStyle.Bold;
+            RectTransform sRt = subTxt.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0.10f, 0.42f); sRt.anchorMax = new Vector2(0.90f, 0.48f);
+            sRt.offsetMin = Vector2.zero; sRt.offsetMax = Vector2.zero;
+
+            RectTransform trackRt = CreatePanel(osRt, "BootTrack", new Color(0.118f, 0.161f, 0.231f, 1f), raycast: false, rounded: true);
+            trackRt.anchorMin = new Vector2(0.5f, 0.30f); trackRt.anchorMax = new Vector2(0.5f, 0.30f);
+            trackRt.sizeDelta = new Vector2(460f, 12f);
+
+            RectTransform fillRt = CreatePanel(trackRt, "BootFill", new Color(0.220f, 0.741f, 0.973f, 1f), raycast: false, rounded: true);
+            fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = new Vector2(0f, 1f);
+            fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
+            bootProgressFill = fillRt.GetComponent<Image>();
+
+            bootStageText = CreateText(osRt, "BootStage", "Starting HealthOS 26.2...", 18, new Color(0.796f, 0.835f, 0.882f), TextAnchor.MiddleCenter);
+            RectTransform stgRt = bootStageText.GetComponent<RectTransform>();
+            stgRt.anchorMin = new Vector2(0.12f, 0.21f); stgRt.anchorMax = new Vector2(0.88f, 0.27f);
+            stgRt.offsetMin = Vector2.zero; stgRt.offsetMax = Vector2.zero;
+
+            bootPercentText = CreateText(osRt, "BootPct", "0%", 15, new Color(0.49f, 0.83f, 0.99f), TextAnchor.MiddleCenter);
+            if (monoFont != null) bootPercentText.font = monoFont;
+            RectTransform pctRt = bootPercentText.GetComponent<RectTransform>();
+            pctRt.anchorMin = new Vector2(0.40f, 0.15f); pctRt.anchorMax = new Vector2(0.60f, 0.21f);
+            pctRt.offsetMin = Vector2.zero; pctRt.offsetMax = Vector2.zero;
+
+            bootOsLoadViewObj = osRt.gameObject;
+            bootOsLoadViewObj.SetActive(false);
+
+            bootOverlayObj.SetActive(false);
         }
 
         private void BuildDesktopIcon(Transform parent, string label, Vector2 pos, Texture2D iconTex, UnityEngine.Events.UnityAction onClick)

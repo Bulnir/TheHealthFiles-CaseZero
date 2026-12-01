@@ -16,7 +16,7 @@ namespace HealthFiles.Editor
     [InitializeOnLoad]
     public static class OfficeScenePreviewSync
     {
-        private const string SyncVersionMarker = "OfficePreviewSynced_v6";
+        private const string SyncVersionMarker = "OfficePreviewSynced_v9";
 
         static OfficeScenePreviewSync()
         {

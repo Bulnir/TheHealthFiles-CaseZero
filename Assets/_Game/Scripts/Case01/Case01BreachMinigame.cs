@@ -586,7 +586,7 @@ namespace HealthFiles
             SetFill(p, 0f, 0f);
             breachShakeRect = p;
             Outline pOl = p.gameObject.AddComponent<Outline>();
-            pOl.effectColor = new Color(0.62f, 0.16f, 0.18f, 0.85f); pOl.effectDistance = new Vector2(2f, -2f);
+            pOl.effectColor = new Color(0.55f, 0.16f, 0.18f, 0.45f); pOl.effectDistance = new Vector2(2f, -2f);
 
             VerticalLayoutGroup vLay = p.gameObject.AddComponent<VerticalLayoutGroup>();
             vLay.padding = new RectOffset(32, 32, 20, 20); vLay.spacing = 10;
@@ -722,7 +722,7 @@ namespace HealthFiles
             c2Gate.anchorMin = new Vector2(0.03f, 0.05f); c2Gate.anchorMax = new Vector2(0.97f, 0.80f);
             c2Gate.offsetMin = Vector2.zero; c2Gate.offsetMax = Vector2.zero;
             Outline gOl = c2Gate.gameObject.AddComponent<Outline>();
-            gOl.effectColor = new Color(0.62f, 0.16f, 0.18f, 0.90f); gOl.effectDistance = new Vector2(2.5f, -2.5f);
+            gOl.effectColor = new Color(0.58f, 0.16f, 0.18f, 0.55f); gOl.effectDistance = new Vector2(2.5f, -2.5f);
 
             VerticalLayoutGroup gLay = c2Gate.gameObject.AddComponent<VerticalLayoutGroup>();
             gLay.padding = new RectOffset(80, 80, 70, 50); gLay.spacing = 22;

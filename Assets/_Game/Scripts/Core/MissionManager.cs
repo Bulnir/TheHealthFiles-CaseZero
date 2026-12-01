@@ -25,6 +25,7 @@ namespace HealthFiles
         public event Action OnMailLogOpened;
         public event Action OnManualOpened;
         public event Action OnAlexLetterOpened;
+        public event Action<string> OnExtraLetterOpened;
         public event Action<string> OnBookOpened; // "manual", "myths", "privacy", "coffee"
         public event Action OnPrinterJamOpened;
         public event Action<string> OnObjectionSplash;
@@ -51,12 +52,16 @@ namespace HealthFiles
             if (GetComponent<Case01HardwarePanel>() == null) gameObject.AddComponent<Case01HardwarePanel>();
             if (GetComponent<OfficeWorldEnricher>() == null) gameObject.AddComponent<OfficeWorldEnricher>();
             if (GetComponent<DayTransitionController>() == null) gameObject.AddComponent<DayTransitionController>();
+            if (GetComponent<Day1IntroController>() == null) gameObject.AddComponent<Day1IntroController>();
         }
 
         private void Start()
         {
             SetState(MissionState.Prologue_SupervisorCall);
-            NotifyStatus("Day 1 at the Digital Health Investigation Office. Three viral VitaPulse alerts just hit your computer—answer the ringing phone!");
+            if (Day1IntroController.Instance == null)
+            {
+                NotifyStatus("Day 1 at the Digital Health Investigation Office. Three viral VitaPulse alerts just hit your computer—answer the ringing phone!");
+            }
         }
 
         /// <summary>
@@ -100,6 +105,11 @@ namespace HealthFiles
                 case "cabinet_alex_letter":
                     HandleAlexEnvelopeClick();
                     break;
+                case "cabinet_letter_citizen_funny":
+                case "cabinet_letter_citizen_detox":
+                    SoundManager.Instance?.Play("paper_rustle", 0.8f);
+                    OnExtraLetterOpened?.Invoke(interactableId);
+                    break;
                 case "drawer_it_cheatcard":
                     Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
                     Case01ShiftManager.Instance?.GrantBreachCheatCard();
@@ -107,10 +117,18 @@ namespace HealthFiles
                     NotifyStatus("Found Marco's Hex Cheat-Sheet! Permanent +4s Breach Protocol trace time (+4 Navigation DHLI).");
                     break;
                 case "drawer_espresso_pod":
-                    Case01AudioSynth.Instance?.PlayFocusBoost();
-                    Case01ShiftManager.Instance?.GrantSpareEspressoPod();
-                    OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_espresso_pod");
-                    NotifyStatus("Picked up Spare Espresso Pod! Next Caffeine Focus cooldown will be bypassed.");
+                    if (Case01ShiftManager.Instance != null)
+                    {
+                        var (taken, msg) = Case01ShiftManager.Instance.ActivateOrPocketCoffeeFromDrawer();
+                        if (taken) OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_espresso_pod");
+                        NotifyStatus(msg);
+                    }
+                    else
+                    {
+                        Case01AudioSynth.Instance?.PlayFocusBoost();
+                        OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_espresso_pod");
+                        NotifyStatus("Picked up Pocket Coffee (liquid espresso chocolates)!");
+                    }
                     break;
                 case "drawer_prev_note":
                     SoundManager.Instance?.Play("paper_rustle", 0.8f);
@@ -162,6 +180,9 @@ namespace HealthFiles
                 case "office_door":
                     HandleOfficeDoorClick();
                     break;
+                case "office_light_switch":
+                    OfficeAtmosphereController.Instance?.ToggleOfficeCeilingLights();
+                    break;
                 default:
                     NotifyStatus($"Inspected: {interactableId}");
                     break;
@@ -191,15 +212,24 @@ namespace HealthFiles
 
         private void HandlePhoneClick()
         {
+            if (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone)
+            {
+                string blockMsg = Day1IntroController.Instance.IsWaitingForMorningNews
+                    ? "Desk telephone is quiet for now — check today's breaking headlines on your Office Computer first."
+                    : "Desk telephone is quiet for now — power on your workstation PC first.";
+                NotifyStatus(blockMsg);
+                return;
+            }
+
             switch (currentState)
             {
                 case MissionState.Prologue_SupervisorCall:
                 {
                     string supText =
-                        "\"Good morning, Investigator. I am Director Elena Ferretti. As our Grade III Cyber-Literacy Specialist, the VitaPulse crisis is on your desk—and I expect zero excuses.\n\n" +
+                        "\"Good morning, Investigator. I see you've already seen the HealthWire Daily bulletin on VitaPulse. As our Grade III Cyber-Literacy Specialist, this crisis is on your desk—and I expect zero excuses.\n\n" +
                         "Note: Because I froze IT's firewall upgrade this quarter, the Sandbox browser is catching external adware turbulence. Don't click sketchy links—we have a reputation to protect.\n\n" +
                         "First, grab the Investigation Manual from the Bookshelf on your right.\"";
-                    OnPhoneCallRequested?.Invoke("Director Elena Ferretti — DHIO", "supervisor", supText, false);
+                    OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001", "supervisor", supText, false);
                     SetState(MissionState.Prologue_FindManual);
                     break;
                 }
@@ -211,16 +241,16 @@ namespace HealthFiles
                 case MissionState.Alex_AnswerFirstCall:
                 {
                     string alexIntro = DialogueManager.Instance.GetLine("alex", "intro");
-                    OnPhoneCallRequested?.Invoke("Alex Moretti (Case 01)", "alex", alexIntro, false);
+                    OnPhoneCallRequested?.Invoke("Incoming Citizen Call  •  +39 347 812 4092", "alex", alexIntro, false);
                     SetState(MissionState.Alex_FindHiddenLetter);
-                    NotifyStatus("Tip: Check the Mail Delivery Log on your desk to see which Filing Cabinet drawer holds Alex's envelope!");
+                    NotifyStatus("Tip: Check the Daily Mailroom Register on your desk to see which Filing Cabinet drawer holds Alex's envelope!");
                     break;
                 }
 
                 case MissionState.Alex_FindHiddenLetter:
                 {
                     string alexHint = DialogueManager.Instance.GetLine("alex", "hint");
-                    OnPhoneCallRequested?.Invoke("Alex Moretti", "alex", alexHint + "\n\n(Check the Mail Delivery Log on your desk, then slide open the Archive Cabinet drawer!)", false);
+                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", alexHint + "\n\n(Check the Daily Mailroom Register on your desk, then slide open the Archive Cabinet drawer!)", false);
                     break;
                 }
 
@@ -233,7 +263,7 @@ namespace HealthFiles
                             "\"Adequate morning sweep, Specialist. Two updates—and check your DHIO Mail, IT claims some spoofed phishing messages slipped past our legacy gateway:\n\n" +
                             "1. DIRECTIVE #44-B (RULE #3): Flag hidden promo codes (e.g. VITA20) and unproven miracle cures as MISLEADING AD.\n" +
                             "2. EXTERNAL ADWARE: Inspect hover URLs before dismissing pop-ups. If you trigger a breach, fix it yourself in Defender—IT is swamped.\"";
-                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti — Directive #44-B", "supervisor", msg, false);
+                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001 (Directive #44-B)", "supervisor", msg, false);
                         sm.ResolvePendingSupervisorCall();
                         NotifyStatus("Rule #3 unlocked! Check DHIO Mail/Chat & Browser to begin Wave 2.");
                     }
@@ -241,15 +271,15 @@ namespace HealthFiles
                     {
                         string msg =
                             "\"My phone is ringing off the hook from the Ministry! Alex Moretti's anonymous blog just crossed 150K shares and it's packed with trackers.\n\n" +
-                            "Clear the final 3 files before 17:00 or I'm reassigning Floor 5 to basement archive duty—and stop blaming my firewall budget!\"";
-                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti — Final Escalation", "supervisor", msg, false);
+                            "Clear the final 3 files before 18:00 or I'm reassigning Floor 5 to basement archive duty—and stop blaming my firewall budget!\"";
+                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001 (Escalation)", "supervisor", msg, false);
                         sm.ResolvePendingSupervisorCall();
-                        NotifyStatus("Wave 3 unlocked! Return to HealthOS to finish the audit before 17:00.");
+                        NotifyStatus("Wave 3 unlocked! Return to HealthOS to finish the audit before 18:00.");
                     }
                     else
                     {
                         string alexHint = DialogueManager.Instance.GetLine("alex", "hint", randomize: true);
-                        OnPhoneCallRequested?.Invoke("Alex Moretti", "alex", alexHint + "\n\n(Finish auditing the queue on your Office Computer first!)", false);
+                        OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", alexHint + "\n\n(Finish auditing the queue on your Office Computer first!)", false);
                     }
                     break;
                 }
@@ -257,21 +287,21 @@ namespace HealthFiles
                 case MissionState.Alex_ObjectionCall:
                 {
                     string prompt = "\"That blog proves VitaPulse is selling everyone's medical records!\"\n\nSelect the right evidence card below to challenge Alex's claim with OBJECTION!";
-                    OnPhoneCallRequested?.Invoke("Alex Moretti — OBJECTION!", "alex", prompt, true);
+                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092  [OBJECTION!]", "alex", prompt, true);
                     break;
                 }
 
                 case MissionState.Alex_PinPolicyClause:
                 {
                     string clue = DialogueManager.Instance.GetLine("alex", "clue");
-                    OnPhoneCallRequested?.Invoke("Alex Moretti", "alex", clue + "\n\n(Click the Cork Evidence Board behind your desk to pin Section 4.2!)", false);
+                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", clue + "\n\n(Click the Cork Evidence Board behind your desk to pin Section 4.2!)", false);
                     break;
                 }
 
                 case MissionState.Sofia_Ready:
                 {
                     string sofiaIntro = DialogueManager.Instance.GetLine("sofia", "intro");
-                    OnPhoneCallRequested?.Invoke("Sofia Romano (Case 02 — WP4)", "sofia", sofiaIntro + "\n\n[Case 01 Alex Vertical Slice Complete! WP4 plugs Sofia's social-media & privacy puzzles here.]", false);
+                    OnPhoneCallRequested?.Invoke("Incoming Call  •  +39 339 604 1825 (Sofia Romano)", "sofia", sofiaIntro + "\n\n[Case 01 Alex Vertical Slice Complete! WP4 plugs Sofia's social-media & privacy puzzles here.]", false);
                     break;
                 }
 
@@ -310,12 +340,28 @@ namespace HealthFiles
 
         private void HandleComputerClick()
         {
-            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) return;
-            if (Case01ShiftManager.Instance != null && !Case01ShiftManager.Instance.IsDisplayCableConnected)
+            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsRebooting || Case01HardwarePanel.Instance.IsPoweringOn)) return;
+            var sm = Case01ShiftManager.Instance;
+            if (sm != null && !sm.IsPcPoweredOn)
+            {
+                SoundManager.Instance?.Play("wrong_buzz", 0.35f);
+                NotifyStatus("Workstation-12 is powered OFF — click the PC Tower on the right to plug in the power cord!");
+                return;
+            }
+            if (sm != null && sm.IsPcBooting)
+            {
+                NotifyStatus("Workstation-12 is booting HealthOS 26.2... please wait a moment.");
+                return;
+            }
+            if (sm != null && !sm.IsDisplayCableConnected)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.55f);
                 NotifyStatus("Monitor shows NO SIGNAL — click the PC Tower on your desk and plug the Display/HDMI cable back in!");
                 return;
+            }
+            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen)
+            {
+                Case01HardwarePanel.Instance.NotifyExitedPCBackView();
             }
             // Always open the Office Computer Desktop UI so the monitor always feels alive & responsive!
             OnAlexComputerOpened?.Invoke();
@@ -371,6 +417,7 @@ namespace HealthFiles
         {
             HasCompletedDay1Commute = true;
             CurrentDay = 2;
+            Day1IntroController.Instance?.ForceCompleteForReplayOrDay2();
             OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
             OnMissionChanged?.Invoke(currentState, GetObjectiveText(currentState));
         }
@@ -440,6 +487,7 @@ namespace HealthFiles
         {
             CurrentDay = 1;
             HasCompletedDay1Commute = false;
+            Day1IntroController.Instance?.ForceCompleteForReplayOrDay2();
             OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
             SetState(MissionState.Alex_InspectBlogAndPolicy);
             Case01ThreatController.Instance?.ClearAllThreats();

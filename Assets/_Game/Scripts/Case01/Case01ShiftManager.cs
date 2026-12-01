@@ -29,18 +29,13 @@ namespace HealthFiles
         public static Case01ShiftManager Instance { get; private set; }
 
         public const int MaxCitations = 3;
-        public const float FocusDurationSec = 20f;
-        public const float FocusCooldownSec = 45f;
-        public const float HydrationDurationSec = 30f;
-        public const float HydrationCooldownSec = 60f;
-        public const float ClearSightDurationSec = 25f;
-        public const float ClearSightCooldownSec = 60f;
 
         public ShiftPhase Phase { get; private set; } = ShiftPhase.LockedPreShift;
         public int CurrentFileIndex { get; private set; }
         public int Citations { get; private set; }
         public float ShiftElapsedSeconds { get; private set; }
-        public float ShiftTotalSeconds { get; private set; } = 510f;
+        public float ShiftTotalSeconds { get; private set; } = 540f;
+        public float OneInGameHourSeconds => ShiftTotalSeconds / 9f;
         public float PopupIntervalSeconds { get; private set; } = 18f;
         public bool ShowGuidedTabHints { get; private set; }
 
@@ -50,40 +45,49 @@ namespace HealthFiles
         public bool IsLanConnected { get; private set; } = true;
         public bool IsCryptoKeyPlugged { get; private set; } = true;
         public bool IsDisplayCableConnected { get; private set; } = true;
-        public bool IsRogueUsbPresent { get; private set; }
+        public bool IsPcPoweredOn { get; private set; } = true;
+        public bool IsPcBooting { get; private set; }
+        public bool IsRogueUsbPresent { get; private set; } = true;
         public bool IsRogueUsbRemoved { get; private set; }
 
         public bool HasAdShieldModule { get; private set; }
         public bool HasWhoisLensModule { get; private set; }
         public bool HasCertGuardModule { get; private set; }
         public bool HasBreachCheatCard { get; private set; }
-        public bool HasSpareEspressoPod { get; private set; }
+        public bool HasPocketCoffeeInInventory { get; private set; }
+        public bool HasSpareEspressoPod => HasPocketCoffeeInInventory;
+        public bool HasUsedCoffeeMug { get; private set; }
+        public bool HasUsedPocketCoffee { get; private set; }
+        public bool HasUsedWaterBuff { get; private set; }
+        public bool HasUsedWindowBuff { get; private set; }
+        public bool HasUsedWellLitBuff { get; private set; }
         public int InstalledModuleCount => (HasAdShieldModule ? 1 : 0) + (HasWhoisLensModule ? 1 : 0) + (HasCertGuardModule ? 1 : 0);
         public int TyposquatsCaughtCount { get; private set; }
 
         public bool IsFocusActive => FocusTimeRemaining > 0.01f;
         public float FocusTimeRemaining { get; private set; }
-        public float FocusCooldownRemaining { get; private set; }
 
         public bool IsHydrationActive => HydrationTimeRemaining > 0.01f;
         public float HydrationTimeRemaining { get; private set; }
-        public float HydrationCooldownRemaining { get; private set; }
 
         public bool IsClearSightActive => ClearSightTimeRemaining > 0.01f;
         public float ClearSightTimeRemaining { get; private set; }
-        public float ClearSightCooldownRemaining { get; private set; }
-
-        private bool claimedWaterBonus;
-        private bool claimedWindowBonus;
 
         public int MalwareBlockedCount { get; private set; }
         public int MalwarePurgedCount { get; private set; }
         public int FilesAuditedCount { get; private set; }
         public int TotalCitationsIssued { get; private set; }
         public int DiscrepanciesLoggedTotal { get; private set; }
+        public int VerifiedFieldsTotal { get; private set; }
+        public int CleanAuditStreak { get; private set; }
+        public bool LastStampHadFullAuditBonus { get; private set; }
+        public int LastStampDhliAwarded { get; private set; }
         public string FailReason { get; private set; } = "";
 
         private readonly HashSet<int> matchedDiscrepancyIds = new HashSet<int>();
+        private readonly HashSet<int> verifiedFieldKeys = new HashSet<int>();
+        private readonly Dictionary<int, string> fieldProofLabels = new Dictionary<int, string>();
+        private readonly HashSet<int> inspectedSslFiles = new HashSet<int>();
         private float urgentTickAccumulator;
         private float waveCheckpointElapsed;
         private int waveCheckpointFileIndex;
@@ -125,8 +129,8 @@ namespace HealthFiles
         {
             get
             {
-                // Maps 0.0 -> 1.0 smoothly onto 09:00 -> 17:00 (8 office hours = 480 minutes)
-                int totalMins = Mathf.Clamp(Mathf.FloorToInt(NormalizedShiftProgress * 480f), 0, 480);
+                // Maps 0.0 -> 1.0 smoothly onto 09:00 -> 18:00 (9 office hours = 540 minutes)
+                int totalMins = Mathf.Clamp(Mathf.FloorToInt(NormalizedShiftProgress * 540f), 0, 540);
                 int hour = 9 + (totalMins / 60);
                 int min = totalMins % 60;
                 return $"{hour:00}:{min:00}";
@@ -160,19 +164,6 @@ namespace HealthFiles
             // Pause shift clock if Pause menu or a non-workstation modal is open?
             // Keep ticking during office walking (coffee/phone urgency!) except when Pause menu is open
             if (Time.timeScale <= 0.001f) return;
-
-            if (FocusCooldownRemaining > 0f)
-            {
-                FocusCooldownRemaining = Mathf.Max(0f, FocusCooldownRemaining - Time.deltaTime);
-            }
-            if (HydrationCooldownRemaining > 0f)
-            {
-                HydrationCooldownRemaining = Mathf.Max(0f, HydrationCooldownRemaining - Time.deltaTime);
-            }
-            if (ClearSightCooldownRemaining > 0f)
-            {
-                ClearSightCooldownRemaining = Mathf.Max(0f, ClearSightCooldownRemaining - Time.deltaTime);
-            }
 
             if (IsFocusActive)
             {
@@ -223,7 +214,7 @@ namespace HealthFiles
             if (ShiftElapsedSeconds >= ShiftTotalSeconds)
             {
                 ShiftElapsedSeconds = ShiftTotalSeconds;
-                TriggerShiftFail("17:00 SHIFT ENDED — Backlogged VitaPulse rumors went viral before audit completion.");
+                TriggerShiftFail("18:00 SHIFT ENDED — Backlogged VitaPulse rumors went viral! Retry Wave.");
             }
         }
 
@@ -232,19 +223,19 @@ namespace HealthFiles
             int relScore = PersonalizationManager.Instance != null ? PersonalizationManager.Instance.reliabilityScore : 55;
             if (relScore < 45)
             {
-                ShiftTotalSeconds = 660f; // 11m Guided
+                ShiftTotalSeconds = 630f; // 10m30s Guided (1h = 70s)
                 PopupIntervalSeconds = 26f;
                 ShowGuidedTabHints = true;
             }
             else if (relScore >= 70)
             {
-                ShiftTotalSeconds = 405f; // 6m45s Independent
+                ShiftTotalSeconds = 450f; // 7m30s Independent (1h = 50s)
                 PopupIntervalSeconds = 13f;
                 ShowGuidedTabHints = false;
             }
             else
             {
-                ShiftTotalSeconds = 510f; // 8m30s Balanced
+                ShiftTotalSeconds = 540f; // 9m00s Balanced (1 real sec = 1 game min, 1h = 60s)
                 PopupIntervalSeconds = 18f;
                 ShowGuidedTabHints = false;
             }
@@ -269,6 +260,9 @@ namespace HealthFiles
         {
             ApplyDhliPacing();
             matchedDiscrepancyIds.Clear();
+            verifiedFieldKeys.Clear();
+            fieldProofLabels.Clear();
+            inspectedSslFiles.Clear();
             CurrentFileIndex = 0;
             Citations = 0;
             TotalCitationsIssued = 0;
@@ -281,26 +275,32 @@ namespace HealthFiles
             IsLanConnected = true;
             IsCryptoKeyPlugged = true;
             IsDisplayCableConnected = true;
-            IsRogueUsbPresent = false;
+            IsPcPoweredOn = true;
+            IsPcBooting = false;
+            IsRogueUsbPresent = true;
             IsRogueUsbRemoved = false;
             HasAdShieldModule = false;
             HasWhoisLensModule = false;
             HasCertGuardModule = false;
             HasBreachCheatCard = false;
-            HasSpareEspressoPod = false;
+            HasPocketCoffeeInInventory = false;
+            HasUsedCoffeeMug = false;
+            HasUsedPocketCoffee = false;
+            HasUsedWaterBuff = false;
+            HasUsedWindowBuff = false;
+            HasUsedWellLitBuff = false;
             TyposquatsCaughtCount = 0;
             FocusTimeRemaining = 0f;
-            FocusCooldownRemaining = 0f;
             HydrationTimeRemaining = 0f;
-            HydrationCooldownRemaining = 0f;
             ClearSightTimeRemaining = 0f;
-            ClearSightCooldownRemaining = 0f;
-            claimedWaterBonus = false;
-            claimedWindowBonus = false;
             MalwareBlockedCount = 0;
             MalwarePurgedCount = 0;
             FilesAuditedCount = 0;
             DiscrepanciesLoggedTotal = 0;
+            VerifiedFieldsTotal = 0;
+            CleanAuditStreak = 0;
+            LastStampHadFullAuditBonus = false;
+            LastStampDhliAwarded = 0;
             FailReason = "";
             shiftElapsedAtInfectionStart = 0f;
             breachesPurgedThisWave = 0;
@@ -311,6 +311,7 @@ namespace HealthFiles
             Case01BreachMinigame.Instance?.ResetForNewShift();
             Case01WorkstationUI.Instance?.ResetForNewShift();
             OfficeWorldEnricher.Instance?.ResetDrawerItemsForShiftRestart();
+            OfficePropInteractions.Instance?.ResetPropsForNewShift();
 
             OnInfectionChanged?.Invoke(false);
             OnFocusChanged?.Invoke(false);
@@ -321,15 +322,25 @@ namespace HealthFiles
 
         public void RetryCurrentWave()
         {
-            // Clear discrepancies belonging to the retried wave onward
+            // Clear discrepancies & verified checks belonging to the retried wave onward
             int waveStart = waveCheckpointFileIndex;
             for (int f = waveStart; f < Case01AuditData.Files.Length; f++)
             {
-                foreach (int reqId in Case01AuditData.Files[f].requiredDiscrepancyIds)
+                AuditFileDef fDef = Case01AuditData.Files[f];
+                foreach (int reqId in fDef.requiredDiscrepancyIds)
                 {
                     matchedDiscrepancyIds.Remove(reqId);
                 }
+                for (int fi = 0; fi < fDef.fields.Length; fi++)
+                {
+                    if (fDef.fields[fi].discrepancyId >= 0) matchedDiscrepancyIds.Remove(fDef.fields[fi].discrepancyId);
+                    int key = MakeFieldKey(f, fi);
+                    verifiedFieldKeys.Remove(key);
+                    fieldProofLabels.Remove(key);
+                }
+                inspectedSslFiles.Remove(f);
             }
+            CleanAuditStreak = 0;
 
             CurrentFileIndex = waveCheckpointFileIndex;
             FilesAuditedCount = waveCheckpointFileIndex;
@@ -341,7 +352,7 @@ namespace HealthFiles
             IsLanConnected = true;
             IsCryptoKeyPlugged = true;
             IsDisplayCableConnected = true;
-            IsRogueUsbPresent = (waveCheckpointFileIndex >= 6 && !IsRogueUsbRemoved);
+            IsRogueUsbPresent = !IsRogueUsbRemoved;
             FocusTimeRemaining = 0f;
             HydrationTimeRemaining = 0f;
             ClearSightTimeRemaining = 0f;
@@ -358,7 +369,28 @@ namespace HealthFiles
             OnFileChanged?.Invoke(CurrentFile);
         }
 
+        private static int MakeFieldKey(int fileIndex, int fieldIndex) => fileIndex * 16 + fieldIndex;
+
         public bool HasMatchedDiscrepancy(int id) => id >= 0 && matchedDiscrepancyIds.Contains(id);
+
+        public bool HasVerifiedField(int fileIndex, int fieldIndex) =>
+            verifiedFieldKeys.Contains(MakeFieldKey(fileIndex, fieldIndex));
+
+        public string GetFieldProofLabel(int fileIndex, int fieldIndex)
+        {
+            return fieldProofLabels.TryGetValue(MakeFieldKey(fileIndex, fieldIndex), out string lbl) ? lbl : "";
+        }
+
+        public bool HasInspectedSsl(int fileIndex) => inspectedSslFiles.Contains(fileIndex);
+
+        public void RecordSslInspected(int fileIndex)
+        {
+            if (fileIndex < 0) return;
+            if (inspectedSslFiles.Add(fileIndex))
+            {
+                OnShiftStateChanged?.Invoke();
+            }
+        }
 
         public int CountMatchedForCurrentFile()
         {
@@ -370,10 +402,71 @@ namespace HealthFiles
             return count;
         }
 
-        public bool RecordDiscrepancyMatched(int discrepancyId)
+        public int CountCaughtDiscrepanciesForCurrentFile()
+        {
+            int count = 0;
+            AuditFileDef f = CurrentFile;
+            for (int i = 0; i < f.fields.Length; i++)
+            {
+                if (f.fields[i].discrepancyId >= 0 && matchedDiscrepancyIds.Contains(f.fields[i].discrepancyId))
+                    count++;
+            }
+            return count;
+        }
+
+        public int CountVerifiedForCurrentFile()
+        {
+            int count = 0;
+            AuditFileDef f = CurrentFile;
+            for (int i = 0; i < f.fields.Length; i++)
+            {
+                if (HasVerifiedField(f.index, i)) count++;
+            }
+            return count;
+        }
+
+        public int CountCheckableForCurrentFile()
+        {
+            int count = 0;
+            AuditFileDef f = CurrentFile;
+            for (int i = 0; i < f.fields.Length; i++)
+            {
+                if (f.fields[i].IsCheckable) count++;
+            }
+            return count;
+        }
+
+        public int CountCheckedForCurrentFile()
+        {
+            return CountCaughtDiscrepanciesForCurrentFile() + CountVerifiedForCurrentFile();
+        }
+
+        public bool IsFullAuditReadyForCurrentFile()
+        {
+            int checkable = CountCheckableForCurrentFile();
+            return checkable > 0 && CountCheckedForCurrentFile() >= checkable;
+        }
+
+        public bool RecordFieldVerified(int fileIndex, int fieldIndex, string refBadge = null)
+        {
+            if (fileIndex < 0 || fieldIndex < 0) return false;
+            int key = MakeFieldKey(fileIndex, fieldIndex);
+            if (!verifiedFieldKeys.Add(key)) return false;
+            if (!string.IsNullOrEmpty(refBadge)) fieldProofLabels[key] = refBadge;
+            VerifiedFieldsTotal++;
+            Case01AudioSynth.Instance?.PlayVerifyTick();
+            OnShiftStateChanged?.Invoke();
+            return true;
+        }
+
+        public bool RecordDiscrepancyMatched(int discrepancyId, int fileIndex = -1, int fieldIndex = -1, string refBadge = null)
         {
             if (discrepancyId < 0 || matchedDiscrepancyIds.Contains(discrepancyId)) return false;
             matchedDiscrepancyIds.Add(discrepancyId);
+            if (fileIndex >= 0 && fieldIndex >= 0 && !string.IsNullOrEmpty(refBadge))
+            {
+                fieldProofLabels[MakeFieldKey(fileIndex, fieldIndex)] = refBadge;
+            }
             DiscrepanciesLoggedTotal++;
             Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
             OnDiscrepancyMatched?.Invoke(discrepancyId);
@@ -397,17 +490,25 @@ namespace HealthFiles
             if (verdict == file.correctVerdict)
             {
                 FilesAuditedCount++;
+                CleanAuditStreak++;
                 int reqCount = file.requiredDiscrepancyIds.Length;
                 int matchedCount = CountMatchedForCurrentFile();
-                // Award full +6 Reliability for clean VERIFIED files too, or when all contradictions are caught
-                int dhliBonus = (reqCount == 0 || matchedCount >= reqCount) ? 6 : 4;
+                bool fullAuditBonus = IsFullAuditReadyForCurrentFile() && (reqCount == 0 || matchedCount >= reqCount);
+                // Base +6 when all required contradictions caught (or clean VERIFIED file), +4 otherwise, plus optional +2 Full Audit Bonus!
+                int dhliBonus = ((reqCount == 0 || matchedCount >= reqCount) ? 6 : 4) + (fullAuditBonus ? 2 : 0);
+                LastStampHadFullAuditBonus = fullAuditBonus;
+                LastStampDhliAwarded = dhliBonus;
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, dhliBonus);
+                Case01AudioSynth.Instance?.PlayStampSuccess(CleanAuditStreak >= 3 || fullAuditBonus);
+
+                string bonusTag = fullAuditBonus ? " ★ FULL AUDIT!" : "";
+                string streakTag = CleanAuditStreak >= 3 ? $"  •  {CleanAuditStreak}x STREAK" : "";
 
                 if (CurrentFileIndex == 2)
                 {
                     Phase = ShiftPhase.WaitingSupervisorCall1;
                     Case01ThreatController.Instance?.ClearPopupsOnly();
-                    feedback = "WAVE 1 COMPLETE ✓  Supervisor calling on your desk phone (Rules #3 & #4 Update)!";
+                    feedback = $"WAVE 1 COMPLETE ✓ (+{dhliBonus} DHLI{bonusTag})  Supervisor calling on your desk phone!";
                     OnShiftStateChanged?.Invoke();
                     return true;
                 }
@@ -416,7 +517,7 @@ namespace HealthFiles
                 {
                     Phase = ShiftPhase.WaitingSupervisorCall2;
                     Case01ThreatController.Instance?.ClearPopupsOnly();
-                    feedback = "WAVE 2 COMPLETE ✓  Urgent Supervisor call on your desk phone!";
+                    feedback = $"WAVE 2 COMPLETE ✓ (+{dhliBonus} DHLI{bonusTag})  Urgent Supervisor call on your desk phone!";
                     OnShiftStateChanged?.Invoke();
                     return true;
                 }
@@ -425,7 +526,7 @@ namespace HealthFiles
                 {
                     Phase = ShiftPhase.ShiftCompleted;
                     Case01ThreatController.Instance?.ClearAllThreats();
-                    feedback = "ALL 9 FILES AUDITED! Step back and confront Alex on the Desk Phone!";
+                    feedback = $"ALL 9 FILES AUDITED! (+{dhliBonus} DHLI{bonusTag})  Step back and confront Alex on the Desk Phone!";
                     OnShiftStateChanged?.Invoke();
                     OnShiftCompleted?.Invoke();
                     MissionManager.Instance?.CompleteAlexBlogInspection();
@@ -433,7 +534,7 @@ namespace HealthFiles
                 }
 
                 CurrentFileIndex++;
-                feedback = $"[{FormatVerdict(verdict)}] ACCEPTED ✓ (+{dhliBonus} Reliability) — Loading {CurrentFile.code}...";
+                feedback = $"[{FormatVerdict(verdict)}] ACCEPTED ✓ (+{dhliBonus} DHLI{bonusTag}{streakTag}) — Loading {CurrentFile.code}...";
                 Case01DesktopApps.Instance?.OnShiftBeat(CurrentFileIndex, CurrentWave);
                 OnShiftStateChanged?.Invoke();
                 OnFileChanged?.Invoke(CurrentFile);
@@ -441,6 +542,9 @@ namespace HealthFiles
             }
             else
             {
+                CleanAuditStreak = 0;
+                LastStampHadFullAuditBonus = false;
+                LastStampDhliAwarded = 0;
                 Citations++;
                 TotalCitationsIssued++;
                 PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 8);
@@ -549,15 +653,57 @@ namespace HealthFiles
             OnShiftStateChanged?.Invoke();
         }
 
+        public void SetInitialPoweredOffState()
+        {
+            IsPcPoweredOn = false;
+            IsPcBooting = false;
+            OnHardwareStateChanged?.Invoke();
+            OnShiftStateChanged?.Invoke();
+        }
+
+        public void SetPcPoweredOn(bool poweredOn)
+        {
+            if (IsPcPoweredOn == poweredOn) return;
+            IsPcPoweredOn = poweredOn;
+            OnHardwareStateChanged?.Invoke();
+            OnShiftStateChanged?.Invoke();
+        }
+
+        public void SetPcBooting(bool booting)
+        {
+            if (IsPcBooting == booting) return;
+            IsPcBooting = booting;
+            OnHardwareStateChanged?.Invoke();
+            OnShiftStateChanged?.Invoke();
+        }
+
+        public void ForcePcOnline()
+        {
+            IsPcPoweredOn = true;
+            IsPcBooting = false;
+            OnHardwareStateChanged?.Invoke();
+            OnShiftStateChanged?.Invoke();
+        }
+
         public bool RemoveRogueUsb()
         {
             if (!IsRogueUsbPresent || IsRogueUsbRemoved) return false;
             IsRogueUsbPresent = false;
             IsRogueUsbRemoved = true;
-            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 8);
-            Case01DesktopApps.Instance?.AppendCaseNote("HARDWARE: Confiscated unauthorized Rogue BadUSB dongle from PC Tower!");
-            Case01DesktopApps.Instance?.PushCustomChatLine("<color=#67E8F9><b>[IT · Marco]:</b></color> Nice catch on that physical BadUSB dongle! Someone must have slipped it into Tower 12 during lunch.");
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 10);
+            Case01DesktopApps.Instance?.AppendCaseNote("HARDWARE: Removed unauthorized Unknown USB Device from USB-2 — Adware pop-up rate cut by 50%!");
+            Case01DesktopApps.Instance?.PushCustomChatLine("<color=#67E8F9><b>[IT · Marco]:</b></color> Wait — someone planted an unauthorized USB dongle in Tower 12?! Nice eyes catching that! Adware traffic just dropped by 50%.");
             OnHardwareStateChanged?.Invoke();
+            OnShiftStateChanged?.Invoke();
+            return true;
+        }
+
+        public bool ActivateWellLitOfficeBonus()
+        {
+            if (HasUsedWellLitBuff) return false;
+            HasUsedWellLitBuff = true;
+            ClearSightTimeRemaining = Mathf.Max(ClearSightTimeRemaining, OneInGameHourSeconds);
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 3);
             OnShiftStateChanged?.Invoke();
             return true;
         }
@@ -638,32 +784,69 @@ namespace HealthFiles
         {
             if (!IsShiftRunning && !HasPendingSupervisorCall)
             {
-                return (false, "Investigator: \"Fresh espresso! Start the Case 01 Monitor audit to use Caffeine Focus.\"");
-            }
-            if (IsFocusActive)
-            {
-                return (false, $"Caffeine Focus already active ({Mathf.CeilToInt(FocusTimeRemaining)}s left)!");
-            }
-            if (FocusCooldownRemaining > 0.5f)
-            {
-                if (HasSpareEspressoPod)
-                {
-                    HasSpareEspressoPod = false;
-                    FocusCooldownRemaining = 0f;
-                    MissionManager.Instance?.NotifyStatus("Used Spare Espresso Pod from Drawer B-03 — instant Caffeine Focus!");
-                }
-                else
-                {
-                    return (false, $"Espresso machine reheating — Focus ready in {Mathf.CeilToInt(FocusCooldownRemaining)}s.");
-                }
+                return (false, "Investigator: \"Fresh Italian espresso! Start the Case 01 Monitor audit to use Caffeine Focus.\"");
             }
 
-            FocusTimeRemaining = FocusDurationSec;
-            FocusCooldownRemaining = FocusCooldownSec;
-            Case01AudioSynth.Instance?.PlayFocusBoost();
-            OnFocusChanged?.Invoke(true);
+            float dur = OneInGameHourSeconds;
+            int durSec = Mathf.RoundToInt(dur);
+
+            if (!HasUsedCoffeeMug)
+            {
+                if (IsFocusActive)
+                {
+                    return (false, $"Caffeine Focus already active ({Mathf.CeilToInt(FocusTimeRemaining)}s left)!");
+                }
+                HasUsedCoffeeMug = true;
+                FocusTimeRemaining = dur;
+                Case01AudioSynth.Instance?.PlayFocusBoost();
+                OnFocusChanged?.Invoke(true);
+                OnShiftStateChanged?.Invoke();
+                return (true, $"☕ CAFFEINE FOCUS ACTIVE ({durSec}s = 1h): Clock slowed 0.4× & pop-ups paused! (Mug emptied)");
+            }
+
+            if (HasPocketCoffeeInInventory && !HasUsedPocketCoffee)
+            {
+                if (IsFocusActive)
+                {
+                    return (false, $"Caffeine Focus already active ({Mathf.CeilToInt(FocusTimeRemaining)}s left) — save your Pocket Coffee for after!");
+                }
+                HasPocketCoffeeInInventory = false;
+                HasUsedPocketCoffee = true;
+                FocusTimeRemaining = dur;
+                Case01AudioSynth.Instance?.PlayFocusBoost();
+                OnFocusChanged?.Invoke(true);
+                OnShiftStateChanged?.Invoke();
+                return (true, $"🍫 POCKET COFFEE FOCUS ({durSec}s = 1h): Liquid espresso boost! Clock 0.4× & pop-ups paused!");
+            }
+
+            return (false, "Coffee mug is empty! (One-time Caffeine Focus already used this shift.)");
+        }
+
+        public (bool activated, string message) ActivateOrPocketCoffeeFromDrawer()
+        {
+            if (HasUsedPocketCoffee || HasPocketCoffeeInInventory)
+            {
+                return (false, "Pocket Coffee already taken from Drawer B-03.");
+            }
+
+            float dur = OneInGameHourSeconds;
+            int durSec = Mathf.RoundToInt(dur);
+
+            if ((IsShiftRunning || HasPendingSupervisorCall) && !IsFocusActive)
+            {
+                HasUsedPocketCoffee = true;
+                FocusTimeRemaining = dur;
+                Case01AudioSynth.Instance?.PlayFocusBoost();
+                Case01DesktopApps.Instance?.AppendCaseNote($"DRAWER B-03: Ate Pocket Coffee — 2nd Caffeine Focus ({durSec}s = 1h) activated!");
+                OnFocusChanged?.Invoke(true);
+                OnShiftStateChanged?.Invoke();
+                return (true, $"🍫 ATE POCKET COFFEE ({durSec}s = 1h): 2nd Caffeine Focus active — clock 0.4× & pop-ups paused!");
+            }
+
+            HasPocketCoffeeInInventory = true;
+            Case01DesktopApps.Instance?.AppendCaseNote("DRAWER B-03: Stashed Pocket Coffee (click Coffee Mug once empty for a 2nd 1h Caffeine Focus!).");
             OnShiftStateChanged?.Invoke();
-            return (true, "☕ CAFFEINE FOCUS ACTIVE (20s): Shift clock slowed 0.4x & pop-ups paused!");
+            return (true, "🍫 Found Pocket Coffee (liquid espresso chocolates)! Click your Desk Coffee Mug when empty for a 2nd 1h Caffeine Focus.");
         }
 
         public (bool activated, string message) ActivateWaterHydration()
@@ -672,56 +855,43 @@ namespace HealthFiles
             {
                 return (false, "Investigator: \"Stay hydrated — actual medical advice, 100% peer-reviewed.\"");
             }
-            if (IsHydrationActive)
+            if (HasUsedWaterBuff)
             {
-                return (false, $"Hydration Clarity already active ({Mathf.CeilToInt(HydrationTimeRemaining)}s left)!");
-            }
-            if (HydrationCooldownRemaining > 0.5f)
-            {
-                return (false, $"Water cooler refilling — ready in {Mathf.CeilToInt(HydrationCooldownRemaining)}s.");
+                return (false, "Hydration Clarity already used this shift (1× per shift).");
             }
 
-            HydrationTimeRemaining = HydrationDurationSec;
-            HydrationCooldownRemaining = HydrationCooldownSec;
-            string bonusNote = "";
-            if (!claimedWaterBonus)
-            {
-                claimedWaterBonus = true;
-                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 3);
-                bonusNote = " (+3 Nav DHLI)";
-            }
+            float dur = OneInGameHourSeconds;
+            int durSec = Mathf.RoundToInt(dur);
+            HasUsedWaterBuff = true;
+            HydrationTimeRemaining = dur;
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 3);
             Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
             OnShiftStateChanged?.Invoke();
-            return (true, $"💧 HYDRATION CLARITY (30s): Pop-ups -30% & +4s Breach time{bonusNote}!");
+            return (true, $"💧 HYDRATION CLARITY ({durSec}s = 1h): Pop-ups -30% & +4s Breach time (+3 Nav DHLI)!");
         }
 
         public (bool activated, string message) ActivateWindowEyeBreak()
         {
-            if (!IsShiftRunning && !HasPendingSupervisorCall)
+            if (HasUsedWindowBuff)
             {
-                return (false, "Investigator: \"Five floors up, sunshine and drifting clouds — good way to rest your eyes.\"");
-            }
-            if (IsClearSightActive)
-            {
-                return (false, $"20-20-20 Eye Break already active ({Mathf.CeilToInt(ClearSightTimeRemaining)}s left)!");
-            }
-            if (ClearSightCooldownRemaining > 0.5f)
-            {
-                return (false, $"Eyes already rested — next 20-20-20 break in {Mathf.CeilToInt(ClearSightCooldownRemaining)}s.");
+                return (false, "You already took your 20-20-20 scenic eye break this shift.");
             }
 
-            ClearSightTimeRemaining = ClearSightDurationSec;
-            ClearSightCooldownRemaining = ClearSightCooldownSec;
-            string bonusNote = "";
-            if (!claimedWindowBonus)
-            {
-                claimedWindowBonus = true;
-                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 3);
-                bonusNote = " (+3 Reliability DHLI)";
-            }
+            HasUsedWindowBuff = true;
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 3);
             Case01AudioSynth.Instance?.PlayFocusBoost();
+
+            if (!IsShiftRunning && !HasPendingSupervisorCall)
+            {
+                OnShiftStateChanged?.Invoke();
+                return (true, "👁 Enjoyed the Milan skyline! (+3 Reliability DHLI — one-time eye break used)");
+            }
+
+            float dur = OneInGameHourSeconds;
+            int durSec = Mathf.RoundToInt(dur);
+            ClearSightTimeRemaining = Mathf.Max(ClearSightTimeRemaining, dur);
             OnShiftStateChanged?.Invoke();
-            return (true, $"👁 20-20-20 EYE BREAK (25s): Clear Sight Binder Hints & calmer clock{bonusNote}!");
+            return (true, $"👁 20-20-20 EYE BREAK ({durSec}s = 1h): Clear Sight Binder Hints & calmer clock (+3 Reliability DHLI)!");
         }
 
         public void GrantBreachCheatCard()
@@ -735,14 +905,7 @@ namespace HealthFiles
 
         public void GrantSpareEspressoPod()
         {
-            if (HasSpareEspressoPod) return;
-            HasSpareEspressoPod = true;
-            if (FocusCooldownRemaining > 0.5f && !IsFocusActive && (IsShiftRunning || HasPendingSupervisorCall))
-            {
-                FocusCooldownRemaining = 0f;
-            }
-            Case01DesktopApps.Instance?.AppendCaseNote("DRAWER B-03: Found Spare Espresso Pod (bypasses 1 Caffeine Focus cooldown!).");
-            OnShiftStateChanged?.Invoke();
+            ActivateOrPocketCoffeeFromDrawer();
         }
 
         public string ComputeGrade()

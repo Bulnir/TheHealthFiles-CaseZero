@@ -116,7 +116,7 @@ namespace HealthFiles
                 body =
                     "Investigator,\n\n" +
                     "You were hired as a Grade III Cyber-Literacy Specialist because you supposedly handle pressure well. " +
-                    "Audit all 9 incoming VitaPulse cases via HealthFind before 17:00.\n\n" +
+                    "Audit all 9 incoming VitaPulse cases via HealthFind before 18:00.\n\n" +
                     "Yes, the Sandbox browser is noisy—I froze IT's firewall upgrade this quarter so Floor 5 executive renovations stay on budget. " +
                     "Watch for lookalike domains in search results and do not embarrass my division.\n\n" +
                     "— Dir. Elena Ferretti, DHIO Milan"

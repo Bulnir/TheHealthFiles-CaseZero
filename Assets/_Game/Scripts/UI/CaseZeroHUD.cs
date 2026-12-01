@@ -22,6 +22,8 @@ namespace HealthFiles
     /// </summary>
     public class CaseZeroHUD : MonoBehaviour
     {
+        public static CaseZeroHUD Instance { get; private set; }
+
         private Font uiFont;
         private Font headingFont;
         private Font monoFont;
@@ -79,6 +81,7 @@ namespace HealthFiles
 
         // Modals (WP3)
         private GameObject modalBackdrop;
+        private GameObject onboardingBackdropObj;
         private GameObject welcomePanel;
         private GameObject onboardingPanel;
         private readonly int[] onboardingAnswers = { 0, 0, 0 }; // 0=Unselected, 1=Low, 2=Medium, 3=High
@@ -236,6 +239,7 @@ namespace HealthFiles
 
         private void Awake()
         {
+            Instance = this;
             Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             uiFont = LoadBestFont(new[] { "Segoe UI", "Calibri", "Helvetica Neue", "Arial" }, 14, fallback);
             headingFont = LoadBestFont(new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, 22, uiFont);
@@ -277,6 +281,7 @@ namespace HealthFiles
                 MissionManager.Instance.OnPhoneCallRequested += HandlePhoneCallRequested;
                 MissionManager.Instance.OnMailLogOpened += OpenMailLogModal;
                 MissionManager.Instance.OnAlexLetterOpened += OpenAlexLetterModal;
+                MissionManager.Instance.OnExtraLetterOpened += OpenExtraCitizenLetterModal;
                 MissionManager.Instance.OnBookOpened += OpenBookReader;
                 MissionManager.Instance.OnPrinterJamOpened += OpenPrinterJamModal;
                 MissionManager.Instance.OnObjectionSplash += TriggerObjectionSplash;
@@ -324,10 +329,7 @@ namespace HealthFiles
             PolishMainMenuOverlay();
             PolishBookshelfVisuals();
 
-            if (modalBackdrop != null) modalBackdrop.SetActive(true);
-            welcomePanel.SetActive(true);
-            AnimateModalPopIn(welcomePanel);
-            SyncModalLock();
+            OpenOnboardingModal(fromPause: false);
         }
 
         private void Update()
@@ -338,6 +340,7 @@ namespace HealthFiles
                 (Case01WorkstationUI.Instance != null && Case01WorkstationUI.Instance.IsOpen) ||
                 (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) ||
                 (DayTransitionController.Instance != null && DayTransitionController.Instance.IsPlaying) ||
+                (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
                 Case01DesktopOS.LastEscapeConsumedFrame == Time.frameCount)
             {
                 return;
@@ -436,6 +439,7 @@ namespace HealthFiles
                 MissionManager.Instance.OnPhoneCallRequested -= HandlePhoneCallRequested;
                 MissionManager.Instance.OnMailLogOpened -= OpenMailLogModal;
                 MissionManager.Instance.OnAlexLetterOpened -= OpenAlexLetterModal;
+                MissionManager.Instance.OnExtraLetterOpened -= OpenExtraCitizenLetterModal;
                 MissionManager.Instance.OnBookOpened -= OpenBookReader;
                 MissionManager.Instance.OnPrinterJamOpened -= OpenPrinterJamModal;
                 MissionManager.Instance.OnObjectionSplash -= TriggerObjectionSplash;
@@ -484,6 +488,7 @@ namespace HealthFiles
         private void SyncModalLock()
         {
             bool anyOpen =
+                (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
                 (welcomePanel != null && welcomePanel.activeSelf) ||
                 (onboardingPanel != null && onboardingPanel.activeSelf) ||
                 (caseCompletePanel != null && caseCompletePanel.activeSelf) ||
@@ -507,6 +512,7 @@ namespace HealthFiles
             interrogationActive = false;
             StopActiveSpeech();
             if (modalBackdrop != null) modalBackdrop.SetActive(false);
+            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
             if (welcomePanel != null) welcomePanel.SetActive(false);
             if (onboardingPanel != null) onboardingPanel.SetActive(false);
             if (caseCompletePanel != null) caseCompletePanel.SetActive(false);
@@ -693,18 +699,21 @@ namespace HealthFiles
 
             if (pauseNextObjectiveText != null)
             {
-                string nextTip = st switch
-                {
-                    MissionState.Prologue_SupervisorCall => "Answer the ringing phone.",
-                    MissionState.Prologue_FindManual => "Turn Right (►) → Open the Manual on the Bookcase.",
-                    MissionState.Alex_AnswerFirstCall => "Answer Alex Moretti's call.",
-                    MissionState.Alex_FindHiddenLetter => "Check Mail Log → Turn Left (◄) to Drawer B-02.",
-                    MissionState.Alex_InspectBlogAndPolicy => "Click the 3D Monitor → Use HealthBrowser on screen.",
-                    MissionState.Alex_ObjectionCall => "Call Alex back & hit OBJECTION!",
-                    MissionState.Alex_PinPolicyClause => "Turn Left (◄) to Cork Board → Pin Section 4.2.",
-                    MissionState.Sofia_Ready => "Answer Sofia's call (Case 02).",
-                    _ => MissionManager.GetObjectiveText(st)
-                };
+                string introObj = Day1IntroController.Instance?.GetActiveIntroObjective();
+                string nextTip = !string.IsNullOrEmpty(introObj)
+                    ? introObj
+                    : st switch
+                    {
+                        MissionState.Prologue_SupervisorCall => "Answer the ringing phone.",
+                        MissionState.Prologue_FindManual => "Turn Right (►) → Open the Manual on the Bookcase.",
+                        MissionState.Alex_AnswerFirstCall => "Answer Alex Moretti's call.",
+                        MissionState.Alex_FindHiddenLetter => "Check Mail Log → Turn Left (◄) to Drawer B-02.",
+                        MissionState.Alex_InspectBlogAndPolicy => "Click the 3D Monitor → Use HealthBrowser on screen.",
+                        MissionState.Alex_ObjectionCall => "Call Alex back & hit OBJECTION!",
+                        MissionState.Alex_PinPolicyClause => "Turn Left (◄) to Cork Board → Pin Section 4.2.",
+                        MissionState.Sofia_Ready => "Answer Sofia's call (Case 02).",
+                        _ => MissionManager.GetObjectiveText(st)
+                    };
                 pauseNextObjectiveText.text = $"<b>NEXT:</b>  {nextTip}";
             }
 
@@ -721,9 +730,27 @@ namespace HealthFiles
             }
         }
 
+        public void RefreshIntroState()
+        {
+            SyncModalLock();
+            RefreshObjectiveDisplay();
+        }
+
+        public void RefreshObjectiveDisplay()
+        {
+            MissionState st = MissionManager.Instance != null ? MissionManager.Instance.CurrentState : MissionState.Prologue_SupervisorCall;
+            HandleMissionChanged(st, "");
+        }
+
         private void HandleMissionChanged(MissionState state, string _)
         {
             if (objectiveText == null) return;
+            string introObj = Day1IntroController.Instance?.GetActiveIntroObjective();
+            if (!string.IsNullOrEmpty(introObj))
+            {
+                objectiveText.text = $"<color=#FDE047>[INTRO]</color>  {introObj}";
+                return;
+            }
             objectiveText.text = state switch
             {
                 MissionState.Prologue_SupervisorCall => "<color=#80D8FF>[1/7]</color>  Answer the ringing Office Phone",
@@ -1640,7 +1667,7 @@ namespace HealthFiles
             raw.texture = CreateLinedLegalPadTexture();
             raw.raycastTarget = false;
 
-            Text hdr = CreateText(padBg.transform, "DeskPadHdr", "Mail Delivery Log — Archive", 42, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
+            Text hdr = CreateText(padBg.transform, "DeskPadHdr", "Daily Mailroom Register — Room 504", 36, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
             if (handwritingFont != null) hdr.font = handwritingFont;
             hdr.fontStyle = FontStyle.Bold;
             RectTransform hRt = hdr.GetComponent<RectTransform>();
@@ -1649,14 +1676,15 @@ namespace HealthFiles
 
             Text body = CreateText(padBg.transform, "DeskPadBody",
                 "Filing Cabinet (left wall):\n\n" +
-                "•  Drawer B-01 (Top)\n" +
-                "    old 2023 office receipts\n\n" +
-                "<color=#961C1C>★  Drawer B-02 (Middle) — URGENT!</color>\n" +
-                "<color=#961C1C>    A. Moretti — Yellow Envelope</color>\n" +
-                "    (VitaPulse blog allegations)\n\n" +
-                "•  Drawer B-03 (Bottom)\n" +
-                "    blank intake forms",
-                36, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
+                "•  Drawer B-01 (Top) — IT & Archive\n" +
+                "    2023–25 audit binders & spares\n\n" +
+                "<color=#961C1C>★  Drawer B-02 (Middle) — Citizen Mail (3)</color>\n" +
+                "    1. G. Bianchi (Milan) — Public Inquiry\n" +
+                "<color=#961C1C>    2. A. Moretti — App Privacy Tip ★</color>\n" +
+                "    3. C. Bellini (Bergamo) — Wellness Tip\n\n" +
+                "•  Drawer B-03 (Bottom) — Desk Supplies\n" +
+                "    stationery, notes & snacks",
+                31, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
             if (handwritingFont != null) body.font = handwritingFont;
             body.lineSpacing = 1.15f;
             RectTransform bRt = body.GetComponent<RectTransform>();
@@ -1749,6 +1777,46 @@ namespace HealthFiles
             alexLetterModalPanel.SetActive(true);
             StartCoroutine(LiftClipboardFromBottomRoutine(alexLetterModalPanel.GetComponent<RectTransform>()));
             SyncModalLock();
+        }
+
+        private void OpenExtraCitizenLetterModal(string letterId)
+        {
+            if (letterId == "cabinet_letter_citizen_funny")
+            {
+                OpenDocModal(
+                    "Citizen Inquiry #114  •  G. Bianchi (Milan)",
+                    "FROM: Giuseppe Bianchi, Via Padova 88, Milano\n" +
+                    "TO: Digital Health Investigation Office (DHIO)\n" +
+                    "SUBJECT: Urgent Microwave & Wi-Fi Vitamin Radiation\n" +
+                    "──────────────────────────────────────────\n\n" +
+                    "Dear Officials,\n\n" +
+                    "My nephew sent me a video claiming that heating minestrone in the microwave " +
+                    "\"steals the Wi-Fi password and turns carrots into 5G antennas.\"\n\n" +
+                    "I unplugged my router while eating soup last night, yet my knee still hurts " +
+                    "when it rains. Can your agency verify if minestrone needs a VPN?\n\n" +
+                    "Respectfully,\n" +
+                    "Giuseppe B.\n\n" +
+                    "──────────────────────────────────────────\n" +
+                    "[MAILROOM NOTE: Non-urgent inquiry — microwave cooking does NOT emit ionizing radiation or read Wi-Fi passwords.]");
+            }
+            else if (letterId == "cabinet_letter_citizen_detox")
+            {
+                OpenDocModal(
+                    "Citizen Wellness Tip #119  •  C. Bellini (Bergamo)",
+                    "FROM: Chiara Bellini, Bergamo\n" +
+                    "TO: Digital Health Investigation Office (DHIO)\n" +
+                    "SUBJECT: 'Quantum Lemon Water' Paid Telegram Group\n" +
+                    "──────────────────────────────────────────\n\n" +
+                    "Hello Investigators,\n\n" +
+                    "A wellness coach on social media is selling €79 bottles of \"Magnetized Quantum Lemon Water\" " +
+                    "that supposedly detoxes your liver in 20 minutes if you hold your phone near the glass.\n\n" +
+                    "When I asked for their clinical study, they blocked me and sent a coupon code. " +
+                    "Thought your team should add them to your watch list!\n\n" +
+                    "Best regards,\n" +
+                    "Chiara Bellini\n\n" +
+                    "──────────────────────────────────────────\n" +
+                    "[MAILROOM NOTE: Logged for future Sofia / Consumer Misinformation review.]");
+            }
         }
 
         private void OpenDocModal(string title, string body)
@@ -2280,7 +2348,7 @@ namespace HealthFiles
             padImg.raycastTarget = false;
 
             // Handwritten header on top margin
-            Text hdrTxt = CreateText(paper, "PadHeader", "Mail Delivery Log  —  Archive Notes", 20, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
+            Text hdrTxt = CreateText(paper, "PadHeader", "Daily Mailroom Register  —  Room 504", 19, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
             if (handwritingFont != null) hdrTxt.font = handwritingFont;
             hdrTxt.fontStyle = FontStyle.Bold;
             RectTransform hRt = hdrTxt.GetComponent<RectTransform>();
@@ -2291,16 +2359,17 @@ namespace HealthFiles
             // Handwritten ballpoint ink notes aligned to the left red margin!
             Text bodyTxt = CreateText(paper, "PadNotes",
                 "Filing Cabinet (left wall):\n\n" +
-                "•  Drawer B-01 (Top)\n" +
-                "    old 2023 office receipts\n\n" +
-                "<color=#961C1C>★  Drawer B-02 (Middle)  —  URGENT!</color>\n" +
-                "<color=#961C1C>    A. Moretti — Yellow Envelope</color>\n" +
-                "    (VitaPulse blog allegations)\n\n" +
-                "•  Drawer B-03 (Bottom)\n" +
-                "    blank intake forms\n\n" +
+                "•  Drawer B-01 (Top) — IT & Archive\n" +
+                "    2023–25 audit binders & spares\n\n" +
+                "<color=#961C1C>★  Drawer B-02 (Middle) — Citizen Mail (3)</color>\n" +
+                "    1. G. Bianchi (Milan) — Public Inquiry\n" +
+                "<color=#961C1C>    2. A. Moretti — App Privacy Tip ★</color>\n" +
+                "    3. C. Bellini (Bergamo) — Wellness Tip\n\n" +
+                "•  Drawer B-03 (Bottom) — Desk Supplies\n" +
+                "    stationery, archive notes & snacks\n\n" +
                 "<i>Note to self: turn left (◄), open B-02\n" +
-                "and grab Alex's envelope!</i>",
-                17, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
+                "to review incoming citizen letters!</i>",
+                16, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
             if (handwritingFont != null) bodyTxt.font = handwritingFont;
             bodyTxt.lineSpacing = 1.12f;
             RectTransform bRt = bodyTxt.GetComponent<RectTransform>();
@@ -2672,6 +2741,8 @@ namespace HealthFiles
             }
             RefreshOnboardingButtons();
             if (modalBackdrop != null) modalBackdrop.SetActive(true);
+            bool showThemedBg = !fromPause && (Day1IntroController.Instance == null || !Day1IntroController.Instance.HasStartedIntro);
+            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(showThemedBg);
             onboardingPanel.SetActive(true);
             AnimateModalPopIn(onboardingPanel);
             SyncModalLock();
@@ -2679,6 +2750,8 @@ namespace HealthFiles
 
         private void BuildOnboardingModal(Transform parent)
         {
+            BuildOnboardingThemedBackdrop(parent);
+
             RectTransform modal = CreatePanel(parent, "OnboardingModal", PaperBase, raycast: true);
             AddSubtleBorder(modal.gameObject, PaperBorder);
             modal.anchorMin = new Vector2(0.18f, 0.12f); modal.anchorMax = new Vector2(0.82f, 0.88f);
@@ -2889,7 +2962,18 @@ namespace HealthFiles
                 {
                     onboardingPanel.SetActive(false);
                     if (modalBackdrop != null) modalBackdrop.SetActive(false);
-                    SyncModalLock();
+                    if (Day1IntroController.Instance != null && !Day1IntroController.Instance.HasStartedIntro)
+                    {
+                        Day1IntroController.Instance.PlayMorningArrivalIntro(() =>
+                        {
+                            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        });
+                    }
+                    else
+                    {
+                        if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        SyncModalLock();
+                    }
                 }
             }, InkPrimary);
             onboardingBackBtnText = backBtn.GetComponentInChildren<Text>();
@@ -2924,7 +3008,18 @@ namespace HealthFiles
                 {
                     onboardingPanel.SetActive(false);
                     if (modalBackdrop != null) modalBackdrop.SetActive(false);
-                    SyncModalLock();
+                    if (Day1IntroController.Instance != null && !Day1IntroController.Instance.HasStartedIntro)
+                    {
+                        Day1IntroController.Instance.PlayMorningArrivalIntro(() =>
+                        {
+                            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        });
+                    }
+                    else
+                    {
+                        if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        SyncModalLock();
+                    }
                 }
             }, PaperWhite);
             onboardingSaveBtn = saveBtn;
@@ -3687,6 +3782,81 @@ namespace HealthFiles
             txt.raycastTarget = false;
 
             return btn;
+        }
+
+        private void BuildOnboardingThemedBackdrop(Transform parent)
+        {
+            GameObject bgObj = new GameObject("OnboardingThemedBackdrop");
+            bgObj.transform.SetParent(parent, false);
+            RectTransform bgRt = bgObj.AddComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero; bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+
+            RawImage raw = bgObj.AddComponent<RawImage>();
+            raw.texture = CreateOnboardingWallpaperTexture();
+            raw.color = Color.white;
+            raw.raycastTarget = true;
+
+            RectTransform topRule = CreatePanel(bgObj.transform, "TopGoldRule", new Color(0.78f, 0.72f, 0.61f, 0.30f), raycast: false, rounded: false);
+            topRule.anchorMin = new Vector2(0.06f, 0.935f); topRule.anchorMax = new Vector2(0.94f, 0.935f);
+            topRule.sizeDelta = new Vector2(0f, 1.5f);
+
+            Text hdr = CreateText(bgObj.transform, "IntakeTopHdr",
+                "DIGITAL HEALTH INVESTIGATION OFFICE  •  PERSONNEL INTAKE & CLEARANCE",
+                12, new Color(0.784f, 0.725f, 0.608f, 0.92f), TextAnchor.MiddleCenter, false);
+            hdr.fontStyle = FontStyle.Bold;
+            RectTransform hRt = hdr.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.08f, 0.94f); hRt.anchorMax = new Vector2(0.92f, 0.985f);
+            hRt.offsetMin = Vector2.zero; hRt.offsetMax = Vector2.zero;
+
+            RectTransform botRule = CreatePanel(bgObj.transform, "BotGoldRule", new Color(0.49f, 0.56f, 0.64f, 0.25f), raycast: false, rounded: false);
+            botRule.anchorMin = new Vector2(0.06f, 0.065f); botRule.anchorMax = new Vector2(0.94f, 0.065f);
+            botRule.sizeDelta = new Vector2(0f, 1.5f);
+
+            Text ftr = CreateText(bgObj.transform, "IntakeBotFtr",
+                "MILAN HQ  •  FLOOR 5  •  ROOM 504 ASSIGNMENT",
+                11, new Color(0.486f, 0.557f, 0.639f, 0.90f), TextAnchor.MiddleCenter, false);
+            RectTransform fRt = ftr.GetComponent<RectTransform>();
+            fRt.anchorMin = new Vector2(0.08f, 0.015f); fRt.anchorMax = new Vector2(0.92f, 0.06f);
+            fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
+
+            onboardingBackdropObj = bgObj;
+            onboardingBackdropObj.SetActive(false);
+        }
+
+        private static Texture2D CreateOnboardingWallpaperTexture()
+        {
+            const int w = 512;
+            const int h = 288;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color cornerCol = new Color(0.035f, 0.075f, 0.118f, 1f); // #09131E
+            Color centerCol = new Color(0.075f, 0.149f, 0.220f, 1f); // #132638
+            Color gridCol   = new Color(0.220f, 0.741f, 0.973f, 0.045f);
+            Color[] pixels = new Color[w * h];
+
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y / (float)(h - 1)) * 2f - 1f;
+                bool isGridY = (y % 32) == 0;
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (x / (float)(w - 1)) * 2f - 1f;
+                    float radial = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx * 0.72f + ny * ny * 0.95f));
+                    Color c = Color.Lerp(cornerCol, centerCol, radial * radial);
+                    if (isGridY || (x % 32) == 0)
+                    {
+                        c = Color.Lerp(c, new Color(gridCol.r, gridCol.g, gridCol.b, 1f), gridCol.a);
+                    }
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
         }
     }
 }

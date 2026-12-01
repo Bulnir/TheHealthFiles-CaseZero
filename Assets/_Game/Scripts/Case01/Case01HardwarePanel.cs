@@ -27,10 +27,12 @@ namespace HealthFiles
 
         public bool IsOpen { get; private set; }
         public bool IsRebooting => isRebooting;
+        public bool IsPoweringOn => isPoweringOn;
         public event Action<bool> OnHardwarePanelVisibilityChanged;
 
         private GameObject pcTower;
         private Collider towerOuterCollider;
+        private InteractableObject towerInteractable;
         private Renderer towerPowerLedRenderer;
         private GameObject rearAssemblyRoot;
         private Light rearInspectionLight;
@@ -62,6 +64,9 @@ namespace HealthFiles
         private InteractableObject cryptoInteractable;
 
         private GameObject rogueUsbObj;
+        private Transform roguePlugTransform;
+        private Vector3 roguePlugInLocalPos;
+        private float rogueAnimT = 1f;
         private Renderer rogueUsbLed;
 
         private Transform audioPlugTransform;
@@ -72,6 +77,9 @@ namespace HealthFiles
         private InteractableObject audioInteractable;
 
         private Transform psuRockerTransform;
+        private Transform psuPlugTransform;
+        private Vector3 psuPlugInLocalPos;
+        private float psuAnimT = 1f;
         private LineRenderer psuCableLine;
         private Transform psuCableAnchor;
         private InteractableObject psuInteractable;
@@ -79,7 +87,9 @@ namespace HealthFiles
         private Vector3 bundleDropWorldPos;
         private readonly List<Material> runtimeMaterials = new List<Material>();
         private float blinkTimer;
+        private float currentFanSpeed = 320f;
         private bool isRebooting;
+        private bool isPoweringOn;
         private bool assemblyBuilt;
 
         private void Awake()
@@ -99,6 +109,7 @@ namespace HealthFiles
             {
                 EnsureTowerFrontAligned(pcTower);
                 towerOuterCollider = pcTower.GetComponent<Collider>();
+                towerInteractable = pcTower.GetComponent<InteractableObject>();
 
                 GameObject led = GameObject.Find("PC_PowerLED");
                 if (led != null)
@@ -109,6 +120,16 @@ namespace HealthFiles
                 }
 
                 BuildRear3DAssembly();
+
+                if (Case01ShiftManager.Instance != null)
+                {
+                    if (!Case01ShiftManager.Instance.IsPcPoweredOn)
+                    {
+                        psuAnimT = 0f;
+                        currentFanSpeed = 0f;
+                    }
+                    rogueAnimT = Case01ShiftManager.Instance.IsRogueUsbPresent ? 1f : 0f;
+                }
             }
 
             if (Case01ShiftManager.Instance != null)
@@ -149,6 +170,7 @@ namespace HealthFiles
             if (!assemblyBuilt) return;
 
             var sm = Case01ShiftManager.Instance;
+            bool pcPowered = sm == null || sm.IsPcPoweredOn;
             bool lanOn = sm == null || sm.IsLanConnected;
             bool hdmiOn = sm == null || sm.IsDisplayCableConnected;
             bool cryptoOn = sm == null || sm.IsCryptoKeyPlugged;
@@ -156,13 +178,15 @@ namespace HealthFiles
             bool c2Locked = sm != null && sm.IsC2NetworkLocked;
             bool audioOn = SoundManager.Instance == null || !SoundManager.Instance.IsMuted;
 
-            // Spin rear 120mm exhaust fan smoothly unless rebooting
-            if (fanBladesTransform != null && !isRebooting)
-            {
-                fanBladesTransform.Rotate(Vector3.right, 320f * Time.unscaledDeltaTime, Space.Self);
-            }
-
             float dt = Time.unscaledDeltaTime;
+
+            // Smooth spin-up/down of rear 120mm exhaust fan
+            float targetFanSpeed = (pcPowered && !isRebooting) ? 320f : 0f;
+            currentFanSpeed = Mathf.MoveTowards(currentFanSpeed, targetFanSpeed, dt * 260f);
+            if (fanBladesTransform != null && currentFanSpeed > 0.5f)
+            {
+                fanBladesTransform.Rotate(Vector3.right, currentFanSpeed * dt, Space.Self);
+            }
 
             // Distinct parallel cable lanes curving OUT past the back desk edge (x = -0.24) before dropping down (zero desk clipping!)
             // Looking at rear face (-X -> +X): +Z is LEFT, -Z is RIGHT.
@@ -186,17 +210,18 @@ namespace HealthFiles
             cryptoAnimT = Mathf.MoveTowards(cryptoAnimT, cryptoOn ? 1f : 0f, dt * 3.1f);
             AnimateRemovablePlug(cryptoPlugTransform, cryptoPlugInLocalPos, cryptoAnimT, null, null, Vector3.zero, Vector3.zero);
 
+            rogueAnimT = Mathf.MoveTowards(rogueAnimT, rogueOn ? 1f : 0f, dt * 3.1f);
+            AnimateRemovablePlug(roguePlugTransform, roguePlugInLocalPos, rogueAnimT, null, null, Vector3.zero, Vector3.zero);
+
             audioAnimT = Mathf.MoveTowards(audioAnimT, audioOn ? 1f : 0f, dt * 3.0f);
             AnimateRemovablePlug(audioPlugTransform, audioPlugInLocalPos, audioAnimT, audioCableLine, audioCableAnchor, audioGuide, audioDrop);
 
-            if (psuCableAnchor != null && psuCableLine != null)
-            {
-                UpdateBundledCableCurve(psuCableLine, psuCableAnchor, psuGuide, psuDrop);
-            }
+            psuAnimT = Mathf.MoveTowards(psuAnimT, pcPowered ? 1f : 0f, dt * 2.4f);
+            AnimateRemovablePlug(psuPlugTransform, psuPlugInLocalPos, psuAnimT, psuCableLine, psuCableAnchor, psuGuide, psuDrop);
 
             if (psuRockerTransform != null)
             {
-                Quaternion targetRot = Quaternion.Euler(0f, 0f, isRebooting ? -22f : 18f);
+                Quaternion targetRot = Quaternion.Euler(0f, 0f, (!pcPowered || isRebooting) ? -22f : 18f);
                 psuRockerTransform.localRotation = Quaternion.Slerp(psuRockerTransform.localRotation, targetRot, dt * 12f);
             }
 
@@ -205,24 +230,25 @@ namespace HealthFiles
             bool slowPulse = Mathf.Sin(blinkTimer * 3.2f) > 0f;
             if (lanActLed != null)
             {
-                SetEmissive(lanActLed, lanOn && !isRebooting
+                bool activeLan = pcPowered && lanOn && !isRebooting;
+                SetEmissive(lanActLed, activeLan
                     ? (blink ? new Color(0.95f, 0.72f, 0.16f) : new Color(0.20f, 0.16f, 0.06f))
-                    : new Color(0.12f, 0.13f, 0.15f), lanOn && blink && !isRebooting ? 1.0f : 0f);
+                    : new Color(0.12f, 0.13f, 0.15f), activeLan && blink ? 1.0f : 0f);
             }
             if (lanC2AlertLed != null)
             {
-                lanC2AlertLed.gameObject.SetActive(c2Locked && lanOn);
-                if (c2Locked && lanOn)
+                lanC2AlertLed.gameObject.SetActive(pcPowered && c2Locked && lanOn);
+                if (pcPowered && c2Locked && lanOn)
                 {
                     SetEmissive(lanC2AlertLed, slowPulse ? new Color(0.95f, 0.18f, 0.18f) : new Color(0.40f, 0.06f, 0.06f), slowPulse ? 1.5f : 0.25f);
                 }
             }
             if (rogueUsbLed != null && rogueOn)
             {
-                SetEmissive(rogueUsbLed, blink ? new Color(0.96f, 0.18f, 0.18f) : new Color(0.26f, 0.05f, 0.05f), blink ? 1.4f : 0.2f);
+                SetEmissive(rogueUsbLed, pcPowered && blink ? new Color(0.96f, 0.18f, 0.18f) : new Color(0.26f, 0.05f, 0.05f), pcPowered && blink ? 1.4f : 0.2f);
             }
 
-            if (!IsOpen || isRebooting) return;
+            if (!IsOpen || isRebooting || isPoweringOn) return;
 
             bool esc = false;
 #if ENABLE_INPUT_SYSTEM
@@ -280,13 +306,25 @@ namespace HealthFiles
         {
             if (towerPowerLedRenderer == null) return;
             var sm = Case01ShiftManager.Instance;
-            Color ledCol = new Color(0.22f, 0.96f, 0.42f);
+            bool pcPowered = sm == null || sm.IsPcPoweredOn;
+            bool pcBooting = sm != null && sm.IsPcBooting;
 
-            if (isRebooting)
+            if (!pcPowered || isRebooting)
             {
-                ledCol = new Color(0.15f, 0.16f, 0.18f);
+                SetEmissive(towerPowerLedRenderer, new Color(0.10f, 0.11f, 0.13f), 0f);
+                return;
             }
-            else if (sm != null)
+
+            if (pcBooting)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(blinkTimer * 5f);
+                Color bootCol = Color.Lerp(new Color(0.08f, 0.36f, 0.52f), new Color(0.22f, 0.85f, 1.00f), pulse);
+                SetEmissive(towerPowerLedRenderer, bootCol, Mathf.Lerp(0.45f, 1.45f, pulse));
+                return;
+            }
+
+            Color ledCol = new Color(0.22f, 0.96f, 0.42f);
+            if (sm != null)
             {
                 bool blink = Mathf.FloorToInt(blinkTimer * 3f) % 2 == 0;
                 if (sm.IsC2NetworkLocked || sm.IsRogueUsbPresent)
@@ -295,12 +333,12 @@ namespace HealthFiles
                     ledCol = new Color(0.96f, 0.68f, 0.14f);
             }
 
-            SetEmissive(towerPowerLedRenderer, ledCol, isRebooting ? 0f : 1.35f);
+            SetEmissive(towerPowerLedRenderer, ledCol, 1.35f);
         }
 
         public void OpenPanel()
         {
-            if (IsOpen || isRebooting) return;
+            if (IsOpen || isRebooting || isPoweringOn) return;
             if (Case01DesktopOS.Instance != null && (Case01DesktopOS.Instance.IsOpen || Case01DesktopOS.Instance.IsTransitioning)) return;
             if (!assemblyBuilt || CameraViewpointController.Instance == null) return;
 
@@ -313,7 +351,11 @@ namespace HealthFiles
             OnHardwarePanelVisibilityChanged?.Invoke(true);
 
             var sm = Case01ShiftManager.Instance;
-            if (sm != null && sm.IsC2NetworkLocked)
+            if (sm != null && !sm.IsPcPoweredOn)
+            {
+                MissionManager.Instance?.NotifyStatus("PC Rear I/O: Power cord is unplugged! Click the bottom PSU module to plug it in & switch power [I] ON.");
+            }
+            else if (sm != null && sm.IsC2NetworkLocked)
             {
                 MissionManager.Instance?.NotifyStatus("C2 Lock Active! Click the blue RJ-45 LAN cable behind the PC Tower to unplug it.");
             }
@@ -330,7 +372,7 @@ namespace HealthFiles
 
         public void ClosePanel()
         {
-            if (!IsOpen || isRebooting) return;
+            if (!IsOpen || isRebooting || isPoweringOn) return;
             NotifyExitedPCBackView();
             SoundManager.Instance?.Play("ui_click", 0.45f);
             if (CameraViewpointController.Instance != null && CameraViewpointController.Instance.CurrentViewpointId == "PCBack")
@@ -352,7 +394,7 @@ namespace HealthFiles
 
         public void HandleRearInteractable(string id)
         {
-            if (isRebooting) return;
+            if (isRebooting || isPoweringOn) return;
             switch (id)
             {
                 case "pc_rear_lan": ToggleLanCable(); break;
@@ -360,7 +402,7 @@ namespace HealthFiles
                 case "pc_rear_crypto_usb": ToggleCryptoUsb(); break;
                 case "pc_rear_rogue_usb": ConfiscateRogueUsb(); break;
                 case "pc_rear_audio": ToggleAudioJack(); break;
-                case "pc_rear_psu": TriggerHardReboot(); break;
+                case "pc_rear_psu": HandlePsuClicked(); break;
             }
         }
 
@@ -368,14 +410,28 @@ namespace HealthFiles
         {
             if (!assemblyBuilt) return;
             var sm = Case01ShiftManager.Instance;
+            bool pcPowered = sm == null || sm.IsPcPoweredOn;
+            bool pcBooting = sm != null && sm.IsPcBooting;
             bool lanOn = sm == null || sm.IsLanConnected;
             bool hdmiOn = sm == null || sm.IsDisplayCableConnected;
             bool cryptoOn = sm == null || sm.IsCryptoKeyPlugged;
             bool rogueOn = sm != null && sm.IsRogueUsbPresent;
             bool audioOn = SoundManager.Instance == null || !SoundManager.Instance.IsMuted;
 
+            if (towerInteractable != null)
+            {
+                towerInteractable.displayLabel = !pcPowered
+                    ? "PC Tower (Powered OFF — Click to Plug In PSU Cord)"
+                    : (pcBooting
+                        ? "PC Tower (Booting HealthOS 26.2...)"
+                        : "Workstation PC Tower (Inspect Rear I/O & Cables)");
+            }
+
             if (lanLinkLed != null)
-                SetEmissive(lanLinkLed, lanOn ? new Color(0.20f, 0.90f, 0.46f) : new Color(0.12f, 0.13f, 0.16f), lanOn ? 1.1f : 0f);
+            {
+                bool linkGlow = pcPowered && lanOn;
+                SetEmissive(lanLinkLed, linkGlow ? new Color(0.20f, 0.90f, 0.46f) : new Color(0.12f, 0.13f, 0.16f), linkGlow ? 1.1f : 0f);
+            }
             if (lanInteractable != null)
                 lanInteractable.displayLabel = lanOn
                     ? "ETH0 (LAN) — Connected (Click to Unplug Cable)"
@@ -387,13 +443,16 @@ namespace HealthFiles
                     : "GPU HDMI — Empty Socket (Click to Plug Cable Back In)";
 
             if (cryptoLed != null)
-                SetEmissive(cryptoLed, cryptoOn ? new Color(0.22f, 0.90f, 0.54f) : new Color(0.14f, 0.16f, 0.18f), cryptoOn ? 1.0f : 0f);
+            {
+                bool cryptoGlow = pcPowered && cryptoOn;
+                SetEmissive(cryptoLed, cryptoGlow ? new Color(0.22f, 0.90f, 0.54f) : new Color(0.14f, 0.16f, 0.18f), cryptoGlow ? 1.0f : 0f);
+            }
             if (cryptoInteractable != null)
                 cryptoInteractable.displayLabel = cryptoOn
                     ? "USB-1 — DHIO Crypto Token Inserted (Click to Remove)"
                     : "USB-1 — Empty Slot (Click to Re-Insert Crypto Token)";
 
-            if (rogueUsbObj != null) rogueUsbObj.SetActive(rogueOn);
+            if (rogueUsbObj != null && roguePlugTransform == null) rogueUsbObj.SetActive(rogueOn);
 
             if (audioInteractable != null)
                 audioInteractable.displayLabel = audioOn
@@ -401,7 +460,13 @@ namespace HealthFiles
                     : "3.5mm Audio Out — Empty Jack (Click to Plug Back In)";
 
             if (psuInteractable != null)
-                psuInteractable.displayLabel = "PSU Master Switch [I / O] — Click for Hard Reboot (+4s)";
+            {
+                psuInteractable.displayLabel = !pcPowered
+                    ? "PSU Power Socket [O] — Unplugged! Click to Plug Power Cord & Turn ON"
+                    : (pcBooting
+                        ? "PSU Power [I] — Booting HealthOS 26.2..."
+                        : "PSU Master Switch [I / O] — Click for Hard Reboot (+4s)");
+            }
         }
 
         private void ToggleLanCable()
@@ -453,7 +518,7 @@ namespace HealthFiles
             if (sm == null || !sm.RemoveRogueUsb()) return;
             Case01AudioSynth.Instance?.PlayUsbEvent(false);
             Case01AudioSynth.Instance?.PlayFirewallPurge();
-            MissionManager.Instance?.NotifyStatus("Confiscated Rogue BadUSB dongle from USB-2! (+8 Privacy DHLI)");
+            MissionManager.Instance?.NotifyStatus("Removed Unknown USB Device from USB-2! Sabotage neutralized — pop-up rate cut by 50% (+10 Privacy DHLI)!");
             RefreshAll();
         }
 
@@ -469,6 +534,41 @@ namespace HealthFiles
             RefreshAll();
         }
 
+        private void HandlePsuClicked()
+        {
+            if (isRebooting || isPoweringOn) return;
+            var sm = Case01ShiftManager.Instance;
+            if (sm != null && !sm.IsPcPoweredOn)
+            {
+                StartCoroutine(ColdPowerOnRoutine());
+                return;
+            }
+            if (sm != null && sm.IsPcBooting)
+            {
+                MissionManager.Instance?.NotifyStatus("Workstation-12 is booting HealthOS 26.2 — please wait!");
+                return;
+            }
+            TriggerHardReboot();
+        }
+
+        private IEnumerator ColdPowerOnRoutine()
+        {
+            isPoweringOn = true;
+            var sm = Case01ShiftManager.Instance;
+            sm?.SetPcPoweredOn(true);
+            Case01AudioSynth.Instance?.PlayCablePlug();
+            yield return new WaitForSecondsRealtime(0.38f);
+
+            Case01AudioSynth.Instance?.PlayPcPowerOn();
+            MissionManager.Instance?.NotifyStatus("Power cord plugged in & PSU switched ON [I] — Workstation-12 booting up!");
+            RefreshAll();
+            yield return new WaitForSecondsRealtime(0.65f);
+
+            isPoweringOn = false;
+            if (IsOpen) ClosePanel();
+            Day1IntroController.Instance?.OnPcPoweredOnFromRear();
+        }
+
         private void TriggerHardReboot()
         {
             if (isRebooting) return;
@@ -479,17 +579,26 @@ namespace HealthFiles
         {
             isRebooting = true;
             Case01AudioSynth.Instance?.PlayCableUnplug();
-            MissionManager.Instance?.NotifyStatus("PSU Master Switch toggled [O -> I] — Hard rebooting Workstation-12 (+4s)...");
-            WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
-            yield return new WaitForSecondsRealtime(2.0f);
+            WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.PoweredOff, 0f, "", "", 1f);
+            MissionManager.Instance?.NotifyStatus("PSU Master Switch [O] — Cutting power for Hard Reboot (+4s)...");
+            yield return new WaitForSecondsRealtime(0.85f);
 
-            Case01AudioSynth.Instance?.PlayBiosBeep();
             Case01ThreatController.Instance?.ClearPopupsOnly();
             Case01ShiftManager.Instance?.AddClockPenaltySeconds(4f);
+            Case01AudioSynth.Instance?.PlayPcPowerOn();
             isRebooting = false;
-            WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
+            if (IsOpen) ClosePanel();
             RefreshAll();
-            MissionManager.Instance?.NotifyStatus("BIOS POST complete — Transient adware pop-ups cleared.");
+
+            if (Day1IntroController.Instance != null)
+            {
+                Day1IntroController.Instance.PlayWarmRebootSequence();
+            }
+            else
+            {
+                WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
+                MissionManager.Instance?.NotifyStatus("BIOS POST complete — Transient adware pop-ups cleared.");
+            }
         }
 
         // ================= SHARED ORIENTATION & 3D ATX REAR BUILDER =================
@@ -598,15 +707,15 @@ namespace HealthFiles
             float fanZ = sizeZ * 0.16f;
             CreateBox(rearAssemblyRoot.transform, "FanSquareFrame", new Vector3(-0.0085f, fanY, fanZ),
                 new Vector3(0.003f, 0.094f, 0.094f), new Color(0.14f, 0.15f, 0.18f), 0.18f, isEditorPreview);
-            GameObject fanRim = CreateCylinder(rearAssemblyRoot.transform, "FanShroud", new Vector3(-0.0095f, fanY, fanZ),
-                new Vector3(0.086f, 0.004f, 0.086f), socketCavity, 0.12f, isEditorPreview);
+            GameObject fanRim = CreateCylinder(rearAssemblyRoot.transform, "FanShroud", new Vector3(-0.0092f, fanY, fanZ),
+                new Vector3(0.086f, 0.0012f, 0.086f), socketCavity, 0.12f, isEditorPreview);
             fanRim.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
 
             GameObject fanSpin = new GameObject("RearFanBlades");
             fanSpin.transform.SetParent(rearAssemblyRoot.transform, false);
             fanSpin.transform.localPosition = new Vector3(-0.0105f, fanY, fanZ);
             fanBladesTransform = fanSpin.transform;
-            CreateCylinder(fanSpin.transform, "FanHub", Vector3.zero, new Vector3(0.022f, 0.005f, 0.022f), new Color(0.16f, 0.17f, 0.20f), 0.25f, isEditorPreview)
+            CreateCylinder(fanSpin.transform, "FanHub", Vector3.zero, new Vector3(0.022f, 0.0018f, 0.022f), new Color(0.16f, 0.17f, 0.20f), 0.25f, isEditorPreview)
                 .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
             for (int b = 0; b < 5; b++)
             {
@@ -669,7 +778,7 @@ namespace HealthFiles
             lanInteractable = AddRearInteractable(lanGroup, "pc_rear_lan", "ETH0 (LAN)", new Vector3(0.065f, 0.036f, 0.042f), new Vector3(-0.020f, 0f, 0f), isEditorPreview);
             CreatePortTag(lanGroup.transform, new Vector3(-0.003f, 0.020f, 0f), "ETH0", new Color(0.68f, 0.88f, 1f));
 
-            // 5. PORT 2 (Mid-Upper I/O): USB-1 DHIO Crypto Token
+            // 5. PORT 2 (Mid-Upper I/O): USB-1 DHIO Crypto Token (sculpted metallic collar, grip ridges, eyelet & recessed LED)
             float usb1Y = sizeY * 0.725f;
             GameObject usb1Group = new GameObject("Port_USB1_Crypto");
             usb1Group.transform.SetParent(rearAssemblyRoot.transform, false);
@@ -682,13 +791,25 @@ namespace HealthFiles
             cryptoPlugInLocalPos = new Vector3(-0.018f, 0f, 0f);
             cryptoPlug.transform.localPosition = cryptoPlugInLocalPos;
             cryptoPlugTransform = cryptoPlug.transform;
-            CreateBox(cryptoPlug.transform, "DongleMetal", new Vector3(0.012f, 0f, 0f), new Vector3(0.010f, 0.007f, 0.014f), metalRim, 0.45f, isEditorPreview);
-            CreateBox(cryptoPlug.transform, "DongleBody", new Vector3(-0.004f, 0f, 0f), new Vector3(0.026f, 0.010f, 0.017f), usbTeal, 0.25f, isEditorPreview);
-            cryptoLed = CreateBox(cryptoPlug.transform, "CryptoLed", new Vector3(-0.015f, 0.0055f, 0f), new Vector3(0.005f, 0.003f, 0.005f), new Color(0.22f, 0.90f, 0.54f), 0.2f, isEditorPreview).GetComponent<Renderer>();
-            cryptoInteractable = AddRearInteractable(usb1Group, "pc_rear_crypto_usb", "USB-1 (Crypto Token)", new Vector3(0.065f, 0.026f, 0.038f), new Vector3(-0.020f, 0f, 0f), isEditorPreview);
+            // Stepped silver USB-A metal shield + seam band
+            CreateBox(cryptoPlug.transform, "DongleMetal", new Vector3(0.012f, 0f, 0f), new Vector3(0.011f, 0.0072f, 0.0145f), new Color(0.76f, 0.79f, 0.84f), 0.58f, isEditorPreview);
+            CreateBox(cryptoPlug.transform, "DongleSeam", new Vector3(0.0065f, 0f, 0f), new Vector3(0.002f, 0.0082f, 0.0155f), socketCavity, 0.18f, isEditorPreview);
+            // Sculpted brushed-teal metallic body + tapered tail + DHIO silver emblem + grip ribs
+            CreateBox(cryptoPlug.transform, "DongleBody", new Vector3(-0.004f, 0f, 0f), new Vector3(0.022f, 0.0102f, 0.0172f), usbTeal, 0.32f, isEditorPreview);
+            CreateBox(cryptoPlug.transform, "DongleCapTrim", new Vector3(-0.0145f, 0f, 0f), new Vector3(0.005f, 0.0088f, 0.0156f), new Color(0.14f, 0.17f, 0.21f), 0.28f, isEditorPreview);
+            CreateBox(cryptoPlug.transform, "DongleBadge", new Vector3(-0.003f, 0.0053f, 0f), new Vector3(0.010f, 0.0012f, 0.009f), new Color(0.84f, 0.87f, 0.91f), 0.50f, isEditorPreview);
+            for (int r = -1; r <= 1; r++)
+            {
+                CreateBox(cryptoPlug.transform, $"DongleGrip_{r}", new Vector3(-0.004f + r * 0.0045f, 0f, 0f),
+                    new Vector3(0.0020f, 0.0065f, 0.0184f), new Color(0.06f, 0.30f, 0.32f), 0.20f, isEditorPreview);
+            }
+            // Rear lanyard loop
+            CreateBox(cryptoPlug.transform, "DongleEyelet", new Vector3(-0.0185f, 0f, 0f), new Vector3(0.004f, 0.005f, 0.008f), new Color(0.18f, 0.20f, 0.24f), 0.35f, isEditorPreview);
+            cryptoLed = CreateBox(cryptoPlug.transform, "CryptoLed", new Vector3(-0.0125f, 0.0056f, 0f), new Vector3(0.0045f, 0.002f, 0.005f), new Color(0.22f, 0.90f, 0.54f), 0.2f, isEditorPreview).GetComponent<Renderer>();
+            cryptoInteractable = AddRearInteractable(usb1Group, "pc_rear_crypto_usb", "USB-1 (DHIO Crypto Token)", new Vector3(0.065f, 0.026f, 0.038f), new Vector3(-0.020f, 0f, 0f), isEditorPreview);
             CreatePortTag(usb1Group.transform, new Vector3(-0.003f, 0.014f, 0f), "USB-1", new Color(0.56f, 0.92f, 0.80f));
 
-            // 6. PORT 3 (Mid-Lower I/O): USB-2 Slot (Wave 3 BadUSB Dongle appears here!)
+            // 6. PORT 3 (Mid-Lower I/O): USB-2 Slot — Sabotage Unknown USB Device (active from Day 1 start!)
             float usb2Y = sizeY * 0.635f;
             GameObject usb2Socket = new GameObject("Port_USB2_Slot");
             usb2Socket.transform.SetParent(rearAssemblyRoot.transform, false);
@@ -699,12 +820,22 @@ namespace HealthFiles
 
             rogueUsbObj = new GameObject("RogueBadUsbDongle");
             rogueUsbObj.transform.SetParent(usb2Socket.transform, false);
-            rogueUsbObj.transform.localPosition = new Vector3(-0.020f, 0f, 0f);
-            CreateBox(rogueUsbObj.transform, "RogueBody", Vector3.zero, new Vector3(0.032f, 0.011f, 0.017f), new Color(0.14f, 0.13f, 0.15f), 0.2f, isEditorPreview);
-            CreateBox(rogueUsbObj.transform, "RogueStripe", new Vector3(-0.005f, 0.001f, 0f), new Vector3(0.016f, 0.012f, 0.018f), rogueRed, 0.25f, isEditorPreview);
-            rogueUsbLed = CreateBox(rogueUsbObj.transform, "RogueLed", new Vector3(-0.015f, 0.006f, 0f), new Vector3(0.005f, 0.003f, 0.005f), new Color(1f, 0.2f, 0.2f), 0.2f, isEditorPreview).GetComponent<Renderer>();
-            AddRearInteractable(rogueUsbObj, "pc_rear_rogue_usb", "USB-2: UNKNOWN HID DONGLE (BadUSB) — CLICK TO CONFISCATE!", new Vector3(0.058f, 0.030f, 0.036f), Vector3.zero, isEditorPreview);
-            rogueUsbObj.SetActive(false);
+            roguePlugInLocalPos = new Vector3(-0.018f, 0f, 0f);
+            rogueUsbObj.transform.localPosition = roguePlugInLocalPos;
+            roguePlugTransform = rogueUsbObj.transform;
+            // Gunmetal USB-A collar + matte carbon-black stealth casing + grip ribs + exposed tiny copper/red circuit notch
+            CreateBox(rogueUsbObj.transform, "RogueMetal", new Vector3(0.012f, 0f, 0f), new Vector3(0.011f, 0.0072f, 0.0145f), new Color(0.45f, 0.48f, 0.52f), 0.50f, isEditorPreview);
+            CreateBox(rogueUsbObj.transform, "RogueBody", new Vector3(-0.004f, 0f, 0f), new Vector3(0.025f, 0.0104f, 0.0170f), new Color(0.11f, 0.11f, 0.13f), 0.18f, isEditorPreview);
+            CreateBox(rogueUsbObj.transform, "RogueNotch", new Vector3(-0.003f, 0.0053f, 0.0045f), new Vector3(0.012f, 0.0014f, 0.004f), new Color(0.76f, 0.34f, 0.14f), 0.42f, isEditorPreview);
+            CreateBox(rogueUsbObj.transform, "RogueStripe", new Vector3(-0.006f, 0f, 0f), new Vector3(0.007f, 0.0112f, 0.0176f), rogueRed, 0.25f, isEditorPreview);
+            for (int r = -1; r <= 1; r++)
+            {
+                CreateBox(rogueUsbObj.transform, $"RogueRib_{r}", new Vector3(-0.011f + r * 0.0032f, 0f, 0f),
+                    new Vector3(0.0018f, 0.0078f, 0.0180f), new Color(0.19f, 0.19f, 0.22f), 0.16f, isEditorPreview);
+            }
+            rogueUsbLed = CreateBox(rogueUsbObj.transform, "RogueLed", new Vector3(-0.0145f, 0.0056f, -0.003f), new Vector3(0.004f, 0.002f, 0.004f), new Color(1f, 0.24f, 0.20f), 0.2f, isEditorPreview).GetComponent<Renderer>();
+            AddRearInteractable(rogueUsbObj, "pc_rear_rogue_usb", "USB-2 — Unknown USB Device (Unrecognized Hardware — Click to Remove)", new Vector3(0.058f, 0.030f, 0.036f), Vector3.zero, isEditorPreview);
+            rogueUsbObj.SetActive(true);
 
             // 7. PORT 4 (Bottom of I/O): Classic 3-Jack 3.5mm Audio Row (Pink / Green / Blue)
             float audioY = sizeY * 0.535f;
@@ -793,14 +924,19 @@ namespace HealthFiles
                 CreateBox(psuGroup.transform, $"PsuVent_{v}", new Vector3(-0.0055f, 0.022f - v * 0.012f, sizeZ * 0.18f),
                     new Vector3(0.002f, 0.005f, 0.048f), socketCavity, 0.1f, isEditorPreview);
             }
-            // IEC C13 Power Cord on right side of PSU
+            // IEC C13 Power Cord on right side of PSU (removable plug group for Day 1 cold plug-in animation!)
             CreateBox(psuGroup.transform, "PsuCordSocket", new Vector3(-0.006f, -0.004f, -sizeZ * 0.18f), new Vector3(0.008f, 0.022f, 0.028f), socketCavity, 0.12f, isEditorPreview);
-            CreateBox(psuGroup.transform, "PsuCordPlug", new Vector3(-0.018f, -0.004f, -sizeZ * 0.18f), new Vector3(0.022f, 0.020f, 0.026f), cableCharcoal, 0.18f, isEditorPreview);
+            GameObject psuPlug = new GameObject("PsuCordPlugGroup");
+            psuPlug.transform.SetParent(psuGroup.transform, false);
+            psuPlugInLocalPos = new Vector3(-0.018f, -0.004f, -sizeZ * 0.18f);
+            psuPlug.transform.localPosition = psuPlugInLocalPos;
+            psuPlugTransform = psuPlug.transform;
+            CreateBox(psuPlug.transform, "PsuCordPlug", Vector3.zero, new Vector3(0.022f, 0.020f, 0.026f), cableCharcoal, 0.18f, isEditorPreview);
             GameObject psuAnchorGo = new GameObject("PsuCableAnchor");
-            psuAnchorGo.transform.SetParent(psuGroup.transform, false);
-            psuAnchorGo.transform.localPosition = new Vector3(-0.030f, -0.004f, -sizeZ * 0.18f);
+            psuAnchorGo.transform.SetParent(psuPlug.transform, false);
+            psuAnchorGo.transform.localPosition = new Vector3(-0.012f, 0f, 0f);
             psuCableAnchor = psuAnchorGo.transform;
-            psuCableLine = CreateCableLine(psuGroup.transform, "PsuCableLine", new Color(0.07f, 0.075f, 0.085f), 0.0072f);
+            psuCableLine = CreateCableLine(psuPlug.transform, "PsuCableLine", new Color(0.07f, 0.075f, 0.085f), 0.0072f);
 
             // Tactile Red Rocker Switch [I/O] on bottom-left of PSU
             CreateBox(psuGroup.transform, "SwitchBezel", new Vector3(-0.006f, -0.018f, sizeZ * 0.18f), new Vector3(0.006f, 0.022f, 0.018f), socketCavity, 0.15f, isEditorPreview);

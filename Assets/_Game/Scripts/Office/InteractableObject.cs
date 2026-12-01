@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace HealthFiles
@@ -24,54 +25,84 @@ namespace HealthFiles
         [Tooltip("Optional: Only allow hovering/clicking when the camera is at this viewpoint ID (e.g. 'Desk', 'Bookshelf', 'Cabinet'). Leave empty for any.")]
         public string requiredViewpointId = "";
 
+        [Tooltip("When false, hovering and clicking are disabled (e.g. one-time scenery break).")]
+        public bool interactionEnabled = true;
+
         [Header("Visual Hover Feedback")]
         [SerializeField] private Color hoverTint = new Color(1f, 0.85f, 0.35f, 1f);
 
-        private Renderer[] cachedRenderers;
-        private Color[] originalColors;
+        private readonly List<Material> cachedMaterials = new List<Material>();
+        private readonly List<Color> originalColors = new List<Color>();
         private bool isHighlighted;
 
         public static event Action<InteractableObject> OnAnyObjectClicked;
 
         private void Awake()
         {
-            CacheRenderers();
+            RefreshCachedRenderers();
         }
 
-        private void CacheRenderers()
+        public void RefreshCachedRenderers()
         {
-            cachedRenderers = GetComponentsInChildren<Renderer>();
-            originalColors = new Color[cachedRenderers.Length];
-            for (int i = 0; i < cachedRenderers.Length; i++)
+            if (isHighlighted) SetHighlighted(false);
+
+            cachedMaterials.Clear();
+            originalColors.Clear();
+
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
             {
-                if (cachedRenderers[i] != null && cachedRenderers[i].material != null)
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                if (r is ParticleSystemRenderer) continue;
+                if (r.gameObject.name == "DeskLampBulbGlow") continue;
+                if (r.GetComponentInParent<Canvas>() != null) continue;
+
+                Material[] mats = r.materials;
+                if (mats == null) continue;
+                for (int m = 0; m < mats.Length; m++)
                 {
-                    originalColors[i] = GetMaterialColor(cachedRenderers[i].material);
+                    Material mat = mats[m];
+                    if (mat == null) continue;
+                    cachedMaterials.Add(mat);
+                    originalColors.Add(GetMaterialColor(mat));
                 }
+            }
+        }
+
+        public void SetInteractionEnabled(bool enabled)
+        {
+            interactionEnabled = enabled;
+            if (!enabled)
+            {
+                SetHighlighted(false);
             }
         }
 
         public void SetHighlighted(bool highlighted)
         {
-            if (isHighlighted == highlighted || cachedRenderers == null)
+            if (highlighted && !interactionEnabled) highlighted = false;
+            if (isHighlighted == highlighted)
                 return;
 
             isHighlighted = highlighted;
-            for (int i = 0; i < cachedRenderers.Length; i++)
+            for (int i = 0; i < cachedMaterials.Count; i++)
             {
-                if (cachedRenderers[i] == null || cachedRenderers[i].material == null)
-                    continue;
+                Material mat = cachedMaterials[i];
+                if (mat == null) continue;
 
                 Color targetColor = highlighted
                     ? Color.Lerp(originalColors[i], hoverTint, 0.45f)
                     : originalColors[i];
 
-                SetMaterialColor(cachedRenderers[i].material, targetColor);
+                SetMaterialColor(mat, targetColor);
             }
         }
 
         public void Interact()
         {
+            if (!interactionEnabled) return;
+
             if (!string.IsNullOrEmpty(focusViewpointId) && CameraViewpointController.Instance != null)
             {
                 CameraViewpointController.Instance.MoveToViewpoint(focusViewpointId);
