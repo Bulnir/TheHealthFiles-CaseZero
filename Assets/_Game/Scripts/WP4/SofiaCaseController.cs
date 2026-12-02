@@ -9,7 +9,8 @@ namespace HealthFiles.WP4
     /// WP4: runs Case 02 (Sofia Romano: The Viral Trap), following the agreed game flow
     /// ("Case 02 · Sofia Romano: The Viral Trap · Game flow proposal", 29 Nov 2026).
     ///
-    ///   Rules            Bridge from Alex's case: two new MDHA manual pages (Rule #7 popularity, Rule #8 permissions).
+    ///   Rules            Day 2, 08:55. Director Ferretti calls on the desk phone, then the player opens the Manual on the
+    ///                    bookshelf: two new MDHA pages (Rule #7 popularity, Rule #8 permissions).
     ///   FirstCall        The phone rings until answered. Sofia (spin class) sends the viral video and hangs up.
     ///   InvestigateVideo Act 1: HealthGram reel, profile, older posts, hidden #ad -> "promo_agreement".
     ///                    Timed: the video keeps spreading.
@@ -22,15 +23,18 @@ namespace HealthFiles.WP4
     ///                    -> "hospital_claim".
     ///   Complete         Shift slip (grade S/A/B/C, DHLI, views stopped, data leaked) -> MissionManager Daniel_Ready.
     ///
-    /// Pressure (SofiaShift): clock continuing from Alex's case with a 20:00 deadline, Rumor Meter, Caffeine Focus.
+    /// Pressure (SofiaShift): Day 2 shift clock 09:00 -> 17:00, Rumor Meter, Caffeine Focus.
     /// Mistakes raise the Rumor Meter and lower the grade; the case never fails.
     ///
     /// Shared systems: EvidenceManager, PersonalizationManager, MissionManager, WP1 lines (SofiaLines).
-    /// Integration: creates itself in any scene with a MissionManager and starts at MissionState.Sofia_Ready.
-    /// The Case 02 bar gives Phone / Computer / Coffee / Manual / Sound buttons until WP3 adds this hook as the first
-    /// line of MissionManager.HandleInteractableClicked:
+    /// Integration: creates itself in any scene with a MissionManager. It starts at MissionState.Sofia_Ready once the
+    /// player has gone home through the office door and Day 2 has begun (MissionManager.HasCompletedDay1Commute).
+    /// The 3D office objects drive the case through this hook, the first line of MissionManager.HandleInteractableClicked:
     ///   if (HealthFiles.WP4.SofiaCaseController.Instance != null &&
     ///       HealthFiles.WP4.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
+    /// desk_phone = calls, desk_computer = HealthGram / comment audit, bookshelf_manual = MDHA pages,
+    /// desk_coffee = Caffeine Focus. The objective appears in the office HUD's objective pill.
+    /// The Case 02 button bar is only shown in scenes without the 3D office (the WP4 test scene).
     /// </summary>
     public class SofiaCaseController : MonoBehaviour
     {
@@ -59,7 +63,8 @@ namespace HealthFiles.WP4
         [Tooltip("Start automatically when MissionManager reaches Sofia_Ready.")]
         [SerializeField] private bool autoStartOnSofiaReady = true;
 
-        [Tooltip("Show the Case 02 bar with Phone / Computer / Coffee / Manual / Sound buttons.")]
+        [Tooltip("Show the Case 02 bar with Phone / Computer / Coffee / Manual / Sound buttons. " +
+                 "Only used in scenes without the 3D office; in the office the real objects are clicked instead.")]
         [SerializeField] private bool showActionBar = true;
 
         [Tooltip("Seconds before the viral video goes fully viral (x1.5 for Guided players).")]
@@ -109,6 +114,13 @@ namespace HealthFiles.WP4
 
         private bool subscribed;
         private bool incomingCall;      // phone is ringing and waiting to be answered
+        private bool hasOffice;         // the 3D office is in the scene (clickable InteractableObjects)
+        private bool ferrettiCallDone;  // Day 2 morning call from the Director has been answered
+        private Text hudObjectiveText;  // the office HUD's objective pill (CaseZeroHUD "ObjectivePill/ObjText")
+        private string lastHudObjective;
+
+        /// <summary>True while a call is waiting on the desk phone (the 3D phone rings only then during Case 02).</summary>
+        public bool IsPhoneRinging => incomingCall;
 
         // Interrogation state
         private int round;              // 0 = popularity, 1 = "not an ad"
@@ -173,6 +185,7 @@ namespace HealthFiles.WP4
 
         private void Start()
         {
+            hasOffice = FindFirstObjectByType<InteractableObject>() != null;
             TrySubscribe();
             InteractableObject.OnAnyObjectClicked += HandleOfficeObjectClicked;
 #if UNITY_EDITOR
@@ -197,30 +210,71 @@ namespace HealthFiles.WP4
             if (subscribed || MissionManager.Instance == null) return;
             MissionManager.Instance.OnMissionChanged += HandleMissionChanged;
             subscribed = true;
-            if (autoStartOnSofiaReady && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready)
+            if (autoStartOnSofiaReady && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready && IsDay2Started())
                 Begin();
         }
 
         private void HandleMissionChanged(MissionState state, string objective)
         {
-            if (autoStartOnSofiaReady && state == MissionState.Sofia_Ready)
+            // Alex's case ends at Sofia_Ready on Day 1. Sofia calls on Day 2, after the office door and the commute home
+            // (MissionManager.CompleteDay1CommuteToDay2 raises OnMissionChanged again).
+            if (autoStartOnSofiaReady && state == MissionState.Sofia_Ready && IsDay2Started())
                 Begin();
         }
 
-        /// <summary>Editor shortcut "Play Sofia in Office": skips the menu and Alex's case.</summary>
+        /// <summary>True on Day 2 (after the Day 1 commute), or in scenes without a MissionManager (WP4 test scene).</summary>
+        private static bool IsDay2Started()
+        {
+            MissionManager mm = MissionManager.Instance;
+            return mm == null || mm.HasCompletedDay1Commute;
+        }
+
+        /// <summary>
+        /// Editor shortcut "Play Sofia in Office": skips the menu, the Day 1 intake and Alex's case, then starts
+        /// Day 2 morning in the real office, as if the player had just come back from the Day 1 commute.
+        /// </summary>
         private IEnumerator AutoStartInOfficeRoutine()
         {
             yield return new WaitForSeconds(0.8f);
             if (MainMenuOverlay.Instance != null) MainMenuOverlay.Instance.StartGame();
+            yield return null;
+            SkipToDay2Morning();
+        }
+
+        /// <summary>Test shortcut: Alex's evidence, Sofia_Ready, Day 2 morning, Day 1 intake closed. Nothing is saved.</summary>
+        public static void SkipToDay2Morning()
+        {
             if (EvidenceManager.Instance != null)
             {
                 EvidenceManager.Instance.AddEvidence("letter_alex");
                 EvidenceManager.Instance.AddEvidence("blog_unverified");
                 EvidenceManager.Instance.AddEvidence("policy_42");
             }
-            yield return null;
-            if (MissionManager.Instance != null) MissionManager.Instance.SetState(MissionState.Sofia_Ready);
-            else Begin();
+
+            MissionManager mm = MissionManager.Instance;
+            if (mm == null)
+            {
+                if (Instance != null) Instance.Begin();
+                return;
+            }
+
+            if (mm.CurrentState != MissionState.Sofia_Ready) mm.SetState(MissionState.Sofia_Ready);
+            // Day 2: also finishes WP3's Day 1 arrival intro (PC boot, morning news) so it does not block the phone.
+            if (!mm.HasCompletedDay1Commute) mm.CompleteDay1CommuteToDay2();
+            OfficeAtmosphereController.Instance?.SetMorningDaylightImmediate();
+            CloseDay1IntakeIfOpen();
+        }
+
+        /// <summary>
+        /// The Day 1 intake (WP3's DHLI calibration) opens when the office loads. In the test shortcut we press its own
+        /// "Skip" button, so WP3's code closes it cleanly (the player keeps the default DHLI profile).
+        /// </summary>
+        private static void CloseDay1IntakeIfOpen()
+        {
+            GameObject skip = GameObject.Find("SkipOnbBtn");
+            if (skip == null) return;
+            Button button = skip.GetComponent<Button>();
+            if (button != null) button.onClick.Invoke();
         }
 
         /// <summary>Clicks on 3D office objects: the desk coffee gives Caffeine Focus while the case runs.</summary>
@@ -240,30 +294,70 @@ namespace HealthFiles.WP4
             UpdateShiftStrip();
             UpdateInterrogation();
             UpdatePermissions();
+            UpdateHudObjective();
         }
 
         // ------------------------------------------------------------------ public API
 
-        /// <summary>Starts Case 02 with the new manual pages. Safe to call more than once.</summary>
+        /// <summary>
+        /// Starts Case 02. In the 3D office (Day 2, 08:55) the desk phone rings first: Director Ferretti, then the
+        /// Manual on the bookshelf. In the WP4 test scene the manual pages open at once. Safe to call more than once.
+        /// </summary>
         public void Begin()
         {
             if (CurrentStep != Step.NotStarted) return;
-            actionBar.SetActive(showActionBar);
+            actionBar.SetActive(showActionBar && !hasOffice);
             SetStep(Step.Rules);
-            ShowRules(true);
+            if (hasOffice)
+            {
+                ferrettiCallDone = false;
+                RingPhone("Day 2  ·  08:55. Your desk phone is ringing.");
+            }
+            else
+            {
+                ShowRules(true);
+            }
         }
 
-        /// <summary>For MissionManager: true when WP4 handled the click (desk_phone / desk_computer).</summary>
+        /// <summary>
+        /// For MissionManager.HandleInteractableClicked: true when WP4 handled the click on a 3D office object.
+        /// desk_phone, desk_computer and bookshelf_manual belong to Sofia's case while it runs.
+        /// desk_coffee is not consumed here: it comes through InteractableObject.OnAnyObjectClicked (WP2 steam + WP4 focus).
+        /// </summary>
         public bool TryHandleInteractable(string interactableId)
         {
-            if (CurrentStep == Step.NotStarted || CurrentStep == Step.Complete) return false;
+            if (CurrentStep == Step.NotStarted)
+            {
+                // Day 1 is over (Sofia_Ready) but Day 2 has not started yet: nobody is calling.
+                MissionManager mm = MissionManager.Instance;
+                if (interactableId == "desk_phone" && mm != null && mm.CurrentState == MissionState.Sofia_Ready)
+                {
+                    mm.NotifyStatus("No calls right now. Day 1 is over: head home through the Glass Office Door.");
+                    return true;
+                }
+                return false;
+            }
+            if (CurrentStep == Step.Complete) return false;
+
             switch (interactableId)
             {
                 case "desk_phone": HandlePhone(); return true;
                 case "desk_computer": HandleComputer(); return true;
-                // desk_coffee goes through InteractableObject.OnAnyObjectClicked, so it is not consumed here
+                case "bookshelf_manual": HandleManual(); return true;
                 default: return false;
             }
+        }
+
+        /// <summary>The Investigation Manual on the bookshelf: the two new MDHA pages.</summary>
+        public void HandleManual()
+        {
+            if (summaryPanel.activeSelf) return;
+            if (CurrentStep == Step.Rules && !ferrettiCallDone && hasOffice)
+            {
+                Toast("Answer the ringing desk phone first.");
+                return;
+            }
+            ShowRules(CurrentStep == Step.Rules);
         }
 
         public void HandlePhone()
@@ -275,6 +369,29 @@ namespace HealthFiles.WP4
 
             switch (CurrentStep)
             {
+                case Step.Rules:
+                    if (!ferrettiCallDone)
+                    {
+                        // Day 2 morning: the Director calls first (same rhythm as the Day 1 prologue).
+                        call.Show("Director Elena Ferretti  ·  EXT. 5001", "supervisor",
+                            "Morning, Specialist. Good work on the Moretti file yesterday.\n\n" +
+                            "Overnight the Medora Digital Health Authority added two new pages to your Investigation Manual: " +
+                            "one on popularity, one on app permissions. Read them before the phones start. " +
+                            "That VitaPulse video is all over HealthGram this morning, and the calls are coming.");
+                        call.AddChoice("Hang up and open the Manual on the bookshelf", () =>
+                        {
+                            call.Hide();
+                            ferrettiCallDone = true;
+                            SetStep(Step.Rules); // refresh the objective
+                            Toast("Turn right to the bookshelf and open the Investigation Manual: 2 new MDHA pages.");
+                        });
+                    }
+                    else
+                    {
+                        Toast("No one is on the line. Read the 2 new MDHA pages in the Manual on the bookshelf.");
+                    }
+                    break;
+
                 case Step.FirstCall:
                     call.Show(SofiaName, Npc, "(Loud spin-class music)\n\n" +
                         "Have you seen the VitaPulse video? It has millions of views! It saved someone's life by detecting a disease early. " +
@@ -325,6 +442,10 @@ namespace HealthFiles.WP4
             switch (CurrentStep)
             {
                 case Step.Rules:
+                    Toast(ferrettiCallDone
+                        ? "Read the 2 new MDHA pages in the Manual on the bookshelf first."
+                        : "Answer the ringing desk phone first.");
+                    break;
                 case Step.FirstCall:
                     Toast("The phone is ringing. Answer Sofia's call first.");
                     break;
@@ -751,7 +872,7 @@ namespace HealthFiles.WP4
             string dhli = pm != null
                 ? $"DHLI  ·  Reliability {pm.reliabilityScore}  ·  Privacy {pm.privacyScore}  ·  Navigation {pm.navigationScore}  ({pm.GetAssignedModeLabel()})\n"
                 : "";
-            string deadline = Shift.InOvertime ? "<color=#8B1E1E>overtime: after the evening news</color>" : "before the evening news";
+            string deadline = Shift.InOvertime ? $"<color=#8B1E1E>overtime: after {SofiaShift.DeadlineText}</color>" : $"before the end of the shift at {SofiaShift.DeadlineText}";
 
             summaryText.text =
                 "<size=15>CASE 02  ·  SOFIA ROMANO  ·  SHIFT SLIP</size>\n" +
@@ -795,7 +916,7 @@ namespace HealthFiles.WP4
 
         private void HandleOvertime()
         {
-            Toast("20:00: Medora Evening News aired the viral video. You're in overtime, but you can still close the case!");
+            Toast($"{SofiaShift.DeadlineText}: the shift is over and Medora Live just aired the viral video. You're in overtime, but you can still close the case!");
         }
 
         private void HandleFocusChanged(bool active)
@@ -813,7 +934,10 @@ namespace HealthFiles.WP4
         private void RingPhone(string message)
         {
             incomingCall = true;
-            WP4Audio.StartRinging();
+            // In the office the real 3D phone rings (WP2 RingingPhoneEffect checks IsPhoneRinging); WP4's own ring is
+            // only the fallback for the test scene.
+            if (RingingPhoneEffect.Instance != null) RingingPhoneEffect.Instance.TriggerImmediateRing();
+            else WP4Audio.StartRinging();
             Toast(message);
         }
 
@@ -821,7 +945,59 @@ namespace HealthFiles.WP4
         {
             CurrentStep = step;
             if (objectiveText != null) objectiveText.text = ObjectiveFor(step);
+            lastHudObjective = null; // push the new objective to the office HUD on the next frame
             OnStepChanged?.Invoke(step);
+        }
+
+        /// <summary>Short objective for the office HUD's objective pill, in the same style as WP3's Case 01 steps.</summary>
+        private string PillObjective()
+        {
+            const string tag = "<color=#69F0AE>[CASE 02 · {0}/8]</color>  ";
+            switch (CurrentStep)
+            {
+                case Step.Rules:
+                    return ferrettiCallDone
+                        ? string.Format(tag, 1) + "Turn Right (►) → Open the MANUAL: 2 new MDHA pages"
+                        : string.Format(tag, 1) + "Day 2 · Answer the ringing Desk Phone";
+                case Step.FirstCall:        return string.Format(tag, 2) + "Answer the Desk Phone: Sofia Romano";
+                case Step.InvestigateVideo: return string.Format(tag, 3) + "Click the 3D Monitor → HealthGram: who is behind the video?";
+                case Step.AuditComments:    return string.Format(tag, 4) + "Click the 3D Monitor → Audit the comments: real or bot?";
+                case Step.Interrogation:    return string.Format(tag, 5) + "Call Sofia back on the Desk Phone → OBJECTION!";
+                case Step.FixPermissions:   return string.Format(tag, 6) + "Desk Phone → Fix Sofia's permissions. Data is leaking!";
+                case Step.LinkToAlex:       return string.Format(tag, 7) + "Desk Phone → Connect \"Allow All\" to Alex's case";
+                case Step.SecondLook:       return string.Format(tag, 8) + "Answer Sofia → rewatch the video on the 3D Monitor";
+                case Step.Complete:         return "<color=#69F0AE>[CASE 02 ✓]</color>  Sofia's case is closed";
+                default:                    return null;
+            }
+        }
+
+        /// <summary>
+        /// Shows Sofia's objective in the office HUD's objective pill (built by WP3's CaseZeroHUD). The pill only knows the
+        /// MissionState, and the state stays Sofia_Ready for the whole case, so WP4 writes the current step into it.
+        /// </summary>
+        private void UpdateHudObjective()
+        {
+            if (!hasOffice) return;
+            MissionManager mm = MissionManager.Instance;
+            if (mm == null || mm.CurrentState != MissionState.Sofia_Ready) return;
+
+            string text = CurrentStep == Step.NotStarted
+                ? "<color=#69F0AE>[CASE 01 ✓]</color>  Day 1 is over → Click the Glass Office Door to go home"
+                : PillObjective();
+            if (string.IsNullOrEmpty(text)) return;
+
+            if (hudObjectiveText == null)
+            {
+                GameObject pill = GameObject.Find("ObjectivePill"); // only found while the pill is visible
+                if (pill == null) return;
+                Transform t = pill.transform.Find("ObjText");
+                hudObjectiveText = t != null ? t.GetComponent<Text>() : null;
+                if (hudObjectiveText == null) return;
+                lastHudObjective = null;
+            }
+            if (text == lastHudObjective && hudObjectiveText.text == text) return;
+            hudObjectiveText.text = text;
+            lastHudObjective = text;
         }
 
         public static string ObjectiveFor(Step step)
@@ -871,7 +1047,7 @@ namespace HealthFiles.WP4
                 : (Shift.FocusCooldownRemaining > 0.5f ? $"Coffee in {Mathf.CeilToInt(Shift.FocusCooldownRemaining)}s" : "Coffee ready");
             bool late = Shift.InOvertime || Shift.MinutesLeft < 45f;
             string clock = late ? $"<color=#FF6B6B><b>{Shift.ClockText}</b></color>" : $"<b>{Shift.ClockText}</b>";
-            shiftText.text = $"CASE 02  ·  SOFIA     {clock} <size=12>(evening news {SofiaShift.DeadlineText})</size>     {focus}";
+            shiftText.text = $"DAY 2  ·  CASE 02  ·  SOFIA     {clock} <size=12>(shift ends {SofiaShift.DeadlineText})</size>     {focus}";
 
             float r = Shift.Rumor / 100f;
             rumorFill.anchorMax = new Vector2(r, 1f);

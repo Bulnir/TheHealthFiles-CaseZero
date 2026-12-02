@@ -98,7 +98,12 @@ namespace HealthFiles
             bool blocked = MainMenuOverlay.IsActive ||
                            (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone);
 
-            if (!shouldRing || blocked)
+            // WP4 (Sofia, Case 02): in Sofia_Ready the phone rings only while Sofia's case has a call waiting.
+            bool ringNow = shouldRing;
+            if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready)
+                ringNow = HealthFiles.WP4.SofiaCaseController.Instance != null && HealthFiles.WP4.SofiaCaseController.Instance.IsPhoneRinging;
+
+            if (!ringNow || blocked)
             {
                 transform.localRotation = baseRotation;
                 UpdatePhoneLed(false);

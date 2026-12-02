@@ -9,8 +9,9 @@ namespace HealthFiles.WP4
     /// WP4, Act 2 ("Popularity"): the comment-sorting mini-game.
     ///
     /// Sofia's argument is "Millions of people watched it, so it must be true". The player audits a sample
-    /// of 10 comments under the video and labels each one Real or Bot, using visible cues: account age,
-    /// no profile photo, copy-paste text, hashtag spam. Finding the bots gives the evidence "fake_engagement":
+    /// of 10 comments under the video and labels each one Real or Bot. The photo alone is not enough (two bots use stock
+    /// photos, two real people have none), so the player combines cues: account age,
+    /// copy-paste or sales text, hashtag spam. Finding the bots gives the evidence "fake_engagement":
     /// part of the popularity was bought, and popularity is not evidence anyway (MDHA Rule #7).
     ///
     /// Timed (soft): when time runs out the Rumor Meter jumps, but the player can still finish.
@@ -88,26 +89,28 @@ namespace HealthFiles.WP4
 
         private void Build(RectTransform root)
         {
-            AddRow("@user84721930", false, "created 2 days ago", "Amazing app!!! Download now!!!", true,
-                   "No photo, a 2-day-old account and a number-only name: typical bot signs.");
-            AddRow("@marta_runs", true, "member for 6 years", "OMG downloading right now", false,
-                   "An old account with a photo and a personal tone. Excited, but a real person.");
-            AddRow("@health_fan_0293", false, "created 3 days ago", "Amazing app!!! Download now!!!", true,
-                   "Word-for-word the same as another comment: copy-paste text is a bot sign.");
+            // 5 bots, 5 real people. A photo alone decides nothing: two bots hide behind stock photos and two real
+            // people never uploaded one. The player has to read the text and check the account age too.
+            AddRow("@vita.lover.881", false, "created 1 day ago", "This app saved my life too!!! Link in bio", true,
+                   "A 1-day-old account pushing a link. Compare its text with the other comments.");
+            AddRow("@nonna.rosa", false, "member for 9 years", "My grandson made me this account. I don't trust apps, but I'm glad you're well, cara.", false,
+                   "No photo, but a 9-year-old account and a personal, specific message. Many real people never upload a photo.");
+            AddRow("@sara.wellness.life", true, "created 3 days ago", "This app saved my life too!!! Link in bio!!", true,
+                   "A nice photo doesn't make an account real: it is 3 days old and copies @vita.lover.881 word for word. Bots often use stock photos.");
             AddRow("@dr.elena.v", true, "member for 8 years", "Glad you're ok! But one story isn't a study. Has anyone seen the evidence?", false,
                    "A long-standing account asking a critical question. Real people disagree too.");
-            AddRow("@vita.lover.881", false, "created 1 day ago", "This app saved my life too!!! Link in bio", true,
-                   "Brand-new account, no photo, and it pushes a link. Check the next comments.");
-            AddRow("@luca.b", true, "member for 4 years", "my aunt says doctors hate this app lol", false,
-                   "Casual, personal and specific: a real (if uncritical) user.");
-            AddRow("@best.deals.4u", false, "created 5 days ago", "This app saved my life too!!! Link in bio", true,
-                   "Same text as @vita.lover.881 from a 5-day-old account: a bot network.");
             AddRow("@x_q_772910", false, "created 1 day ago", "OMG must download #VitaPulse #VitaPulse #VitaPulse", true,
-                   "Random name, 1 day old, hashtag spam: bot.");
+                   "Random name, 1 day old, the same hashtag three times: bot.");
+            AddRow("@marco_t", false, "member for 2 years", "Which test did they do? My doctor also said I was fine and I'm still waiting for my results.", false,
+                   "He asks a specific question about his own situation, something a script would not write. No photo is not enough to call it a bot.");
+            AddRow("@jess.m.official", true, "created 2 days ago", "So inspiring!! Doctors don't want you to know this. Get VitaPulse now with code GLOW50", true,
+                   "A 2-day-old account selling a discount code and repeating the ad's slogan. The polished photo is part of the disguise.");
+            AddRow("@luca.b", true, "member for 4 years", "my aunt says doctors hate this app lol", false,
+                   "Casual, personal and specific: a real (if uncritical) user. A real person can still be wrong.");
+            AddRow("@trend_boost_44", false, "created 4 days ago", "1M+ views can't be wrong!!", true,
+                   "A new account called 'trend boost' that only repeats the popularity argument: it exists to push numbers.");
             AddRow("@pietro_cooks", true, "member for 3 years", "Does the app actually work offline? Asking for my mum.", false,
                    "A specific, practical question from an established account: real.");
-            AddRow("@trend_boost_44", false, "created 4 days ago", "1M+ views can't be wrong!!", true,
-                   "New account named 'trend boost', no photo: it exists to push numbers.");
 
             RectTransform window = WP4UI.MakePanel(root, "Window", WP4UI.SocialBg);
             WP4UI.Center(window, new Vector2(1000f, 660f));
@@ -128,7 +131,7 @@ namespace HealthFiles.WP4
 
             Text intro = WP4UI.MakeText(window,
                 "Sofia will say: <i>\"Millions of people watched it, it must be true!\"</i>  Are the people behind the numbers real?  " +
-                "Label each comment <b>Real</b> or <b>Bot</b>. Look at the account age, the profile photo and repeated text.",
+                "Label each comment <b>Real</b> or <b>Bot</b>. A photo proves nothing: check the account age, what the comment says, and whether the same text appears twice.",
                 14, WP4UI.SocialInk);
             RectTransform ir = intro.rectTransform;
             ir.anchorMin = new Vector2(0f, 1f);
@@ -249,7 +252,7 @@ namespace HealthFiles.WP4
                 solved = true;
                 timer.Stop();
                 feedbackText.color = WP4UI.AccentSage;
-                feedbackText.text = "<b>Audit complete.</b> 6 of the 10 sampled comments come from bot accounts: new, no photo, copy-paste text. " +
+                feedbackText.text = "<b>Audit complete.</b> 5 of the 10 sampled comments come from bot accounts: brand-new, copy-paste or sales text, two of them behind stock photos. " +
                                     "Part of the video's popularity was bought, and views are attention, not evidence.";
                 WP4Audio.Play("evidence_unlock", 0.8f);
                 onSolved?.Invoke();
@@ -265,7 +268,7 @@ namespace HealthFiles.WP4
             feedbackText.color = WP4UI.AccentBurgundy;
             feedbackText.text = guided
                 ? $"<b>{wrong.Count} label(s) wrong</b> (highlighted). {wrong[0].User}: {wrong[0].Why}"
-                : $"<b>{wrong.Count} label(s) wrong</b> (highlighted). Look again at age, photo and repeated text.";
+                : $"<b>{wrong.Count} label(s) wrong</b> (highlighted). Look again at account age, what the comment says and repeated text. A photo alone proves nothing.";
         }
     }
 }

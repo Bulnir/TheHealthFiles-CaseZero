@@ -47,8 +47,8 @@ namespace HealthFiles.WP4.EditorTools
         }
 
         /// <summary>
-        /// Play mode in OfficeScene: skips Alex's case and starts Sofia's case inside the real office.
-        /// Gives the player Alex's evidence first so the "connect to Alex" step works. Nothing is saved.
+        /// Play mode in OfficeScene: skips Alex's case and jumps to Day 2 morning, where Sofia's case starts in the real
+        /// office. Gives the player Alex's evidence first so the "connect to Alex" step works. Nothing is saved.
         /// </summary>
         [MenuItem("HealthFiles/WP4/Skip to Sofia in Office (Play mode)")]
         private static void SkipToSofia()
@@ -58,14 +58,8 @@ namespace HealthFiles.WP4.EditorTools
                 Debug.LogWarning("[WP4] Open OfficeScene and press Play first, then use this menu.");
                 return;
             }
-            if (EvidenceManager.Instance != null)
-            {
-                EvidenceManager.Instance.AddEvidence("letter_alex");
-                EvidenceManager.Instance.AddEvidence("blog_unverified");
-                EvidenceManager.Instance.AddEvidence("policy_42");
-            }
-            MissionManager.Instance.SetState(MissionState.Sofia_Ready);
-            Debug.Log("[WP4] Skipped to Sofia_Ready. Sofia's case starts now.");
+            SofiaCaseController.SkipToDay2Morning();
+            Debug.Log("[WP4] Skipped to Day 2 morning (Sofia_Ready). The desk phone rings: Director Ferretti, then Sofia.");
         }
 
         [MenuItem("HealthFiles/WP4/Skip to Sofia in Office (Play mode)", true)]

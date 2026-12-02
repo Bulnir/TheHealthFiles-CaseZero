@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Video;
 
 namespace HealthFiles.WP4
 {
@@ -14,6 +15,11 @@ namespace HealthFiles.WP4
     ///   4. The campaign link opens the VitaPulse Promotional Agreement -> evidence "promo_agreement".
     /// Second look (Step 5):
     ///   5. Re-inspecting the video shows a hospital logo with an endorsement claim -> evidence "hospital_claim".
+    ///
+    /// The reel is a real video: Resources/Video/sofia_reel (first look) and sofia_reel_secondlook (same reel, with the
+    /// "San Rocco Hospital · ENDORSED" badge in the top-right corner from 6.5 s to 8.5 s). An invisible button sits on
+    /// the badge only during that window, so the player has to catch it or pause on it. If the clips are missing,
+    /// the old caption reel is used.
     /// </summary>
     public class SofiaSocialApp : MonoBehaviour
     {
@@ -72,6 +78,20 @@ namespace HealthFiles.WP4
         private bool openedProfile;
 
         private GameObject reelLogo;   // second look: hospital logo, visible only in two frames of the reel
+
+        // Video reel (generated clips in Resources/Video). Times and badge rectangle match the generated second-look clip.
+        private const string ReelClipPath = "Video/sofia_reel";
+        private const string SecondLookClipPath = "Video/sofia_reel_secondlook";
+        private const double LogoStartSeconds = 6.5;
+        private const double LogoEndSeconds = 8.5;
+        // Badge rectangle in the video, normalized with (0,0) = bottom-left: x 0.750-0.975, y 0.870-0.959
+        private static readonly Vector2 LogoAnchorMin = new Vector2(0.745f, 0.862f);
+        private static readonly Vector2 LogoAnchorMax = new Vector2(0.980f, 0.966f);
+        private VideoPlayer videoPlayer;
+        private RenderTexture videoTexture;
+        private RawImage videoImage;
+        private bool usingVideo;
+        private bool posterPending;   // show the first frame as a poster before the player presses PLAY
 
         // Vito's trap pop-ups (v2 rival). Clicking the trap button = citation; 3 open pop-ups = citation.
         private class PopupDef
@@ -136,6 +156,7 @@ namespace HealthFiles.WP4
 
         public void Close()
         {
+            if (usingVideo && videoPlayer != null && reelPlaying) PauseReel();
             gameObject.SetActive(false);
         }
 
@@ -328,6 +349,9 @@ namespace HealthFiles.WP4
             reelCaption = null;
             reelLogo = null;
             reelPlaying = false;
+            videoPlayer = null;   // destroyed with the frame
+            videoImage = null;
+            posterPending = false;
         }
 
         // ------------------------------------------------------------------ investigation notes
@@ -383,6 +407,11 @@ namespace HealthFiles.WP4
 
         private void UpdateReel()
         {
+            if (usingVideo)
+            {
+                UpdateVideoReel();
+                return;
+            }
             if (!reelPlaying || reelCaption == null) return;
 
             reelTime += Time.deltaTime;
@@ -413,6 +442,13 @@ namespace HealthFiles.WP4
         private void StartReel()
         {
             WP4Audio.Play("ui_click", 0.5f);
+            if (usingVideo)
+            {
+                if (videoPlayer == null) return;
+                posterPending = false;
+                videoPlayer.sendFrameReadyEvents = false;
+                videoPlayer.Play();
+            }
             reelPlaying = true;
             reelPlayOverlay.SetActive(false);
             watchedReel = true;
@@ -423,11 +459,126 @@ namespace HealthFiles.WP4
         {
             if (!reelPlaying) return;
             reelPlaying = false;
+            if (usingVideo && videoPlayer != null) videoPlayer.Pause();
             reelPlayOverlay.SetActive(true);
         }
 
-        /// <summary>Builds the 9:16-style reel player inside the video frame.</summary>
-        private void BuildReel(RectTransform frame)
+        // ------------------------------------------------------------------ the video reel
+
+        /// <summary>RawImage + VideoPlayer filling the frame (16:9, letterboxed). Placed first so the labels draw on top.</summary>
+        private void BuildVideoSurface(RectTransform frame, VideoClip clip)
+        {
+            reelBackground.color = new Color(0.08f, 0.06f, 0.10f, 1f);
+
+            GameObject go = new GameObject("ReelVideo", typeof(RectTransform));
+            go.transform.SetParent(frame, false);
+            go.transform.SetAsFirstSibling();
+            videoImage = go.AddComponent<RawImage>();
+            videoImage.raycastTarget = false;
+            WP4UI.Fill(videoImage.rectTransform);
+            AspectRatioFitter fit = go.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fit.aspectRatio = clip.height > 0 ? clip.width / (float)clip.height : 16f / 9f;
+
+            if (videoTexture == null)
+            {
+                videoTexture = new RenderTexture((int)Mathf.Max(16, clip.width), (int)Mathf.Max(16, clip.height), 0);
+                videoTexture.Create();
+            }
+            videoImage.texture = videoTexture;
+
+            videoPlayer = go.AddComponent<VideoPlayer>();
+            videoPlayer.playOnAwake = false;
+            videoPlayer.isLooping = false;
+            videoPlayer.source = VideoSource.VideoClip;
+            videoPlayer.clip = clip;
+            videoPlayer.renderMode = VideoRenderMode.RenderTexture;
+            videoPlayer.targetTexture = videoTexture;
+            videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
+            videoPlayer.skipOnDrop = true;
+            videoPlayer.loopPointReached += OnVideoFinished;
+            videoPlayer.frameReady += OnVideoFrameReady;
+            videoPlayer.prepareCompleted += OnVideoPrepared;
+            videoPlayer.Prepare();
+        }
+
+        private void OnVideoPrepared(VideoPlayer vp)
+        {
+            if (reelPlaying || vp != videoPlayer) return;
+            // Poster: play until the first frame is decoded, then pause on it
+            posterPending = true;
+            vp.sendFrameReadyEvents = true;
+            vp.Play();
+        }
+
+        private void OnVideoFrameReady(VideoPlayer vp, long frameIndex)
+        {
+            if (!posterPending || vp != videoPlayer) return;
+            posterPending = false;
+            vp.sendFrameReadyEvents = false;
+            if (!reelPlaying)
+            {
+                vp.Pause();
+                vp.time = 0;
+            }
+        }
+
+        private void OnVideoFinished(VideoPlayer vp)
+        {
+            if (vp != videoPlayer) return;
+            reelPlaying = false;
+            vp.Pause();
+            vp.time = 0;
+            if (reelProgress != null) reelProgress.anchorMax = new Vector2(0f, 1f);
+            if (reelPlayOverlay != null) reelPlayOverlay.SetActive(true);
+            if (reelLogo != null) reelLogo.SetActive(false);
+        }
+
+        private void UpdateVideoReel()
+        {
+            if (videoPlayer == null || !videoPlayer.isPrepared) return;
+            double length = videoPlayer.length > 0.1 ? videoPlayer.length : 18.0;
+            double time = videoPlayer.time;
+            if (reelPlaying || time > 0.05)
+                reelProgress.anchorMax = new Vector2(Mathf.Clamp01((float)(time / length)), 1f);
+            // Second look: the badge can only be clicked while it is on screen (playing or paused on it)
+            if (reelLogo != null)
+                reelLogo.SetActive(!posterPending && time >= LogoStartSeconds && time < LogoEndSeconds);
+        }
+
+        /// <summary>Invisible button exactly on the badge in the video. It glows faintly on hover.</summary>
+        private void BuildVideoLogoButton()
+        {
+            if (videoImage == null) return;
+            GameObject go = new GameObject("HospitalLogoHotspot", typeof(RectTransform));
+            go.transform.SetParent(videoImage.transform, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = LogoAnchorMin;
+            rt.anchorMax = LogoAnchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            Image img = go.AddComponent<Image>();
+            img.color = new Color(1f, 0.92f, 0.35f, 1f);
+            Button btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            ColorBlock cb = btn.colors;
+            cb.normalColor = new Color(1f, 1f, 1f, 0f);
+            cb.highlightedColor = new Color(1f, 1f, 1f, 0.35f);
+            cb.pressedColor = new Color(1f, 1f, 1f, 0.55f);
+            cb.selectedColor = new Color(1f, 1f, 1f, 0f);
+            cb.fadeDuration = 0.05f;
+            btn.colors = cb;
+            btn.onClick.AddListener(() =>
+            {
+                if (reelPlaying) PauseReel();
+                ShowHospitalDetail();
+            });
+            reelLogo = go;
+            reelLogo.SetActive(false);
+        }
+
+        /// <summary>Builds the reel player inside the video frame (video clip, or the caption reel as fallback).</summary>
+        private void BuildReel(RectTransform frame, VideoClip clip)
         {
             reelBackground = frame.GetComponent<Image>();
             reelBackground.color = ReelColors[0];
@@ -439,6 +590,8 @@ namespace HealthFiles.WP4
             pause.transition = Selectable.Transition.None;
             pause.onClick.AddListener(PauseReel);
 
+            if (usingVideo) BuildVideoSurface(frame, clip);
+
             Text creator = WP4UI.MakeText(frame, "<b>@giulia.glows</b>   ·   Reel", 13, new Color(1f, 1f, 1f, 0.85f));
             RectTransform cr = creator.rectTransform;
             cr.anchorMin = new Vector2(0f, 1f);
@@ -447,11 +600,14 @@ namespace HealthFiles.WP4
             cr.offsetMin = new Vector2(14f, -34f);
             cr.offsetMax = new Vector2(-280f, -10f);
 
-            reelCaption = WP4UI.MakeText(frame, ReelCaptions[0], 28, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-            WP4UI.Fill(reelCaption.rectTransform, 40f);
-            Shadow shadow = reelCaption.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.6f);
-            shadow.effectDistance = new Vector2(2f, -2f);
+            if (!usingVideo)
+            {
+                reelCaption = WP4UI.MakeText(frame, ReelCaptions[0], 28, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                WP4UI.Fill(reelCaption.rectTransform, 40f);
+                Shadow shadow = reelCaption.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.6f);
+                shadow.effectDistance = new Vector2(2f, -2f);
+            }
 
             RectTransform track = WP4UI.MakePanel(frame, "ProgressTrack", new Color(1f, 1f, 1f, 0.25f), false);
             WP4UI.BottomBand(track, 6f, 10f);
@@ -463,9 +619,19 @@ namespace HealthFiles.WP4
             reelProgress.offsetMin = Vector2.zero;
             reelProgress.offsetMax = Vector2.zero;
 
-            Button play = WP4UI.MakeButton(frame, "PLAY", new Color(0f, 0f, 0f, 0.45f), Color.white, StartReel, 250f, 44);
-            WP4UI.Fill(play.GetComponent<RectTransform>());
-            reelPlayOverlay = play.gameObject;
+            if (usingVideo)
+            {
+                // A small centred PLAY button, so the poster frame stays visible and the corners stay clickable
+                Button play = WP4UI.MakeButton(frame, "►  PLAY", new Color(0f, 0f, 0f, 0.62f), Color.white, StartReel, 54f, 22);
+                WP4UI.Center(play.GetComponent<RectTransform>(), new Vector2(180f, 54f));
+                reelPlayOverlay = play.gameObject;
+            }
+            else
+            {
+                Button play = WP4UI.MakeButton(frame, "PLAY", new Color(0f, 0f, 0f, 0.45f), Color.white, StartReel, 250f, 44);
+                WP4UI.Fill(play.GetComponent<RectTransform>());
+                reelPlayOverlay = play.gameObject;
+            }
         }
 
         private Text AddText(Transform parent, string text, int size, Color color, float height = -1f)
@@ -495,12 +661,18 @@ namespace HealthFiles.WP4
                         14, WP4UI.AccentOchre, 22f);
             }
 
-            // Fake video frame
+            // Video frame: the generated reel clip (16:9 fills the frame width), or the caption reel if it is missing
+            VideoClip clip = Resources.Load<VideoClip>(mode == AppMode.SecondLook ? SecondLookClipPath : ReelClipPath);
+            usingVideo = clip != null;
             RectTransform frame = WP4UI.MakePanel(scrollContent, "VideoFrame", ReelColors[0]);
-            WP4UI.SetLayout(frame.gameObject, 250f);
-            BuildReel(frame);
+            WP4UI.SetLayout(frame.gameObject, usingVideo ? 380f : 250f);
+            BuildReel(frame, clip);
 
-            if (mode == AppMode.SecondLook)
+            if (mode == AppMode.SecondLook && usingVideo)
+            {
+                BuildVideoLogoButton();
+            }
+            else if (mode == AppMode.SecondLook)
             {
                 // The hospital logo in the corner of the frame (only noticed on the second look)
                 Button logo = WP4UI.MakeButton(frame, "[+]  San Rocco Hospital  ·  ENDORSED", new Color(1f, 1f, 1f, 0.92f),

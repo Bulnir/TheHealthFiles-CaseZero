@@ -78,6 +78,10 @@ namespace HealthFiles
         /// </summary>
         public void HandleInteractableClicked(string interactableId)
         {
+            // WP4 (Sofia, Case 02): while Sofia's case runs, the desk phone, computer and manual open her steps.
+            if (HealthFiles.WP4.SofiaCaseController.Instance != null &&
+                HealthFiles.WP4.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
+
             switch (interactableId)
             {
                 case "bookshelf_manual":

@@ -6,10 +6,10 @@ namespace HealthFiles.WP4
     /// <summary>
     /// WP4: the pressure rules of Sofia's case (agreed flow, 29 Nov). The game never ends early:
     ///
-    ///   Shift clock   Continues from Alex's case (read from Case01ShiftManager when it exists). The deadline is
-    ///                 20:00, when Medora Evening News airs the viral video. The clock speed fits the remaining time
+    ///   Shift clock   Day 2 shift, same rhythm as Alex's Day 1: starts at 09:05 (after the Director's call and the
+    ///                 manual) and ends at 17:00, when Medora Live airs the viral video. The clock speed fits the shift
     ///                 into a DHLI-based budget (Guided 10 min, Balanced 7.5 min, Independent 6 min).
-    ///                 Passing 20:00 = overtime: Rumor Meter +15 and a lower grade, but the case can be finished.
+    ///                 Passing 17:00 = overtime: Rumor Meter +15 and a lower grade, but the case can be finished.
     ///   Rumor Meter   "#VitaPulse trending", 0-100. Rises slowly over time and with every mistake,
     ///                 drops with correct moves.
     ///   Caffeine      Desk coffee: clock and all WP4 timers at 0.4x for 20 s, 45 s cooldown (as in Alex's case).
@@ -21,8 +21,9 @@ namespace HealthFiles.WP4
         public const float FocusDurationSec = 20f;
         public const float FocusCooldownSec = 45f;
         public const float FocusClockMultiplier = 0.4f;
-        public const int DeadlineMinutes = 20 * 60;
-        public const string DeadlineText = "20:00";
+        public const int StartMinutes = 9 * 60 + 5;
+        public const int DeadlineMinutes = 17 * 60;
+        public const string DeadlineText = "17:00";
 
         public static SofiaShift Instance { get; private set; }
 
@@ -33,7 +34,7 @@ namespace HealthFiles.WP4
         public float RumorRisePerSecond = 0.15f;
 
         public bool IsRunning { get; private set; }
-        public float ClockMinutes { get; private set; } = 13 * 60;
+        public float ClockMinutes { get; private set; } = StartMinutes;
         public bool InOvertime { get; private set; }
         public float Rumor { get; private set; } = 20f;
         public int Mistakes { get; private set; }
@@ -72,13 +73,10 @@ namespace HealthFiles.WP4
             if (Instance == this) Instance = null;
         }
 
-        /// <summary>Starts the clock where Alex's shift ended (13:00 when testing without Alex).</summary>
+        /// <summary>Starts the Day 2 clock at 09:05.</summary>
         public void Begin()
         {
-            float start = 13 * 60;
-            if (TryReadAlexShift(out float elapsed, out float total) && total > 0f)
-                start = 9 * 60 + 480f * Mathf.Clamp01(elapsed / total);
-            ClockMinutes = Mathf.Min(start, 18 * 60); // always at least two in-game hours before the deadline
+            ClockMinutes = StartMinutes;
 
             float budget = 450f;
             PersonalizationManager pm = PersonalizationManager.Instance;
@@ -163,29 +161,6 @@ namespace HealthFiles.WP4
                 AddRumor(15f);
                 OnOvertimeStarted?.Invoke();
             }
-        }
-
-        /// <summary>
-        /// Reads Alex's shift clock from Case01ShiftManager by name, so WP4 also compiles in project
-        /// versions that don't contain Case01 yet.
-        /// </summary>
-        private static bool TryReadAlexShift(out float elapsed, out float total)
-        {
-            elapsed = 0f;
-            total = 0f;
-            Type type = Type.GetType("HealthFiles.Case01ShiftManager");
-            if (type == null) return false;
-            object instance = type.GetProperty("Instance")?.GetValue(null);
-            if (instance == null) return false;
-            object e = type.GetProperty("ShiftElapsedSeconds")?.GetValue(instance);
-            object t = type.GetProperty("ShiftTotalSeconds")?.GetValue(instance);
-            if (e is float ef && t is float tf)
-            {
-                elapsed = ef;
-                total = tf;
-                return true;
-            }
-            return false;
         }
     }
 }
