@@ -133,7 +133,9 @@ namespace HealthFiles
 
             if (crimsonEdgeVignette != null && crimsonEdgeVignette.gameObject.activeSelf && crimsonEdgeGroup != null)
             {
-                crimsonEdgeGroup.alpha = 0.44f + 0.24f * Mathf.Sin(Time.unscaledTime * 4.6f);
+                float baseAlpha = 0.22f + 0.08f * Mathf.Sin(Time.unscaledTime * 2.0f);
+                if (Case01DesktopOS.Instance.ActiveAppId == "defender") baseAlpha *= 0.55f;
+                crimsonEdgeGroup.alpha = baseAlpha;
             }
 
             if (breachBannerDefenderBtn != null)
@@ -162,7 +164,7 @@ namespace HealthFiles
             }
 
             // Wave 3 Rogue BadUSB HID anomaly pressure
-            if (sm.IsRogueUsbPresent)
+            if (sm.IsRogueUsbPresent && sm.CurrentWave >= 3)
             {
                 rogueUsbTimer -= Time.deltaTime;
                 if (rogueUsbTimer <= 0f)
@@ -178,7 +180,8 @@ namespace HealthFiles
 
             float adShieldMult = sm.HasAdShieldModule ? 1.35f : 1.0f;
             float hydMult = sm.IsHydrationActive ? 1.30f : 1.0f;
-            float interval = (sm.PopupIntervalSeconds * adShieldMult * hydMult) / Mathf.Max(0.5f, file.popupRateMultiplier);
+            float rogueClearedMult = sm.IsRogueUsbRemoved ? 2.0f : 1.0f;
+            float interval = (sm.PopupIntervalSeconds * adShieldMult * hydMult * rogueClearedMult) / Mathf.Max(0.5f, file.popupRateMultiplier);
             spawnTimer += Time.deltaTime;
             if (spawnTimer >= interval)
             {
@@ -557,7 +560,7 @@ namespace HealthFiles
             bg.color = new Color(0.20f, 0.05f, 0.07f, 0.96f);
             bg.raycastTarget = false;
             Outline ol = bar.AddComponent<Outline>();
-            ol.effectColor = Case01Palette.MalwareRed; ol.effectDistance = new Vector2(2f, -2f);
+            ol.effectColor = new Color(0.58f, 0.18f, 0.20f, 0.85f); ol.effectDistance = new Vector2(2f, -2f);
 
             string initTxt = c2Lock
                 ? "<b>C2 NETWORK LOCK:</b>  Press [Esc] -> Click PC Tower -> UNPLUG ETHERNET CABLE!   •   <b>CLOCK 2×</b>"
@@ -644,14 +647,14 @@ namespace HealthFiles
 
                     float edgeDist = Mathf.Max(ax, ay);
 
-                    // Pure rectangular outer-edge fade ONLY (outer ~7% rim; inner 86% center/hack screen stays 100% untouched!)
-                    float intensity = Mathf.SmoothStep(0.86f, 1.0f, edgeDist);
-                    intensity = Mathf.Pow(intensity, 1.35f);
+                    // Subtle outer-edge fade ONLY (outer ~5% rim; center & Hex Breach matrix stay 100% comfortable)
+                    float intensity = Mathf.SmoothStep(0.90f, 1.0f, edgeDist);
+                    intensity = Mathf.Pow(intensity, 1.45f);
 
-                    byte r = (byte)Mathf.RoundToInt(Mathf.Lerp(155f, 200f, intensity));
-                    byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(14f, 20f, intensity));
+                    byte r = (byte)Mathf.RoundToInt(Mathf.Lerp(120f, 150f, intensity));
+                    byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(14f, 18f, intensity));
                     byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(20f, 26f, intensity));
-                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(intensity * 0.62f) * 255f);
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(intensity * 0.36f) * 255f);
                     pixels[y * size + x] = new Color32(r, g, b, a);
                 }
             }

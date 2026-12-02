@@ -6,6 +6,14 @@ using UnityEngine.UI;
 
 namespace HealthFiles
 {
+    public enum MonitorPowerVisual
+    {
+        Online,
+        PoweredOff,
+        BiosPost,
+        OsLoading
+    }
+
     /// <summary>
     /// WP3 + WP2: Realistic World-Space PC Desktop ('HealthOS') mounted directly onto the 3D Monitor!
     /// Features:
@@ -97,13 +105,26 @@ namespace HealthFiles
         private GameObject bookcaseStickyObj;
         private Text bookcaseStickyText;
 
-        // Live 3D Mirror Dashboard (reflects exact Case 01 workstation state from the 3D office!)
+        // Live 3D Mirror Dashboard / Realistic Idle PC Lock Screen
         private GameObject mirrorOverlayObj;
+        private GameObject mirrorNotifCardObj;
         private Outline mirrorOutline;
+        private Image mirrorAccentStripe;
         private Text mirrorHeaderText;
         private Text mirrorClockText;
+        private Text mirrorDateText;
         private Text mirrorFileText;
         private Text mirrorStatusText;
+        private GameObject poweredOffOverlayObj;
+        private GameObject bootOverlayObj;
+        private CanvasGroup bootOverlayGroup;
+        private GameObject bootBiosViewObj;
+        private Text bootBiosLogText;
+        private GameObject bootOsLoadViewObj;
+        private Image bootProgressFill;
+        private Text bootStageText;
+        private Text bootPercentText;
+        private MonitorPowerVisual currentPowerVisual = MonitorPowerVisual.Online;
         private float monitorClockTimer;
         private RectTransform inspectionDeskRect;
         private RectTransform redThreadRect;
@@ -435,11 +456,51 @@ namespace HealthFiles
             }
 
             CameraViewpointController.Instance?.MoveToViewpoint("Computer");
+            // Always land on the clean Windows Desktop first so the player opens Browser / apps naturally!
+        }
 
-            // Fallback to legacy 3D browser if Workstation UI is not present
-            if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Alex_InspectBlogAndPolicy)
+        public void SetPowerBootVisual(MonitorPowerVisual state, float progress, string biosLog, string statusLine, float overlayAlpha = 1f)
+        {
+            currentPowerVisual = state;
+            if (poweredOffOverlayObj == null || bootOverlayObj == null) return;
+
+            switch (state)
             {
-                OpenOSApp("browser_audit", playSound: false);
+                case MonitorPowerVisual.PoweredOff:
+                    poweredOffOverlayObj.SetActive(true);
+                    bootOverlayObj.SetActive(false);
+                    break;
+
+                case MonitorPowerVisual.BiosPost:
+                    poweredOffOverlayObj.SetActive(false);
+                    bootOverlayObj.SetActive(true);
+                    if (bootOverlayGroup != null) bootOverlayGroup.alpha = Mathf.Clamp01(overlayAlpha);
+                    if (bootBiosViewObj != null) bootBiosViewObj.SetActive(true);
+                    if (bootOsLoadViewObj != null) bootOsLoadViewObj.SetActive(false);
+                    if (bootBiosLogText != null) bootBiosLogText.text = biosLog ?? "";
+                    break;
+
+                case MonitorPowerVisual.OsLoading:
+                    poweredOffOverlayObj.SetActive(false);
+                    bootOverlayObj.SetActive(true);
+                    if (bootOverlayGroup != null) bootOverlayGroup.alpha = Mathf.Clamp01(overlayAlpha);
+                    if (bootBiosViewObj != null) bootBiosViewObj.SetActive(false);
+                    if (bootOsLoadViewObj != null) bootOsLoadViewObj.SetActive(true);
+                    float clamped = Mathf.Clamp01(progress);
+                    if (bootProgressFill != null)
+                    {
+                        RectTransform rt = bootProgressFill.rectTransform;
+                        rt.anchorMax = new Vector2(clamped, 1f);
+                    }
+                    if (bootStageText != null) bootStageText.text = statusLine ?? "Starting HealthOS 26.2...";
+                    if (bootPercentText != null) bootPercentText.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
+                    break;
+
+                default:
+                    poweredOffOverlayObj.SetActive(false);
+                    bootOverlayObj.SetActive(false);
+                    if (bootOverlayGroup != null) bootOverlayGroup.alpha = 1f;
+                    break;
             }
         }
 
@@ -451,6 +512,20 @@ namespace HealthFiles
             var os = Case01DesktopOS.Instance;
             var apps = Case01DesktopApps.Instance;
 
+            if (sm != null && !sm.IsPcPoweredOn)
+            {
+                SetPowerBootVisual(MonitorPowerVisual.PoweredOff, 0f, "", "", 1f);
+                return;
+            }
+            if (sm != null && sm.IsPcBooting)
+            {
+                return;
+            }
+            if (currentPowerVisual != MonitorPowerVisual.Online)
+            {
+                SetPowerBootVisual(MonitorPowerVisual.Online, 1f, "", "", 0f);
+            }
+
             string activeWin = os != null ? os.GetMirrorAppLabel() : "HEALTHOS DESKTOP";
             int mailUnread = apps != null ? apps.UnreadMailCount : 0;
             int chatUnread = apps != null ? apps.UnreadChatCount : 0;
@@ -459,99 +534,124 @@ namespace HealthFiles
             string inboxNote = $"Mail:{mailUnread}  Chat:{chatUnread}";
             string modNote = sm != null && sm.InstalledModuleCount > 0 ? $"  •  +{sm.InstalledModuleCount} Mod" : "";
 
+            if (mirrorDateText != null)
+                mirrorDateText.text = DateTime.Now.ToString("dddd, MMMM d", System.Globalization.CultureInfo.InvariantCulture);
+
             if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsRebooting)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.24f, 0.56f, 0.72f, 0.96f);
-                mirrorHeaderText.text = "<b><color=#7DD3FC>DHIO BIOS POST  ·  REBOOTING...</color></b>";
+                Color accent = new Color(0.24f, 0.56f, 0.72f, 0.96f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = "--:--";
                 mirrorClockText.color = new Color(0.65f, 0.85f, 0.98f);
-                mirrorFileText.text = "Clearing volatile adware pop-ups...";
-                mirrorStatusText.text = "Please wait for HealthOS 26.2 startup";
+                mirrorFileText.text = "<b><color=#7DD3FC>DHIO BIOS POST  ·  REBOOTING...</color></b>\nClearing volatile adware pop-ups...";
+                mirrorHeaderText.text = "Please wait for HealthOS 26.2 startup";
+                mirrorStatusText.text = lanTag;
                 return;
             }
 
             if (sm != null && !sm.IsDisplayCableConnected)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.45f, 0.48f, 0.54f, 0.95f);
-                mirrorHeaderText.text = "<b><color=#FCD34D>NO VIDEO SIGNAL  (DP / HDMI)</color></b>";
+                Color accent = new Color(0.45f, 0.48f, 0.54f, 0.95f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = "--:--";
                 mirrorClockText.color = new Color(0.60f, 0.64f, 0.70f);
-                mirrorFileText.text = "Display cable unplugged from PC Tower rear I/O";
-                mirrorStatusText.text = "Click PC Tower (Right) -> Plug DP/HDMI Cable Back In";
+                mirrorFileText.text = "<b><color=#FCD34D>NO VIDEO SIGNAL (DP / HDMI)</color></b>\nDisplay cable unplugged from PC Tower rear I/O";
+                mirrorHeaderText.text = "Click PC Tower (Right) -> Plug DP/HDMI Cable Back In";
+                mirrorStatusText.text = lanTag;
                 return;
             }
 
             if (sm == null || (mm != null && mm.CurrentState < MissionState.Alex_InspectBlogAndPolicy) || sm.Phase == ShiftPhase.LockedPreShift)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.24f, 0.56f, 0.72f, 0.96f);
-                mirrorHeaderText.text = $"<b>HEALTHOS 26.2  ·  LOCKED</b>   <color=#94A3B8>({activeWin})</color>";
+                // Calm, authentic idle Windows 11 / macOS lock screen — let the wallpaper & clock shine!
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(false);
                 mirrorClockText.text = "09:00";
                 mirrorClockText.color = Color.white;
-                mirrorFileText.text = "DAY 1  •  STANDBY  •  Collect Alex's Envelope (Drawer B-02)";
-                mirrorStatusText.text = $"{lanTag}   |   {inboxNote}   |   <b>Click Monitor to Unlock</b>";
+                mirrorHeaderText.text = "Click monitor to unlock";
+                mirrorStatusText.text = $"{lanTag}   ·   {inboxNote}";
                 return;
             }
 
             if (sm.IsC2NetworkLocked)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.98f, 0.18f, 0.18f, 1f);
-                mirrorHeaderText.text = "<b><color=#FF6B6B>⚠  C2 NETWORK LOCK — UNPLUG LAN AT PC TOWER!</color></b>";
-                mirrorClockText.text = $"{sm.ShiftClockFormatted}";
-                mirrorClockText.color = new Color(1f, 0.42f, 0.42f);
-                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3  •  {sm.CurrentFile.code}  •  CLOCK 2×";
-                mirrorStatusText.text = "<color=#FCA5A5>Click PC Tower (Right) -> Unplug RJ-45 Cable!</color>";
+                Color accent = new Color(0.98f, 0.22f, 0.22f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = new Color(1f, 0.55f, 0.55f);
+                mirrorFileText.text = "<b><color=#FF6B6B>C2 NETWORK LOCK</color></b>\nUnplug RJ-45 cable at the PC Tower (Right)";
+                mirrorHeaderText.text = $"WAVE {sm.CurrentWave}/3  ·  CLOCK 2×";
+                mirrorStatusText.text = lanTag;
             }
             else if (sm.IsInfected)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.95f, 0.18f, 0.18f, 1f);
-                mirrorHeaderText.text = "<b><color=#FF6B6B>⚠  HEX BREACH ACTIVE — OPEN DEFENDER!</color></b>";
-                mirrorClockText.text = $"{sm.ShiftClockFormatted}";
-                mirrorClockText.color = new Color(1f, 0.42f, 0.42f);
-                mirrorFileText.text = $"WINDOW: {activeWin}  •  WAVE {sm.CurrentWave}/3 ({sm.CurrentFile.code})";
-                mirrorStatusText.text = $"{lanTag}   |   DEFENDER BREACH   |   <b>Click Monitor to Purge</b>";
+                Color accent = new Color(0.95f, 0.22f, 0.22f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
+                mirrorClockText.text = sm.ShiftClockFormatted;
+                mirrorClockText.color = new Color(1f, 0.55f, 0.55f);
+                mirrorFileText.text = "<b><color=#FF6B6B>HEX BREACH DETECTED</color></b>\nClick monitor & open DHIO Defender to purge";
+                mirrorHeaderText.text = $"WAVE {sm.CurrentWave}/3  ·  {sm.CurrentFile.code}";
+                mirrorStatusText.text = $"{lanTag}   ·   DEFENDER ALERT";
             }
             else if (sm.HasPendingSupervisorCall)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.92f, 0.62f, 0.15f, 1f);
-                mirrorHeaderText.text = "<b><color=#FFD54F>DIR. FERRETTI CALLING ON DESK PHONE</color></b>";
+                Color accent = new Color(0.94f, 0.68f, 0.18f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = new Color(1f, 0.85f, 0.45f);
-                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3 PAUSED  •  Answer Desk Telephone";
-                mirrorStatusText.text = $"{lanTag}   |   Strikes: {sm.Citations}/{Case01ShiftManager.MaxCitations}   |   {inboxNote}";
+                mirrorClockText.color = new Color(1f, 0.90f, 0.55f);
+                mirrorFileText.text = "<b><color=#FFD54F>INCOMING CALL — DIR. FERRETTI</color></b>\nAnswer your desk telephone to continue shift";
+                mirrorHeaderText.text = $"WAVE {sm.CurrentWave}/3 PAUSED";
+                mirrorStatusText.text = $"{lanTag}   ·   {inboxNote}";
             }
             else if (sm.Phase == ShiftPhase.ShiftCompleted || (mm != null && mm.CurrentState > MissionState.Alex_InspectBlogAndPolicy))
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.18f, 0.68f, 0.44f, 1f);
-                mirrorHeaderText.text = "<b><color=#69F0AE>✓  CASE 01 AUDIT COMPLETE</color></b>";
+                Color accent = new Color(0.22f, 0.78f, 0.52f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = new Color(0.55f, 0.95f, 0.72f);
-                mirrorFileText.text = "9 / 9 Files Audited  •  [UNVERIFIED] Logged";
-                mirrorStatusText.text = "Call Alex Moretti on your Desk Phone!";
+                mirrorClockText.color = new Color(0.72f, 0.98f, 0.84f);
+                mirrorFileText.text = "<b><color=#69F0AE>CASE 01 AUDIT COMPLETE</color></b>\nCall Alex Moretti on your desk phone";
+                mirrorHeaderText.text = "9 / 9 Files Audited";
+                mirrorStatusText.text = $"{lanTag}   ·   ALL CLEAR";
             }
             else if (sm.Phase == ShiftPhase.ShiftFailed)
             {
-                if (mirrorOutline != null) mirrorOutline.effectColor = new Color(0.85f, 0.18f, 0.20f, 1f);
-                mirrorHeaderText.text = "<b><color=#FF6B6B>✕  SHIFT SUSPENDED</color></b>";
+                Color accent = new Color(0.88f, 0.22f, 0.24f, 1f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = new Color(1f, 0.45f, 0.45f);
-                mirrorFileText.text = $"Wave {sm.CurrentWave}/3 Halted  •  Click Monitor to Retry";
-                mirrorStatusText.text = sm.FailReason;
+                mirrorClockText.color = new Color(1f, 0.55f, 0.55f);
+                mirrorFileText.text = $"<b><color=#FF6B6B>SHIFT SUSPENDED</color></b>\n{sm.FailReason}";
+                mirrorHeaderText.text = "Click monitor to retry wave";
+                mirrorStatusText.text = lanTag;
             }
             else
             {
-                if (mirrorOutline != null)
-                {
-                    mirrorOutline.effectColor = sm.IsFocusActive
-                        ? new Color(0.22f, 0.72f, 0.90f, 1f)
-                        : (lanOn ? new Color(0.28f, 0.50f, 0.68f, 0.96f) : new Color(0.85f, 0.62f, 0.18f, 0.96f));
-                }
-                mirrorHeaderText.text = sm.IsFocusActive
-                    ? $"<b><color=#67E8F9>CAFFEINE FOCUS ({Mathf.CeilToInt(sm.FocusTimeRemaining)}s) · {activeWin}</color></b>"
-                    : $"<b>HEALTHOS 26.2  ·  {activeWin}</b>";
+                // Active shift idle screen: clean clock + subtle single glass card for current file
+                Color accent = sm.IsFocusActive
+                    ? new Color(0.26f, 0.78f, 0.96f, 1f)
+                    : (lanOn ? new Color(0.32f, 0.68f, 0.90f, 0.92f) : new Color(0.90f, 0.66f, 0.20f, 0.95f));
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
-                mirrorClockText.color = sm.IsFocusActive ? new Color(0.55f, 0.90f, 1f) : Color.white;
-                mirrorFileText.text = $"WAVE {sm.CurrentWave}/3  •  FILE {sm.CurrentFileIndex + 1}/9: {sm.CurrentFile.siteHeader}";
-                mirrorStatusText.text = $"{lanTag}   |   SAFE{modNote}   |   Strikes: {sm.Citations}/{Case01ShiftManager.MaxCitations}   |   {inboxNote}";
+                mirrorClockText.color = sm.IsFocusActive ? new Color(0.65f, 0.94f, 1f) : Color.white;
+                mirrorFileText.text = sm.IsFocusActive
+                    ? $"<b><color=#67E8F9>CAFFEINE FOCUS ({Mathf.CeilToInt(sm.FocusTimeRemaining)}s)</color></b>\nFile {sm.CurrentFileIndex + 1}/9 · {sm.CurrentFile.siteHeader}"
+                    : $"<b>{activeWin}</b>\nWave {sm.CurrentWave}/3 · File {sm.CurrentFileIndex + 1}/9: {sm.CurrentFile.siteHeader}";
+                mirrorHeaderText.text = "Click monitor to resume";
+                mirrorStatusText.text = $"{lanTag}   ·   Strikes {sm.Citations}/{Case01ShiftManager.MaxCitations}{modNote}   ·   {inboxNote}";
             }
         }
 
@@ -648,12 +748,13 @@ namespace HealthFiles
         public void UnlockBookcaseBonusNote(string bookKey)
         {
             if (bookcaseStickyObj == null || bookcaseStickyText == null) return;
+            bookcaseStickyObj.SetActive(true);
             Image bg = bookcaseStickyObj.GetComponent<Image>();
             if (bg != null) bg.color = new Color(0.98f, 0.91f, 0.48f, 0.96f);
             bookcaseStickyText.color = new Color(0.22f, 0.17f, 0.06f);
             bookcaseStickyText.text = bookKey == "myths"
-                ? "<b>★ BOOKCASE TIP (Myths):</b>\nPromo codes = hidden ad! Check WHOIS & EU Registry for fake bans."
-                : "<b>★ BOOKCASE TIP (Privacy):</b>\nWatch Policy v4.2 dates & Section 4.2 — vague sharing ≠ proven sale!";
+                ? "<b>★ TIP:</b> Promo codes = hidden ad! Check WHOIS & EU Registry."
+                : "<b>★ TIP:</b> Check Policy v4.2 date & Sec. 4.2 wording!";
         }
 
         private void SelectReferenceTab(int tabIdx)
@@ -897,13 +998,15 @@ namespace HealthFiles
             bool collected = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("blog_unverified");
             if (collected) activeQueueFileIndex = 2;
 
-            // Queue progress header
+            // Minimal progress indicator (dots + short file label — zero clutter!)
             if (queueProgressText != null)
             {
-                string f1 = queueFileCompleted[0] ? "<color=#69F0AE>[1] FAQ ✓</color>" : (activeQueueFileIndex == 0 ? "<color=#FFD54F><b>▶ [1] Official FAQ</b></color>" : "[1] FAQ");
-                string f2 = queueFileCompleted[1] ? "<color=#69F0AE>[2] Influencer Ad ✓</color>" : (activeQueueFileIndex == 1 ? "<color=#FFD54F><b>▶ [2] Influencer Ad</b></color>" : "[2] Influencer Ad");
-                string f3 = collected ? "<color=#69F0AE>[3] Alex's Blog ✓</color>" : (activeQueueFileIndex == 2 ? "<color=#FF8A80><b>▶ [3] Alex's Blog (Boss)</b></color>" : "[3] Alex's Blog");
-                queueProgressText.text = $"DESK QUEUE:   {f1}   →   {f2}   →   {f3}";
+                string d1 = queueFileCompleted[0] ? "<color=#69F0AE>●</color>" : (activeQueueFileIndex == 0 ? "<color=#FFD54F>●</color>" : "○");
+                string d2 = queueFileCompleted[1] ? "<color=#69F0AE>●</color>" : (activeQueueFileIndex == 1 ? "<color=#FFD54F>●</color>" : "○");
+                string d3 = collected ? "<color=#69F0AE>●</color>" : (activeQueueFileIndex == 2 ? "<color=#FF8A80>●</color>" : "○");
+                string name = activeQueueFileIndex == 0 ? "File 1/3: Official FAQ"
+                    : (activeQueueFileIndex == 1 ? "File 2/3: Influencer Post" : "File 3/3: Alex's Blog");
+                queueProgressText.text = $"{d1} {d2} {d3}    <b>{name}</b>";
             }
 
             if (leftDocHeaderText != null)
@@ -1046,15 +1149,15 @@ namespace HealthFiles
             if (stepGuideText != null)
             {
                 if (collected)
-                    stepGuideText.text = "<color=#69F0AE><b>✓ ALL 3 FILES AUDITED!</b>  Click '↓ Step Back' and call Alex on your Office Phone!</color>";
+                    stepGuideText.text = "<color=#69F0AE><b>Done! Step Back &amp; call Alex.</b></color>";
                 else if (activeQueueFileIndex == 0)
-                    stepGuideText.text = "<color=#FFD54F><b>HOW TO PLAY (FILE 1/3):</b></color>  Compare LEFT vs RIGHT (switch tabs). All 4 lines are TRUE → click <b>STAMP: VERIFIED ✓</b> below!";
+                    stepGuideText.text = "<color=#FFD54F>All facts match → Stamp <b>VERIFIED</b></color>";
                 else if (solved >= req)
-                    stepGuideText.text = "<color=#69F0AE><b>STEP 3:</b></color>  All lies caught! Click the correct <b>VERDICT STAMP</b> at the bottom!";
+                    stepGuideText.text = "<color=#69F0AE><b>All caught!</b> Choose a stamp below.</color>";
                 else if (selectedLeftIndex < 0)
-                    stepGuideText.text = $"<color=#FFD54F><b>STEP 1:</b></color>  Click a <b>suspicious claim on the LEFT</b>  →  then find its proof on the RIGHT ({solved}/{req} caught)";
+                    stepGuideText.text = $"<color=#FFD54F>1. Click a lie on the LEFT</color>  ({solved}/{req})";
                 else
-                    stepGuideText.text = $"<color=#80D8FF><b>STEP 2:</b></color>  Claim selected! Now switch RIGHT tabs (<b>Policy / Registry / Rulebook</b>) &amp; click the <b>contradicting fact</b>!";
+                    stepGuideText.text = "<color=#80D8FF>2. Click its proof on the RIGHT</color>";
             }
 
             if (stampStatusText != null)
@@ -1259,40 +1362,197 @@ namespace HealthFiles
 
         private void BuildLive3DMirrorOverlay(Transform parent)
         {
-            RectTransform card = CreatePanel(parent, "Live3DMirrorCard", new Color(0.04f, 0.07f, 0.11f, 0.93f), raycast: false, rounded: true);
-            card.anchorMin = new Vector2(0.03f, 0.07f);
-            card.anchorMax = new Vector2(0.97f, 0.95f);
+            // 100% opaque realistic Windows 11 / macOS idle Lock Screen (no background icon bleed-through!)
+            RectTransform card = CreatePanel(parent, "Live3DMirrorCard", new Color(0.05f, 0.08f, 0.13f, 1f), raycast: false, rounded: false);
+            card.anchorMin = Vector2.zero;
+            card.anchorMax = Vector2.one;
             card.offsetMin = Vector2.zero;
             card.offsetMax = Vector2.zero;
 
-            mirrorOutline = card.gameObject.AddComponent<Outline>();
-            mirrorOutline.effectColor = new Color(0.26f, 0.54f, 0.72f, 0.96f);
-            mirrorOutline.effectDistance = new Vector2(4f, -4f);
+            // Crisp full-brightness scenic desktop wallpaper
+            Texture2D wpTex = Resources.Load<Texture2D>("Textures/os_wallpaper");
+            if (wpTex != null)
+            {
+                GameObject wpGo = new GameObject("LockWallpaper");
+                wpGo.transform.SetParent(card, false);
+                RawImage wpImg = wpGo.AddComponent<RawImage>();
+                wpImg.texture = wpTex;
+                wpImg.color = new Color(0.92f, 0.95f, 1f, 1f);
+                wpImg.raycastTarget = false;
+                RectTransform wpRt = wpGo.GetComponent<RectTransform>();
+                wpRt.anchorMin = Vector2.zero; wpRt.anchorMax = Vector2.one;
+                wpRt.offsetMin = Vector2.zero; wpRt.offsetMax = Vector2.zero;
+            }
 
-            VerticalLayoutGroup vLay = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(36, 36, 28, 24);
-            vLay.spacing = 10;
-            vLay.childControlHeight = false;
-            vLay.childForceExpandHeight = false;
-            vLay.childAlignment = TextAnchor.MiddleCenter;
+            // Very light atmospheric scrim (18% opacity) so white clock & date pop cleanly over the wallpaper
+            RectTransform scrim = CreatePanel(card, "LockScrim", new Color(0.02f, 0.04f, 0.08f, 0.22f), raycast: false, rounded: false);
+            scrim.anchorMin = Vector2.zero; scrim.anchorMax = Vector2.one;
+            scrim.offsetMin = Vector2.zero; scrim.offsetMax = Vector2.zero;
 
-            mirrorHeaderText = CreateText(card, "MirrorHdr", "<b>HEALTHOS 26.2  ·  LOCKED</b>", 22, new Color(0.58f, 0.84f, 0.96f), TextAnchor.MiddleCenter);
-            mirrorHeaderText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
-
-            mirrorClockText = CreateText(card, "MirrorClock", "09:00", 88, Color.white, TextAnchor.MiddleCenter);
-            if (monoFont != null) mirrorClockText.font = monoFont;
+            // 1. Upper-Center Floating Clock & Date (just like Windows 11 / macOS Lock Screen!)
+            mirrorClockText = CreateText(card, "MirrorClock", "09:00", 132, Color.white, TextAnchor.MiddleCenter);
             mirrorClockText.fontStyle = FontStyle.Bold;
-            mirrorClockText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 108f);
+            Shadow clkShadow = mirrorClockText.gameObject.AddComponent<Shadow>();
+            clkShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+            clkShadow.effectDistance = new Vector2(0f, -5f);
+            RectTransform clkRt = mirrorClockText.GetComponent<RectTransform>();
+            clkRt.anchorMin = new Vector2(0.10f, 0.56f);
+            clkRt.anchorMax = new Vector2(0.90f, 0.86f);
+            clkRt.offsetMin = Vector2.zero; clkRt.offsetMax = Vector2.zero;
 
-            mirrorFileText = CreateText(card, "MirrorFile", "", 22, new Color(0.90f, 0.94f, 0.98f), TextAnchor.MiddleCenter);
-            mirrorFileText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
+            mirrorDateText = CreateText(card, "MirrorDate", "Sunday, November 29", 26, new Color(0.95f, 0.97f, 1f, 0.96f), TextAnchor.MiddleCenter);
+            Shadow dateShadow = mirrorDateText.gameObject.AddComponent<Shadow>();
+            dateShadow.effectColor = new Color(0f, 0f, 0f, 0.50f);
+            dateShadow.effectDistance = new Vector2(0f, -2f);
+            RectTransform dateRt = mirrorDateText.GetComponent<RectTransform>();
+            dateRt.anchorMin = new Vector2(0.10f, 0.47f);
+            dateRt.anchorMax = new Vector2(0.90f, 0.56f);
+            dateRt.offsetMin = Vector2.zero; dateRt.offsetMax = Vector2.zero;
 
-            RectTransform pill = CreatePanel(card, "MirrorBottomPill", new Color(0.10f, 0.15f, 0.22f, 0.95f), raycast: false, rounded: true);
-            pill.sizeDelta = new Vector2(0f, 48f);
-            mirrorStatusText = CreateText(pill, "MirrorStatus", "", 19, new Color(0.84f, 0.90f, 0.96f), TextAnchor.MiddleCenter);
-            SetFill(mirrorStatusText.GetComponent<RectTransform>(), 14f, 4f);
+            // 2. Optional Sleek Glass Notification Card (shown only during active shift / calls / alerts!)
+            RectTransform notifCard = CreatePanel(card, "LockNotifCard", new Color(0.06f, 0.10f, 0.16f, 0.84f), raycast: false, rounded: true);
+            notifCard.anchorMin = new Vector2(0.16f, 0.21f);
+            notifCard.anchorMax = new Vector2(0.84f, 0.39f);
+            notifCard.offsetMin = Vector2.zero; notifCard.offsetMax = Vector2.zero;
+            mirrorOutline = notifCard.gameObject.AddComponent<Outline>();
+            mirrorOutline.effectColor = new Color(0.32f, 0.68f, 0.90f, 0.70f);
+            mirrorOutline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            HorizontalLayoutGroup ncLay = notifCard.gameObject.AddComponent<HorizontalLayoutGroup>();
+            ncLay.padding = new RectOffset(0, 18, 0, 0);
+            ncLay.spacing = 16;
+            ncLay.childControlWidth = true; ncLay.childForceExpandWidth = false;
+            ncLay.childControlHeight = true; ncLay.childForceExpandHeight = true;
+
+            RectTransform stripe = CreatePanel(notifCard, "AccentStripe", new Color(0.32f, 0.68f, 0.90f, 1f), raycast: false, rounded: false);
+            LayoutElement stripeLe = stripe.gameObject.AddComponent<LayoutElement>();
+            stripeLe.minWidth = 7f; stripeLe.preferredWidth = 7f; stripeLe.flexibleWidth = 0f;
+            mirrorAccentStripe = stripe.GetComponent<Image>();
+
+            mirrorFileText = CreateText(notifCard, "MirrorFile", "", 20, new Color(0.95f, 0.98f, 1f), TextAnchor.MiddleLeft);
+            mirrorFileText.lineSpacing = 1.18f;
+            mirrorFileText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            mirrorNotifCardObj = notifCard.gameObject;
+            mirrorNotifCardObj.SetActive(false);
+
+            // 3. Subtle Bottom-Center Unlock Hint (pure floating text with soft shadow, no bulky box!)
+            mirrorHeaderText = CreateText(card, "MirrorHdr", "Click monitor to unlock", 18, new Color(0.92f, 0.96f, 1f, 0.88f), TextAnchor.MiddleCenter);
+            Shadow hintShadow = mirrorHeaderText.gameObject.AddComponent<Shadow>();
+            hintShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+            hintShadow.effectDistance = new Vector2(0f, -2f);
+            RectTransform hdrRt = mirrorHeaderText.GetComponent<RectTransform>();
+            hdrRt.anchorMin = new Vector2(0.15f, 0.06f);
+            hdrRt.anchorMax = new Vector2(0.85f, 0.14f);
+            hdrRt.offsetMin = Vector2.zero; hdrRt.offsetMax = Vector2.zero;
+
+            // 4. Minimal Bottom-Right System Status (like Windows 11 lock-screen network/mail corner)
+            mirrorStatusText = CreateText(card, "MirrorStatus", "", 15, new Color(0.90f, 0.94f, 0.98f, 0.85f), TextAnchor.MiddleRight);
+            Shadow stShadow = mirrorStatusText.gameObject.AddComponent<Shadow>();
+            stShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+            stShadow.effectDistance = new Vector2(0f, -1.5f);
+            RectTransform stRt = mirrorStatusText.GetComponent<RectTransform>();
+            stRt.anchorMin = new Vector2(0.50f, 0.02f);
+            stRt.anchorMax = new Vector2(0.96f, 0.08f);
+            stRt.offsetMin = Vector2.zero; stRt.offsetMax = Vector2.zero;
+
+            BuildMonitorPowerAndBootOverlays(card);
 
             mirrorOverlayObj = card.gameObject;
+        }
+
+        private void BuildMonitorPowerAndBootOverlays(Transform parent)
+        {
+            // 1. Powered-Off Screen (clean pure obsidian matte glass + standby amber dot)
+            RectTransform offRt = CreatePanel(parent, "MonitorPoweredOffOverlay", new Color(0.015f, 0.018f, 0.025f, 1f), raycast: false, rounded: false);
+            offRt.anchorMin = Vector2.zero; offRt.anchorMax = Vector2.one;
+            offRt.offsetMin = Vector2.zero; offRt.offsetMax = Vector2.zero;
+
+            Text standbyTxt = CreateText(offRt, "StandbyDot", "<color=#D97706>●</color>  STANDBY  ·  NO AC POWER", 14, new Color(0.39f, 0.45f, 0.55f, 0.92f), TextAnchor.MiddleRight);
+            RectTransform sbRt = standbyTxt.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(0.45f, 0.03f); sbRt.anchorMax = new Vector2(0.96f, 0.10f);
+            sbRt.offsetMin = Vector2.zero; sbRt.offsetMax = Vector2.zero;
+
+            poweredOffOverlayObj = offRt.gameObject;
+            poweredOffOverlayObj.SetActive(false);
+
+            // 2. Boot Sequence Root (BIOS POST + HealthOS 26.2 Loading Splash)
+            RectTransform bootRoot = CreatePanel(parent, "MonitorBootOverlay", new Color(0.016f, 0.024f, 0.035f, 1f), raycast: false, rounded: false);
+            bootRoot.anchorMin = Vector2.zero; bootRoot.anchorMax = Vector2.one;
+            bootRoot.offsetMin = Vector2.zero; bootRoot.offsetMax = Vector2.zero;
+            bootOverlayGroup = bootRoot.gameObject.AddComponent<CanvasGroup>();
+            bootOverlayObj = bootRoot.gameObject;
+
+            // 2a. UEFI BIOS POST View
+            RectTransform biosRt = CreatePanel(bootRoot, "BiosPostView", new Color(0.016f, 0.024f, 0.035f, 1f), raycast: false, rounded: false);
+            biosRt.anchorMin = Vector2.zero; biosRt.anchorMax = Vector2.one;
+            biosRt.offsetMin = Vector2.zero; biosRt.offsetMax = Vector2.zero;
+
+            bootBiosLogText = CreateText(biosRt, "BiosLog", "", 20, new Color(0.82f, 0.98f, 0.90f), TextAnchor.UpperLeft);
+            if (monoFont != null) bootBiosLogText.font = monoFont;
+            bootBiosLogText.lineSpacing = 1.28f;
+            RectTransform blogRt = bootBiosLogText.GetComponent<RectTransform>();
+            blogRt.anchorMin = Vector2.zero; blogRt.anchorMax = Vector2.one;
+            blogRt.offsetMin = new Vector2(44f, 36f); blogRt.offsetMax = new Vector2(-44f, -38f);
+            bootBiosViewObj = biosRt.gameObject;
+            bootBiosViewObj.SetActive(false);
+
+            // 2b. HealthOS 26.2 Loading Splash View (clean edge-to-edge navy, geometrically centered emblem cross)
+            RectTransform osRt = CreatePanel(bootRoot, "OsLoadView", new Color(0.039f, 0.086f, 0.157f, 1f), raycast: false, rounded: false);
+            osRt.anchorMin = Vector2.zero; osRt.anchorMax = Vector2.one;
+            osRt.offsetMin = Vector2.zero; osRt.offsetMax = Vector2.zero;
+
+            RectTransform badgeRt = CreatePanel(osRt, "OsEmblem", new Color(0.055f, 0.647f, 0.914f, 1f), raycast: false, rounded: true);
+            badgeRt.anchorMin = new Vector2(0.5f, 0.66f); badgeRt.anchorMax = new Vector2(0.5f, 0.66f);
+            badgeRt.sizeDelta = new Vector2(74f, 74f);
+
+            RectTransform hBar = CreatePanel(badgeRt, "HorizontalBar", Color.white, raycast: false, rounded: false);
+            hBar.anchorMin = new Vector2(0.5f, 0.5f); hBar.anchorMax = new Vector2(0.5f, 0.5f);
+            hBar.pivot = new Vector2(0.5f, 0.5f);
+            hBar.sizeDelta = new Vector2(36f, 10f);
+            hBar.anchoredPosition = Vector2.zero;
+
+            RectTransform vBar = CreatePanel(badgeRt, "VerticalBar", Color.white, raycast: false, rounded: false);
+            vBar.anchorMin = new Vector2(0.5f, 0.5f); vBar.anchorMax = new Vector2(0.5f, 0.5f);
+            vBar.pivot = new Vector2(0.5f, 0.5f);
+            vBar.sizeDelta = new Vector2(10f, 36f);
+            vBar.anchoredPosition = Vector2.zero;
+
+            Text titleTxt = CreateText(osRt, "OsTitle", "HealthOS 26.2", 48, Color.white, TextAnchor.MiddleCenter);
+            titleTxt.fontStyle = FontStyle.Bold;
+            RectTransform tRt = titleTxt.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.10f, 0.48f); tRt.anchorMax = new Vector2(0.90f, 0.59f);
+            tRt.offsetMin = Vector2.zero; tRt.offsetMax = Vector2.zero;
+
+            Text subTxt = CreateText(osRt, "OsSub", "DIGITAL HEALTH INVESTIGATION OFFICE", 15, new Color(0.49f, 0.83f, 0.99f), TextAnchor.MiddleCenter);
+            subTxt.fontStyle = FontStyle.Bold;
+            RectTransform sRt = subTxt.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0.10f, 0.42f); sRt.anchorMax = new Vector2(0.90f, 0.48f);
+            sRt.offsetMin = Vector2.zero; sRt.offsetMax = Vector2.zero;
+
+            RectTransform trackRt = CreatePanel(osRt, "BootTrack", new Color(0.118f, 0.161f, 0.231f, 1f), raycast: false, rounded: true);
+            trackRt.anchorMin = new Vector2(0.5f, 0.30f); trackRt.anchorMax = new Vector2(0.5f, 0.30f);
+            trackRt.sizeDelta = new Vector2(460f, 12f);
+
+            RectTransform fillRt = CreatePanel(trackRt, "BootFill", new Color(0.220f, 0.741f, 0.973f, 1f), raycast: false, rounded: true);
+            fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = new Vector2(0f, 1f);
+            fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
+            bootProgressFill = fillRt.GetComponent<Image>();
+
+            bootStageText = CreateText(osRt, "BootStage", "Starting HealthOS 26.2...", 18, new Color(0.796f, 0.835f, 0.882f), TextAnchor.MiddleCenter);
+            RectTransform stgRt = bootStageText.GetComponent<RectTransform>();
+            stgRt.anchorMin = new Vector2(0.12f, 0.21f); stgRt.anchorMax = new Vector2(0.88f, 0.27f);
+            stgRt.offsetMin = Vector2.zero; stgRt.offsetMax = Vector2.zero;
+
+            bootPercentText = CreateText(osRt, "BootPct", "0%", 15, new Color(0.49f, 0.83f, 0.99f), TextAnchor.MiddleCenter);
+            if (monoFont != null) bootPercentText.font = monoFont;
+            RectTransform pctRt = bootPercentText.GetComponent<RectTransform>();
+            pctRt.anchorMin = new Vector2(0.40f, 0.15f); pctRt.anchorMax = new Vector2(0.60f, 0.21f);
+            pctRt.offsetMin = Vector2.zero; pctRt.offsetMax = Vector2.zero;
+
+            bootOsLoadViewObj = osRt.gameObject;
+            bootOsLoadViewObj.SetActive(false);
+
+            bootOverlayObj.SetActive(false);
         }
 
         private void BuildDesktopIcon(Transform parent, string label, Vector2 pos, Texture2D iconTex, UnityEngine.Events.UnityAction onClick)
@@ -1518,74 +1778,61 @@ namespace HealthFiles
             LayoutElement sgLe = stepGuideText.gameObject.AddComponent<LayoutElement>();
             sgLe.minWidth = 300f; sgLe.flexibleWidth = 1f;
 
-            // Split-Screen Warm Walnut Detective Workspace: LEFT = Illustrated Real Website, RIGHT = Warm Manila Case Binder!
+            // Clean 2-Side Workspace — ZERO redundant strips, maximum breathing room!
             RectTransform deskArea = CreatePanel(gameBox.transform, "InspectionDeskArea", new Color(0.135f, 0.120f, 0.110f, 1f), raycast: false, rounded: false);
-            deskArea.sizeDelta = new Vector2(0f, 344f);
+            deskArea.sizeDelta = new Vector2(0f, 356f);
             inspectionDeskRect = deskArea;
 
-            // Generate 3 crisp procedural Hero Banner graphics (Medical Portal, Social Reel, Conspiracy Blog!)
             heroBannerFaqTex    = CreateHeroBannerTexture(0);
             heroBannerSocialTex = CreateHeroBannerTexture(1);
             heroBannerBlogTex   = CreateHeroBannerTexture(2);
 
-            // Right-Side Warm Archival Case Binder Tab Strip ("OFFICIAL DOSSIER" with cream folder divider tabs!)
-            RectTransform rightAppBar = CreatePanel(deskArea, "RightAppTitleBar", new Color(0.18f, 0.16f, 0.145f, 1f), raycast: false, rounded: false);
-            rightAppBar.anchorMin = new Vector2(0.505f, 1f); rightAppBar.anchorMax = new Vector2(0.992f, 1f); rightAppBar.pivot = new Vector2(0.5f, 1f);
-            rightAppBar.sizeDelta = new Vector2(0f, 26f); rightAppBar.anchoredPosition = new Vector2(0f, -4f);
-
-            Text termLbl = CreateText(rightAppBar, "TermLbl", "<b>CASE DOSSIER</b>", 10, new Color(0.88f, 0.80f, 0.66f), TextAnchor.MiddleLeft);
-            RectTransform tlRt = termLbl.GetComponent<RectTransform>();
-            tlRt.anchorMin = new Vector2(0f, 0f); tlRt.anchorMax = new Vector2(0.30f, 1f); tlRt.offsetMin = new Vector2(8f, 0f); tlRt.offsetMax = Vector2.zero;
-
+            // Clean Right Folder Tab Strip (Policy v4.2 | WHOIS & EU | Rulebook | ↺)
             GameObject refTabBar = new GameObject("RightRefTabs");
-            refTabBar.transform.SetParent(rightAppBar, false);
+            refTabBar.transform.SetParent(deskArea, false);
             RectTransform rtbRt = refTabBar.AddComponent<RectTransform>();
-            rtbRt.anchorMin = new Vector2(0.30f, 0.08f); rtbRt.anchorMax = new Vector2(0.99f, 0.94f);
-            rtbRt.offsetMin = Vector2.zero; rtbRt.offsetMax = Vector2.zero;
+            rtbRt.anchorMin = new Vector2(0.505f, 1f); rtbRt.anchorMax = new Vector2(0.992f, 1f); rtbRt.pivot = new Vector2(0.5f, 1f);
+            rtbRt.sizeDelta = new Vector2(0f, 24f); rtbRt.anchoredPosition = new Vector2(0f, -6f);
             HorizontalLayoutGroup rtLay = refTabBar.AddComponent<HorizontalLayoutGroup>();
-            rtLay.spacing = 3; rtLay.childControlWidth = true; rtLay.childForceExpandWidth = true;
+            rtLay.spacing = 4; rtLay.childControlWidth = true; rtLay.childForceExpandWidth = true;
 
-            refTabPolicyBtn = CreateButton(refTabBar.transform, "TabPol", "Policy v4.2", new Color(0.945f, 0.918f, 0.865f, 1f), 20f, () => { SoundManager.Instance?.Play("paper_rustle", 0.5f); SelectReferenceTab(0); }, new Color(0.16f, 0.14f, 0.12f));
-            refTabPolicyBtn.GetComponentInChildren<Text>().fontSize = 10;
-            refTabRegistryBtn = CreateButton(refTabBar.transform, "TabReg", "WHOIS & EU", new Color(0.22f, 0.20f, 0.18f, 1f), 20f, () => { SoundManager.Instance?.Play("paper_rustle", 0.5f); SelectReferenceTab(1); }, new Color(0.80f, 0.76f, 0.70f));
-            refTabRegistryBtn.GetComponentInChildren<Text>().fontSize = 10;
-            refTabRulesBtn = CreateButton(refTabBar.transform, "TabRul", "Rulebook", new Color(0.22f, 0.20f, 0.18f, 1f), 20f, () => { SoundManager.Instance?.Play("paper_rustle", 0.5f); SelectReferenceTab(2); }, new Color(0.80f, 0.76f, 0.70f));
-            refTabRulesBtn.GetComponentInChildren<Text>().fontSize = 10;
-            Button resetPosBtn = CreateButton(refTabBar.transform, "ResetPos", "↺", new Color(0.26f, 0.23f, 0.20f, 1f), 20f, () =>
+            refTabPolicyBtn = CreateButton(refTabBar.transform, "TabPol", "Policy v4.2", new Color(0.945f, 0.918f, 0.865f, 1f), 22f, () => { SoundManager.Instance?.Play("paper_rustle", 0.5f); SelectReferenceTab(0); }, new Color(0.16f, 0.14f, 0.12f));
+            refTabPolicyBtn.GetComponentInChildren<Text>().fontSize = 11;
+            refTabRegistryBtn = CreateButton(refTabBar.transform, "TabReg", "WHOIS & EU", new Color(0.22f, 0.20f, 0.18f, 1f), 22f, () => { SoundManager.Instance?.Play("paper_rustle", 0.5f); SelectReferenceTab(1); }, new Color(0.80f, 0.76f, 0.70f));
+            refTabRegistryBtn.GetComponentInChildren<Text>().fontSize = 11;
+            refTabRulesBtn = CreateButton(refTabBar.transform, "TabRul", "Rulebook", new Color(0.22f, 0.20f, 0.18f, 1f), 22f, () => { SoundManager.Instance?.Play("paper_rustle", 0.5f); SelectReferenceTab(2); }, new Color(0.80f, 0.76f, 0.70f));
+            refTabRulesBtn.GetComponentInChildren<Text>().fontSize = 11;
+            Button resetPosBtn = CreateButton(refTabBar.transform, "ResetPos", "↺", new Color(0.26f, 0.23f, 0.20f, 1f), 22f, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.45f);
-                if (blogDocRect != null) blogDocRect.anchoredPosition = new Vector2(-246f, 6f);
-                if (policyDocRect != null) policyDocRect.anchoredPosition = new Vector2(246f, 0f);
-                if (registryDocRect != null) registryDocRect.anchoredPosition = new Vector2(246f, 0f);
-                if (rulesDocRect != null) rulesDocRect.anchoredPosition = new Vector2(246f, 0f);
+                if (blogDocRect != null) blogDocRect.anchoredPosition = new Vector2(-246f, 0f);
+                if (policyDocRect != null) policyDocRect.anchoredPosition = new Vector2(246f, -12f);
+                if (registryDocRect != null) registryDocRect.anchoredPosition = new Vector2(246f, -12f);
+                if (rulesDocRect != null) rulesDocRect.anchoredPosition = new Vector2(246f, -12f);
             });
-            resetPosBtn.GetComponentInChildren<Text>().fontSize = 11;
-            resetPosBtn.GetComponent<LayoutElement>().flexibleWidth = 0.35f;
+            resetPosBtn.GetComponentInChildren<Text>().fontSize = 12;
+            resetPosBtn.GetComponent<LayoutElement>().flexibleWidth = 0.28f;
 
-            // Adaptive DHLI hint ribbon along bottom-left (warm espresso)
-            RectTransform modeStrip = CreatePanel(deskArea, "ModeHint", new Color(0.18f, 0.16f, 0.145f, 1f), raycast: false, rounded: false);
-            modeStrip.anchorMin = new Vector2(0.008f, 0f); modeStrip.anchorMax = new Vector2(0.70f, 0f); modeStrip.pivot = new Vector2(0f, 0f);
-            modeStrip.sizeDelta = new Vector2(0f, 22f); modeStrip.anchoredPosition = new Vector2(0f, 3f);
-            browserModeHintText = CreateText(modeStrip, "MHT", "", 10, new Color(0.88f, 0.84f, 0.76f), TextAnchor.MiddleLeft);
-            SetFill(browserModeHintText.GetComponent<RectTransform>(), 8, 1);
+            // No cluttered bottom hint bar!
+            browserModeHintText = null;
 
-            // LEFT WINDOW: ILLUSTRATED REAL WEBSITE / SOCIAL POST / CONSPIRACY BLOG (warm editorial paper!)
-            blogDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Blog", new Vector2(-246f, 6f), new Vector2(478f, 304f),
-                new Color(0.965f, 0.955f, 0.935f, 1f), new Color(0.32f, 0.36f, 0.42f, 1f),
-                new Color(0.14f, 0.16f, 0.20f, 1f), "VITAPULSE HEALTH  •  Official Support Portal");
+            // LEFT WINDOW: CLEAN ILLUSTRATED WEBSITE / SOCIAL POST / BLOG (spacious, draggable!)
+            blogDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Blog", new Vector2(-246f, 0f), new Vector2(478f, 336f),
+                new Color(0.975f, 0.968f, 0.952f, 1f), new Color(0.32f, 0.30f, 0.28f, 1f),
+                new Color(0.16f, 0.15f, 0.14f, 1f), "VITAPULSE HEALTH");
             leftDocHeaderText = blogDocRect.Find("HdrBar/HdrTxt")?.GetComponent<Text>();
 
-            // Realistic Page Masthead Strip
-            RectTransform masthead = CreatePanel(blogDocRect, "PageMasthead", new Color(0.11f, 0.34f, 0.32f, 0.16f), raycast: false, rounded: false);
-            masthead.sizeDelta = new Vector2(0f, 18f);
+            // Single slim Masthead Strip
+            RectTransform masthead = CreatePanel(blogDocRect, "PageMasthead", new Color(0.11f, 0.34f, 0.32f, 0.14f), raycast: false, rounded: false);
+            masthead.sizeDelta = new Vector2(0f, 20f);
             leftMastheadBg = masthead.GetComponent<Image>();
-            leftMastheadText = CreateText(masthead, "MastTxt", "<b>🔒 vitapulse.com/faq</b>", 9, new Color(0.10f, 0.34f, 0.30f), TextAnchor.MiddleLeft);
+            leftMastheadText = CreateText(masthead, "MastTxt", "<b>🔒 vitapulse.com/faq</b>", 10, new Color(0.10f, 0.34f, 0.30f), TextAnchor.MiddleLeft);
             SetFill(leftMastheadText.GetComponent<RectTransform>(), 8, 1);
 
-            // Visual Hero Banner Illustration (Medical Portal / Social Reel / Conspiracy Blog Graphic!)
+            // Hero Banner Graphic
             GameObject heroGo = new GameObject("HeroBanner");
             heroGo.transform.SetParent(blogDocRect, false);
-            heroGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 46f);
+            heroGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
             leftHeroBannerImg = heroGo.AddComponent<RawImage>();
             leftHeroBannerImg.texture = heroBannerFaqTex;
             leftHeroBannerImg.raycastTarget = false;
@@ -1593,7 +1840,7 @@ namespace HealthFiles
             for (int i = 0; i < leftClaimButtons.Length; i++)
             {
                 int idx = i;
-                float rowH = (i == 0) ? 30f : 26f;
+                float rowH = (i == 0) ? 34f : 29f;
                 Button pBtn = CreateButton(blogDocRect, $"Claim_{i}", "", new Color(1f, 1f, 1f, 0.01f), rowH, () => OnLeftClaimClicked(idx), new Color(0.12f, 0.13f, 0.15f));
                 ColorBlock cb = pBtn.colors;
                 cb.normalColor = Color.white;
@@ -1602,15 +1849,15 @@ namespace HealthFiles
                 pBtn.colors = cb;
                 Text t = pBtn.GetComponentInChildren<Text>();
                 t.alignment = TextAnchor.MiddleLeft;
-                t.fontSize = (i == 0) ? 13 : 10;
+                t.fontSize = (i == 0) ? 13 : 11;
                 leftClaimButtons[i] = pBtn;
                 leftClaimLabels[i] = t;
                 leftClaimBgs[i] = pBtn.GetComponent<Image>();
             }
 
-            // Realistic Website/Blog Footer Engagement & Comments Strip
-            RectTransform footBar = CreatePanel(blogDocRect, "PageFooter", new Color(0.88f, 0.86f, 0.82f, 0.85f), raycast: false, rounded: false);
-            footBar.sizeDelta = new Vector2(0f, 18f);
+            // Realistic Website/Blog Footer Engagement Strip
+            RectTransform footBar = CreatePanel(blogDocRect, "PageFooter", new Color(0.89f, 0.87f, 0.83f, 0.85f), raycast: false, rounded: false);
+            footBar.sizeDelta = new Vector2(0f, 20f);
             leftFooterEngagementText = CreateText(footBar, "FootTxt", "", 9, new Color(0.32f, 0.30f, 0.28f), TextAnchor.MiddleLeft);
             SetFill(leftFooterEngagementText.GetComponent<RectTransform>(), 8, 1);
 
@@ -1628,26 +1875,25 @@ namespace HealthFiles
             bigStampOverlayObj = stampOverlay.gameObject;
             bigStampOverlayObj.SetActive(false);
 
-            // RIGHT WINDOW: WARM EDITORIAL ARCHIVAL CASE BINDER (matches office parchment, legal pad & manila dossier!)
+            // RIGHT WINDOW: CLEAN WARM ARCHIVAL CASE BINDER (spacious, larger 12pt text!)
             Color binderPaper  = new Color(0.945f, 0.918f, 0.865f, 1f);
             Color binderBorder = new Color(0.62f, 0.55f, 0.44f, 1f);
-            Color binderHdr    = new Color(0.49f, 0.15f, 0.16f, 1f); // Refined burgundy dossier header
 
-            rulesDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Rules", new Vector2(246f, 0f), new Vector2(478f, 250f),
-                binderPaper, binderBorder, new Color(0.36f, 0.27f, 0.16f, 1f), "OFFICIAL RULEBOOK  •  VERIFICATION STANDARDS");
+            rulesDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Rules", new Vector2(246f, -12f), new Vector2(478f, 304f),
+                binderPaper, binderBorder, new Color(0.36f, 0.27f, 0.16f, 1f), "RULEBOOK");
 
-            registryDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Registry", new Vector2(246f, 0f), new Vector2(478f, 250f),
-                binderPaper, binderBorder, binderHdr, "WHOIS &amp; EU HEALTH REGISTRY  •  LIVE RECORD");
+            registryDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Registry", new Vector2(246f, -12f), new Vector2(478f, 304f),
+                binderPaper, binderBorder, new Color(0.49f, 0.15f, 0.16f, 1f), "WHOIS &amp; EU REGISTRY");
 
-            policyDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Policy", new Vector2(246f, 0f), new Vector2(478f, 250f),
-                binderPaper, binderBorder, new Color(0.16f, 0.34f, 0.27f, 1f), "VITAPULSE PRIVACY POLICY v4.2  •  LEGAL BRIEF");
+            policyDocRect = CreateDraggableDeskPaper(deskArea, "Doc_Policy", new Vector2(246f, -12f), new Vector2(478f, 304f),
+                binderPaper, binderBorder, new Color(0.16f, 0.34f, 0.27f, 1f), "PRIVACY POLICY v4.2");
 
             for (int r = 0; r < rightClues.Length; r++)
             {
                 int rIdx = r;
                 RectTransform targetDoc = rightClues[r].docGroup == 0 ? policyDocRect
                     : (rightClues[r].docGroup == 1 ? registryDocRect : rulesDocRect);
-                float btnH = rightClues[r].docGroup == 0 ? 64f : 84f;
+                float btnH = rightClues[r].docGroup == 0 ? 78f : 108f;
                 Button rBtn = CreateButton(targetDoc, $"Clue_{r}", rightClues[r].label, new Color(0.88f, 0.84f, 0.76f, 0.35f), btnH, () => OnRightClueClicked(rIdx), new Color(0.16f, 0.14f, 0.12f));
                 ColorBlock rcb = rBtn.colors;
                 rcb.normalColor = Color.white;
@@ -1656,14 +1902,14 @@ namespace HealthFiles
                 rBtn.colors = rcb;
                 Text t = rBtn.GetComponentInChildren<Text>();
                 t.alignment = TextAnchor.MiddleLeft;
-                t.fontSize = 11;
+                t.fontSize = 12;
                 rightClueButtons[r] = rBtn;
                 rightClueLabels[r] = t;
                 rightClueBgs[r] = rBtn.GetComponent<Image>();
             }
 
             // Red Detective Thread Line (connects Left Mismatch <-> Right Proof on match!)
-            RectTransform threadRt = CreatePanel(deskArea, "RedThreadLine", new Color(0.92f, 0.24f, 0.24f, 0.95f), raycast: false, rounded: false);
+            RectTransform threadRt = CreatePanel(deskArea, "RedThreadLine", new Color(0.86f, 0.20f, 0.20f, 0.95f), raycast: false, rounded: false);
             threadRt.anchorMin = new Vector2(0.5f, 0.5f); threadRt.anchorMax = new Vector2(0.5f, 0.5f); threadRt.pivot = new Vector2(0.5f, 0.5f);
             threadRt.sizeDelta = new Vector2(100f, 3.5f);
             redThreadRect = threadRt;
@@ -1671,22 +1917,18 @@ namespace HealthFiles
 
             SelectReferenceTab(0);
 
-            // Yellow Detective Sticky Note neatly tucked in bottom-right corner
-            RectTransform stickyNote = CreatePanel(deskArea, "BookcaseStickyNote", new Color(0.14f, 0.18f, 0.22f, 0.96f), raycast: false, rounded: true);
-            Outline stOut = stickyNote.gameObject.AddComponent<Outline>();
-            stOut.effectColor = new Color(0.85f, 0.74f, 0.44f, 0.65f);
-            stOut.effectDistance = new Vector2(1f, -1f);
-            stickyNote.anchorMin = new Vector2(0.71f, 0f); stickyNote.anchorMax = new Vector2(0.992f, 0f); stickyNote.pivot = new Vector2(1f, 0f);
-            stickyNote.sizeDelta = new Vector2(0f, 44f); stickyNote.anchoredPosition = new Vector2(0f, 3f);
-            bookcaseStickyText = CreateText(stickyNote, "StickyTxt",
-                "<b>[BOOKCASE TIP]</b> Read <i>Myths</i> or <i>Privacy 101</i> (Right Wall ►) for +5 DHLI!",
-                9, new Color(0.92f, 0.90f, 0.84f), TextAnchor.MiddleLeft);
-            SetFill(bookcaseStickyText.GetComponent<RectTransform>(), 7, 3);
+            // Yellow Detective Sticky Note (hidden until unlocked from Bookcase — zero idle clutter!)
+            RectTransform stickyNote = CreatePanel(deskArea, "BookcaseStickyNote", new Color(0.98f, 0.91f, 0.48f, 0.96f), raycast: false, rounded: true);
+            stickyNote.anchorMin = new Vector2(1f, 0f); stickyNote.anchorMax = new Vector2(1f, 0f); stickyNote.pivot = new Vector2(1f, 0f);
+            stickyNote.sizeDelta = new Vector2(220f, 44f); stickyNote.anchoredPosition = new Vector2(-10f, 8f);
+            stickyNote.localRotation = Quaternion.Euler(0f, 0f, -2f);
+            bookcaseStickyText = CreateText(stickyNote, "StickyTxt", "", 10, new Color(0.22f, 0.17f, 0.06f), TextAnchor.MiddleLeft);
+            SetFill(bookcaseStickyText.GetComponent<RectTransform>(), 8, 4);
             bookcaseStickyObj = stickyNote.gameObject;
-            bookcaseStickyObj.SetActive(true);
+            bookcaseStickyObj.SetActive(false);
 
-            // Single clean live feedback line (bright readable on dark OS window!)
-            computerFeedbackText = CreateText(gameBox.transform, "PCFb", "Inspect File 1/3 against DHIO Terminal — if everything checks out, stamp VERIFIED!", 11, new Color(0.86f, 0.92f, 0.96f), TextAnchor.MiddleLeft);
+            // Single clean live feedback line
+            computerFeedbackText = CreateText(gameBox.transform, "PCFb", "", 11, new Color(0.92f, 0.89f, 0.82f), TextAnchor.MiddleLeft);
             computerFeedbackText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
             stampStatusText = null;
 

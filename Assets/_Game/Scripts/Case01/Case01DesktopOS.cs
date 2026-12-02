@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -23,6 +24,7 @@ namespace HealthFiles
         public static int LastEscapeConsumedFrame { get; set; } = -1;
         public string ActiveAppId { get; private set; } = ""; // "" = Desktop visible
         public string LastWindowAppId { get; private set; } = "";
+        private string previousAppId = "";
         public event Action<bool> OnWorkstationVisibilityChanged;
 
         private Canvas rootCanvas;
@@ -37,12 +39,18 @@ namespace HealthFiles
         private Image appWindowTitleIcon;
         private Text appWindowTitleText;
         private GameObject startMenuObj;
+        private GameObject calendarFlyoutObj;
+        private Text calClockBigText;
+        private Text calDateFullText;
+        private Text calAgendaText;
         private readonly Dictionary<string, GameObject> appContainers = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, Button> taskbarAppBtns = new Dictionary<string, Button>();
         private readonly Dictionary<string, Image> taskbarAppBgs = new Dictionary<string, Image>();
         private readonly Dictionary<string, GameObject> taskbarUnderlines = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, Text> badgeTexts = new Dictionary<string, Text>();
         private readonly Dictionary<string, GameObject> badgeObjs = new Dictionary<string, GameObject>();
+        private readonly Dictionary<string, Text> taskbarBadgeTexts = new Dictionary<string, Text>();
+        private readonly Dictionary<string, GameObject> taskbarBadgeObjs = new Dictionary<string, GameObject>();
 
         // Desktop Widget & Tray
         private Text desktopWidgetText;
@@ -189,7 +197,12 @@ namespace HealthFiles
             if (esc)
             {
                 LastEscapeConsumedFrame = Time.frameCount;
-                if (startMenuObj != null && startMenuObj.activeSelf)
+                if (calendarFlyoutObj != null && calendarFlyoutObj.activeSelf)
+                {
+                    calendarFlyoutObj.SetActive(false);
+                    SoundManager.Instance?.Play("ui_click", 0.35f);
+                }
+                else if (startMenuObj != null && startMenuObj.activeSelf)
                 {
                     startMenuObj.SetActive(false);
                     SoundManager.Instance?.Play("ui_click", 0.35f);
@@ -208,12 +221,28 @@ namespace HealthFiles
         public void OpenFromMonitorClick()
         {
             if (IsOpen || isTransitioning) return;
-            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) return;
-            if (Case01ShiftManager.Instance != null && !Case01ShiftManager.Instance.IsDisplayCableConnected)
+            if (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsRebooting || Case01HardwarePanel.Instance.IsPoweringOn)) return;
+            var sm = Case01ShiftManager.Instance;
+            if (sm != null && !sm.IsPcPoweredOn)
+            {
+                SoundManager.Instance?.Play("wrong_buzz", 0.35f);
+                MissionManager.Instance?.NotifyStatus("Workstation-12 is powered OFF — click the PC Tower on the right to plug in the power cord!");
+                return;
+            }
+            if (sm != null && sm.IsPcBooting)
+            {
+                MissionManager.Instance?.NotifyStatus("Workstation-12 is booting HealthOS 26.2... please wait a moment.");
+                return;
+            }
+            if (sm != null && !sm.IsDisplayCableConnected)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.55f);
                 MissionManager.Instance?.NotifyStatus("Monitor shows NO SIGNAL — click the PC Tower on your desk and plug the Display/HDMI cable back in!");
                 return;
+            }
+            if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen)
+            {
+                Case01HardwarePanel.Instance.NotifyExitedPCBackView();
             }
             if (transitionRoutine != null) StopCoroutine(transitionRoutine);
             transitionRoutine = StartCoroutine(OpenRoutine());
@@ -249,7 +278,12 @@ namespace HealthFiles
             desktopRootRect.localScale = new Vector3(0.96f, 0.96f, 1f);
             Case01AudioSynth.Instance?.PlayMonitorHum(true);
 
-            if (!string.IsNullOrEmpty(LastWindowAppId))
+            if (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWaitingForMorningNews)
+            {
+                OpenApp("browser", playSound: false);
+                Case01WorkstationUI.Instance?.GoHome();
+            }
+            else if (!string.IsNullOrEmpty(LastWindowAppId))
             {
                 OpenApp(LastWindowAppId, playSound: false);
             }
@@ -278,6 +312,7 @@ namespace HealthFiles
             if (shakeRoutine != null) { StopCoroutine(shakeRoutine); shakeRoutine = null; }
             if (desktopRootRect != null) desktopRootRect.anchoredPosition = Vector2.zero;
             if (startMenuObj != null) startMenuObj.SetActive(false);
+            if (calendarFlyoutObj != null) calendarFlyoutObj.SetActive(false);
             Case01AudioSynth.Instance?.PlayMonitorHum(false);
 
             yield return Case01Palette.TweenUnscaled(0.16f, t =>
@@ -314,6 +349,7 @@ namespace HealthFiles
         {
             if (playSound) SoundManager.Instance?.Play("ui_click", 0.45f);
             if (startMenuObj != null) startMenuObj.SetActive(false);
+            if (calendarFlyoutObj != null) calendarFlyoutObj.SetActive(false);
 
             if (!appContainers.ContainsKey(appId))
             {
@@ -321,6 +357,8 @@ namespace HealthFiles
                 return;
             }
 
+            if (!string.IsNullOrEmpty(ActiveAppId) && ActiveAppId != appId)
+                previousAppId = ActiveAppId;
             ActiveAppId = appId;
             LastWindowAppId = appId;
             appWindowFrame.SetActive(true);
@@ -349,6 +387,7 @@ namespace HealthFiles
         {
             if (playSound) SoundManager.Instance?.Play("ui_click", 0.40f);
             if (startMenuObj != null) startMenuObj.SetActive(false);
+            if (calendarFlyoutObj != null) calendarFlyoutObj.SetActive(false);
             ActiveAppId = "";
             LastWindowAppId = "";
             appWindowFrame.SetActive(false);
@@ -487,7 +526,7 @@ namespace HealthFiles
                 else
                 {
                     trayClockBg.color = new Color(0.13f, 0.17f, 0.24f, 1f);
-                    trayClockText.text = $"{sm.ShiftClockFormatted} / 17:00";
+                    trayClockText.text = $"{sm.ShiftClockFormatted} / 18:00";
                 }
             }
 
@@ -551,6 +590,8 @@ namespace HealthFiles
         {
             if (badgeObjs.TryGetValue(id, out GameObject go) && go != null) go.SetActive(visible);
             if (badgeTexts.TryGetValue(id, out Text txt) && txt != null) txt.text = label;
+            if (taskbarBadgeObjs.TryGetValue(id, out GameObject tGo) && tGo != null) tGo.SetActive(visible);
+            if (taskbarBadgeTexts.TryGetValue(id, out Text tTxt) && tTxt != null) tTxt.text = label;
         }
 
         private static Color GetAppAccent(string appId)
@@ -658,7 +699,19 @@ namespace HealthFiles
             mbRt.anchorMin = new Vector2(1f, 0.5f); mbRt.anchorMax = new Vector2(1f, 0.5f); mbRt.pivot = new Vector2(1f, 0.5f);
             mbRt.sizeDelta = new Vector2(44f, 34f); mbRt.anchoredPosition = new Vector2(-62f, 0f);
 
-            Button clsBtn = MakeButton(tBar, "CloseBtn", "✕", Case01Palette.AlertCrimson, Color.white, 18, () => MinimizeToDesktop(true));
+            Button clsBtn = MakeButton(tBar, "CloseBtn", "✕", Case01Palette.AlertCrimson, Color.white, 18, () =>
+            {
+                if (ActiveAppId == "policy" && previousAppId == "browser")
+                {
+                    previousAppId = "";
+                    OpenApp("browser");
+                }
+                else
+                {
+                    previousAppId = "";
+                    MinimizeToDesktop(true);
+                }
+            });
             RectTransform cbRt = clsBtn.GetComponent<RectTransform>();
             cbRt.anchorMin = new Vector2(1f, 0.5f); cbRt.anchorMax = new Vector2(1f, 0.5f); cbRt.pivot = new Vector2(1f, 0.5f);
             cbRt.sizeDelta = new Vector2(44f, 34f); cbRt.anchoredPosition = new Vector2(-10f, 0f);
@@ -681,6 +734,7 @@ namespace HealthFiles
             appWindowFrame.SetActive(false);
 
             BuildStartMenu(desktopRootRect);
+            BuildCalendarFlyout(desktopRootRect);
             BuildTaskbar(desktopRootRect);
             BuildOSToast(desktopRootRect);
 
@@ -728,55 +782,277 @@ namespace HealthFiles
 
         private void BuildStartMenu(Transform parent)
         {
-            RectTransform menu = MakePanel(parent, "StartMenu", Case01Palette.GlassDark, true, true);
+            // Authentic Windows 11 Dark-Glass Start Menu
+            RectTransform menu = MakePanel(parent, "StartMenu", new Color(0.08f, 0.11f, 0.16f, 0.96f), true, true);
             menu.anchorMin = new Vector2(0f, 0f); menu.anchorMax = new Vector2(0f, 0f); menu.pivot = new Vector2(0f, 0f);
-            menu.sizeDelta = new Vector2(540f, 560f); menu.anchoredPosition = new Vector2(18f, 76f);
+            menu.sizeDelta = new Vector2(540f, 566f); menu.anchoredPosition = new Vector2(14f, 74f);
             Outline ol = menu.gameObject.AddComponent<Outline>();
-            ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(2f, -2f);
+            ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
 
             VerticalLayoutGroup vLay = menu.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(24, 24, 22, 20); vLay.spacing = 16;
+            vLay.padding = new RectOffset(0, 0, 0, 0); vLay.spacing = 0;
             vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
-            vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
+            vLay.childControlHeight = true; vLay.childForceExpandHeight = false;
 
-            Text hdr = MakeText(menu, "Hdr", "HEALTHOS 26.2  •  AGENCY WORKSPACE", Case01Palette.FontCaption, Case01Palette.TextMuted, TextAnchor.MiddleLeft, true);
-            hdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
+            // Upper Content Area (Search + Pinned + Recommended)
+            GameObject topContent = new GameObject("StartContent");
+            topContent.transform.SetParent(menu, false);
+            topContent.AddComponent<RectTransform>();
+            LayoutElement tcLe = topContent.AddComponent<LayoutElement>();
+            tcLe.flexibleHeight = 1f; tcLe.minHeight = 400f;
+            VerticalLayoutGroup tcLay = topContent.AddComponent<VerticalLayoutGroup>();
+            tcLay.padding = new RectOffset(26, 26, 22, 16); tcLay.spacing = 14;
+            tcLay.childControlWidth = true; tcLay.childForceExpandWidth = true;
+            tcLay.childControlHeight = false; tcLay.childForceExpandHeight = false;
 
+            // 1. Windows 11 Search Pill
+            RectTransform searchPill = MakePanel(topContent.transform, "StartSearch", new Color(0.13f, 0.17f, 0.24f, 0.96f), false, true);
+            searchPill.sizeDelta = new Vector2(0f, 40f);
+            Outline spOl = searchPill.gameObject.AddComponent<Outline>();
+            spOl.effectColor = new Color(0.32f, 0.44f, 0.60f, 0.45f); spOl.effectDistance = new Vector2(1f, -1f);
+            Text spTxt = MakeText(searchPill, "SpTxt", "🔍   Search for apps, settings, and case files", 14, new Color(0.70f, 0.76f, 0.84f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(spTxt.GetComponent<RectTransform>(), 16f, 2f);
+
+            // 2. Pinned Apps Header
+            GameObject pinHdrRow = new GameObject("PinnedHdrRow");
+            pinHdrRow.transform.SetParent(topContent.transform, false);
+            pinHdrRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+            HorizontalLayoutGroup phLay = pinHdrRow.AddComponent<HorizontalLayoutGroup>();
+            phLay.childControlWidth = true; phLay.childForceExpandWidth = false;
+            phLay.childControlHeight = true; phLay.childForceExpandHeight = true;
+            Text pinLbl = MakeText(pinHdrRow.transform, "PinLbl", "Pinned", 14, Color.white, TextAnchor.MiddleLeft, true);
+            pinLbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            Text allLbl = MakeText(pinHdrRow.transform, "AllLbl", "All apps  ›", 12, Case01Palette.TextMuted, TextAnchor.MiddleRight, false);
+            LayoutElement alLe = allLbl.gameObject.AddComponent<LayoutElement>();
+            alLe.minWidth = 80f; alLe.preferredWidth = 80f; alLe.flexibleWidth = 0f;
+
+            // 3. Pinned 4x2 Clean Icon Grid (Windows 11 style — icon tile + crisp label below!)
             GameObject gridGo = new GameObject("StartGrid");
-            gridGo.transform.SetParent(menu, false);
-            gridGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 340f);
+            gridGo.transform.SetParent(topContent.transform, false);
+            gridGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 198f);
             GridLayoutGroup grid = gridGo.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(152f, 102f);
-            grid.spacing = new Vector2(14f, 14f);
+            grid.cellSize = new Vector2(114f, 92f);
+            grid.spacing = new Vector2(10f, 10f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 3;
+            grid.constraintCount = 4;
 
-            AddStartTile(gridGo.transform, "browser",  "Browser",   new Color(0.14f, 0.34f, 0.56f));
-            AddStartTile(gridGo.transform, "mail",     "DHIO Mail", new Color(0.14f, 0.42f, 0.36f));
-            AddStartTile(gridGo.transform, "chat",     "DHIO Chat", new Color(0.30f, 0.24f, 0.52f));
-            AddStartTile(gridGo.transform, "defender", "Defender",  new Color(0.54f, 0.16f, 0.20f));
-            AddStartTile(gridGo.transform, "files",    "Files",     new Color(0.50f, 0.36f, 0.14f));
-            AddStartTile(gridGo.transform, "policy",   "Policy",    new Color(0.44f, 0.18f, 0.22f));
-            AddStartTile(gridGo.transform, "notes",    "Notes",     new Color(0.20f, 0.30f, 0.42f));
-            AddStartTile(gridGo.transform, "recycle",  "Recycle",   new Color(0.24f, 0.26f, 0.32f));
+            AddStartTile(gridGo.transform, "browser",  "Browser",    new Color(0.14f, 0.42f, 0.72f));
+            AddStartTile(gridGo.transform, "mail",     "DHIO Mail",  new Color(0.11f, 0.48f, 0.40f));
+            AddStartTile(gridGo.transform, "chat",     "DHIO Chat",  new Color(0.36f, 0.28f, 0.64f));
+            AddStartTile(gridGo.transform, "defender", "Defender",   new Color(0.66f, 0.18f, 0.22f));
+            AddStartTile(gridGo.transform, "files",    "Case Files", new Color(0.64f, 0.46f, 0.14f));
+            AddStartTile(gridGo.transform, "policy",   "Policy PDF", new Color(0.58f, 0.20f, 0.26f));
+            AddStartTile(gridGo.transform, "notes",    "Notepad",    new Color(0.20f, 0.42f, 0.62f));
+            AddStartTile(gridGo.transform, "recycle",  "Recycle Bin",new Color(0.26f, 0.30f, 0.38f));
 
-            RectTransform foot = MakePanel(menu, "Footer", Case01Palette.GlassElevated, false, true);
-            foot.sizeDelta = new Vector2(0f, 64f);
-            Text usr = MakeText(foot, "User", "Investigator  •  DHIO Forensics (Grade III)", 15, Case01Palette.TextLight, TextAnchor.MiddleLeft, true);
-            SetFill(usr.GetComponent<RectTransform>(), 16f, 4f);
+            // 4. Recommended Recent Files Section (just like Windows 11!)
+            Text recLbl = MakeText(topContent.transform, "RecLbl", "Recommended", 14, Color.white, TextAnchor.MiddleLeft, true);
+            recLbl.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
 
-            Button pwr = MakeIconButton(foot, "StepOutBtn", "power", "Office", Case01Palette.AlertCrimson, Color.white, 15, () => CloseToOffice(true));
-            RectTransform pRt = pwr.GetComponent<RectTransform>();
-            pRt.anchorMin = new Vector2(1f, 0.5f); pRt.anchorMax = new Vector2(1f, 0.5f); pRt.pivot = new Vector2(1f, 0.5f);
-            pRt.sizeDelta = new Vector2(130f, 42f); pRt.anchoredPosition = new Vector2(-12f, 0f);
+            GameObject recRow = new GameObject("RecGrid");
+            recRow.transform.SetParent(topContent.transform, false);
+            recRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 62f);
+            HorizontalLayoutGroup rrLay = recRow.AddComponent<HorizontalLayoutGroup>();
+            rrLay.spacing = 12; rrLay.childControlWidth = true; rrLay.childForceExpandWidth = true;
+            rrLay.childControlHeight = true; rrLay.childForceExpandHeight = true;
+
+            AddStartRecommendedItem(recRow.transform, "policy", new Color(0.58f, 0.20f, 0.26f), "Policy_v4.2.pdf", "Recently opened", () => OpenApp("policy"));
+            AddStartRecommendedItem(recRow.transform, "notes",  new Color(0.20f, 0.42f, 0.62f), "CaseNotes.txt",   "Auto-saved log",  () => OpenApp("notes"));
+
+            // 5. Bottom Windows 11 Footer Strip (Avatar + Name | Power / Step Back Icon)
+            RectTransform footDiv = MakePanel(menu, "FootDiv", Case01Palette.GlassBorder, false, false);
+            LayoutElement fdLe = footDiv.gameObject.AddComponent<LayoutElement>();
+            fdLe.preferredHeight = 1f; fdLe.minHeight = 1f; fdLe.flexibleHeight = 0f;
+
+            RectTransform foot = MakePanel(menu, "Footer", new Color(0.06f, 0.08f, 0.12f, 0.98f), false, false);
+            LayoutElement fLe = foot.gameObject.AddComponent<LayoutElement>();
+            fLe.preferredHeight = 64f; fLe.minHeight = 64f; fLe.flexibleHeight = 0f;
+
+            HorizontalLayoutGroup footLay = foot.gameObject.AddComponent<HorizontalLayoutGroup>();
+            footLay.padding = new RectOffset(24, 20, 10, 10); footLay.spacing = 12;
+            footLay.childControlWidth = true; footLay.childForceExpandWidth = false;
+            footLay.childControlHeight = false; footLay.childForceExpandHeight = false;
+            footLay.childAlignment = TextAnchor.MiddleLeft;
+
+            RectTransform av = MakePanel(foot, "UserAvatar", new Color(0.18f, 0.46f, 0.68f, 1f), false, true);
+            av.sizeDelta = new Vector2(36f, 36f);
+            LayoutElement avLe = av.gameObject.AddComponent<LayoutElement>();
+            avLe.minWidth = 36f; avLe.preferredWidth = 36f; avLe.flexibleWidth = 0f; avLe.minHeight = 36f; avLe.preferredHeight = 36f;
+            Text avTxt = MakeText(av, "AvTxt", "IN", 13, Color.white, TextAnchor.MiddleCenter, true);
+            SetFill(avTxt.GetComponent<RectTransform>(), 0f, 0f);
+
+            Text usr = MakeText(foot, "User", "<b>Investigator</b>   <color=#94A3B8>·  DHIO Grade III</color>", 14, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
+            usr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 34f);
+            usr.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            RectTransform pwrRt = MakePanel(foot, "StepOutBtn", new Color(0.14f, 0.18f, 0.26f, 1f), true, true);
+            pwrRt.sizeDelta = new Vector2(40f, 40f);
+            LayoutElement pwrLe = pwrRt.gameObject.AddComponent<LayoutElement>();
+            pwrLe.minWidth = 40f; pwrLe.preferredWidth = 40f; pwrLe.flexibleWidth = 0f; pwrLe.minHeight = 40f; pwrLe.preferredHeight = 40f;
+            Button pwrBtn = pwrRt.gameObject.AddComponent<Button>();
+            pwrBtn.targetGraphic = pwrRt.GetComponent<Image>();
+            pwrBtn.onClick.AddListener(() => CloseToOffice(true));
+            pwrRt.gameObject.AddComponent<UIHoverFX>().Configure(1.08f);
+            Image pwrIc = Case01IconLibrary.AttachIcon(pwrRt, "power", 20f, Color.white);
+            pwrIc.rectTransform.anchorMin = new Vector2(0.5f, 0.5f); pwrIc.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            pwrIc.rectTransform.anchoredPosition = Vector2.zero;
+            AttachTaskbarTooltip(pwrRt, "Step Back to Office [Esc]");
 
             startMenuObj = menu.gameObject;
             startMenuObj.SetActive(false);
         }
 
-        private void AddStartTile(Transform parent, string appId, string label, Color bg)
+        private void AddStartTile(Transform parent, string appId, string label, Color badgeCol)
         {
-            MakeIconButton(parent, "Start_" + appId, appId, label, bg, Color.white, 16, () => OpenApp(appId));
+            RectTransform rt = MakePanel(parent, "Start_" + appId, new Color(1f, 1f, 1f, 0.04f), true, true);
+            Button btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = rt.GetComponent<Image>();
+            ColorBlock cb = btn.colors;
+            cb.normalColor = new Color(1f, 1f, 1f, 0.04f);
+            cb.highlightedColor = new Color(1f, 1f, 1f, 0.13f);
+            cb.pressedColor = new Color(1f, 1f, 1f, 0.18f);
+            btn.colors = cb;
+            btn.onClick.AddListener(() => OpenApp(appId));
+            rt.gameObject.AddComponent<UIHoverFX>().Configure(1.04f);
+
+            VerticalLayoutGroup vl = rt.gameObject.AddComponent<VerticalLayoutGroup>();
+            vl.padding = new RectOffset(6, 6, 10, 6); vl.spacing = 6;
+            vl.childControlWidth = false; vl.childForceExpandWidth = false;
+            vl.childControlHeight = false; vl.childForceExpandHeight = false;
+            vl.childAlignment = TextAnchor.MiddleCenter;
+
+            RectTransform sq = MakePanel(rt, "IconSq", badgeCol, false, true);
+            sq.sizeDelta = new Vector2(42f, 42f);
+            Image ic = Case01IconLibrary.AttachIcon(sq, appId, 24f, Color.white);
+            ic.rectTransform.anchorMin = new Vector2(0.5f, 0.5f); ic.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            ic.rectTransform.anchoredPosition = Vector2.zero;
+
+            Text t = MakeText(rt, "Lbl", label, 12, Case01Palette.TextLight, TextAnchor.MiddleCenter, false);
+            t.GetComponent<RectTransform>().sizeDelta = new Vector2(102f, 22f);
+        }
+
+        private void AddStartRecommendedItem(Transform parent, string iconId, Color badgeCol, string title, string subtitle, UnityEngine.Events.UnityAction onClick)
+        {
+            RectTransform rt = MakePanel(parent, "Rec_" + title, new Color(1f, 1f, 1f, 0.04f), true, true);
+            Button btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = rt.GetComponent<Image>();
+            ColorBlock cb = btn.colors;
+            cb.normalColor = new Color(1f, 1f, 1f, 0.04f);
+            cb.highlightedColor = new Color(1f, 1f, 1f, 0.12f);
+            btn.colors = cb;
+            btn.onClick.AddListener(onClick);
+
+            HorizontalLayoutGroup hl = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.padding = new RectOffset(10, 10, 8, 8); hl.spacing = 10;
+            hl.childControlWidth = true; hl.childForceExpandWidth = false;
+            hl.childControlHeight = false; hl.childForceExpandHeight = false;
+            hl.childAlignment = TextAnchor.MiddleLeft;
+
+            RectTransform sq = MakePanel(rt, "RecIc", badgeCol, false, true);
+            sq.sizeDelta = new Vector2(32f, 32f);
+            LayoutElement sqLe = sq.gameObject.AddComponent<LayoutElement>();
+            sqLe.minWidth = 32f; sqLe.preferredWidth = 32f; sqLe.flexibleWidth = 0f; sqLe.minHeight = 32f; sqLe.preferredHeight = 32f;
+            Image ic = Case01IconLibrary.AttachIcon(sq, iconId, 18f, Color.white);
+            ic.rectTransform.anchorMin = new Vector2(0.5f, 0.5f); ic.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            ic.rectTransform.anchoredPosition = Vector2.zero;
+
+            Text t = MakeText(rt, "RecTxt", $"<b>{title}</b>\n<size=11><color=#94A3B8>{subtitle}</color></size>", 13, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
+            t.lineSpacing = 1.12f;
+            t.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+            t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+        }
+
+        private void BuildCalendarFlyout(Transform parent)
+        {
+            // Authentic Windows 11 Dark-Glass Calendar & Shift Agenda Flyout
+            RectTransform fly = MakePanel(parent, "CalendarFlyout", new Color(0.08f, 0.11f, 0.16f, 0.96f), true, true);
+            fly.anchorMin = new Vector2(1f, 0f); fly.anchorMax = new Vector2(1f, 0f); fly.pivot = new Vector2(1f, 0f);
+            fly.sizeDelta = new Vector2(364f, 444f); fly.anchoredPosition = new Vector2(-14f, 74f);
+            Outline ol = fly.gameObject.AddComponent<Outline>();
+            ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
+
+            VerticalLayoutGroup v = fly.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(20, 20, 18, 18); v.spacing = 10;
+            v.childControlWidth = true; v.childForceExpandWidth = true;
+            v.childControlHeight = false; v.childForceExpandHeight = false;
+
+            calClockBigText = MakeText(fly, "CalClock", "09:00", 34, Color.white, TextAnchor.MiddleLeft, true);
+            calClockBigText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 38f);
+
+            calDateFullText = MakeText(fly, "CalDate", DateTime.Now.ToString("dddd, MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), 14, Case01Palette.FocusCyan, TextAnchor.MiddleLeft, true);
+            calDateFullText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
+
+            RectTransform div1 = MakePanel(fly, "Div1", Case01Palette.GlassBorder, false, false);
+            div1.sizeDelta = new Vector2(0f, 1f);
+
+            // Month header
+            Text monthHdr = MakeText(fly, "MonthHdr", DateTime.Now.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture), 14, Color.white, TextAnchor.MiddleLeft, true);
+            monthHdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+
+            // 7-column calendar grid
+            GameObject gridGo = new GameObject("CalGrid");
+            gridGo.transform.SetParent(fly, false);
+            gridGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 214f);
+            GridLayoutGroup grid = gridGo.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(42f, 28f);
+            grid.spacing = new Vector2(4f, 4f);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 7;
+
+            string[] days = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
+            foreach (string d in days)
+            {
+                MakeText(gridGo.transform, "D_" + d, d, 12, Case01Palette.TextMuted, TextAnchor.MiddleCenter, true);
+            }
+
+            DateTime now = DateTime.Now;
+            DateTime firstOfMonth = new DateTime(now.Year, now.Month, 1);
+            int offset = ((int)firstOfMonth.DayOfWeek + 6) % 7; // Monday = 0
+            int daysInMonth = DateTime.DaysInMonth(now.Year, now.Month);
+
+            for (int i = 0; i < offset; i++)
+            {
+                MakeText(gridGo.transform, "Pad_" + i, "", 12, Color.clear, TextAnchor.MiddleCenter, false);
+            }
+            for (int day = 1; day <= daysInMonth; day++)
+            {
+                bool isToday = day == now.Day;
+                RectTransform cell = MakePanel(gridGo.transform, "Day_" + day, isToday ? Case01Palette.FocusCyan : Color.clear, false, true);
+                Text dt = MakeText(cell, "T", day.ToString(), 13, isToday ? Color.white : Case01Palette.TextLight, TextAnchor.MiddleCenter, isToday);
+                SetFill(dt.GetComponent<RectTransform>(), 0f, 0f);
+            }
+
+            RectTransform div2 = MakePanel(fly, "Div2", Case01Palette.GlassBorder, false, false);
+            div2.sizeDelta = new Vector2(0f, 1f);
+
+            // Today's DHIO Shift Agenda card
+            RectTransform agCard = MakePanel(fly, "AgendaCard", new Color(0.12f, 0.16f, 0.23f, 1f), false, true);
+            agCard.sizeDelta = new Vector2(0f, 68f);
+            calAgendaText = MakeText(agCard, "AgendaTxt", "", 13, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
+            calAgendaText.lineSpacing = 1.22f;
+            SetFill(calAgendaText.GetComponent<RectTransform>(), 12f, 6f);
+
+            calendarFlyoutObj = fly.gameObject;
+            calendarFlyoutObj.SetActive(false);
+        }
+
+        private void RefreshCalendarFlyout()
+        {
+            var sm = Case01ShiftManager.Instance;
+            var apps = Case01DesktopApps.Instance;
+            if (calClockBigText != null)
+                calClockBigText.text = sm != null && sm.Phase != ShiftPhase.LockedPreShift ? sm.ShiftClockFormatted : "09:00";
+            if (calDateFullText != null)
+                calDateFullText.text = DateTime.Now.ToString("dddd, MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            if (calAgendaText != null)
+            {
+                string status = sm == null || sm.Phase == ShiftPhase.LockedPreShift
+                    ? "Day 1 Shift Standby  •  Drawer B-02"
+                    : $"Wave {sm.CurrentWave}/3  •  File {sm.CurrentFileIndex + 1}/9 Active";
+                int mail = apps != null ? apps.UnreadMailCount : 0;
+                int chat = apps != null ? apps.UnreadChatCount : 0;
+                calAgendaText.text = $"<b>TODAY'S DHIO SCHEDULE</b>\n<color=#94A3B8>{status}</color>\n<color=#67E8F9>Unread: {mail} Mail  ·  {chat} Chat</color>";
+            }
         }
 
         private void BuildTaskbar(Transform parent)
@@ -797,19 +1073,31 @@ namespace HealthFiles
             hLay.childControlWidth = true; hLay.childForceExpandWidth = false;
             hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
 
-            Button startBtn = MakeIconButton(bar, "StartBtn", "start", "Start", new Color(0.16f, 0.25f, 0.38f, 1f), Color.white, 15, () =>
+            // Windows-11 style Start icon button
+            RectTransform startRt = MakePanel(bar, "StartBtn", new Color(0.16f, 0.25f, 0.38f, 0.96f), true, true);
+            SetFixedWidth(startRt.gameObject, 50f);
+            Button startBtn = startRt.gameObject.AddComponent<Button>();
+            startBtn.targetGraphic = startRt.GetComponent<Image>();
+            startBtn.onClick.AddListener(() =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.4f);
+                if (calendarFlyoutObj != null) calendarFlyoutObj.SetActive(false);
                 startMenuObj.SetActive(!startMenuObj.activeSelf);
             });
-            SetFixedWidth(startBtn.gameObject, 104f);
+            startRt.gameObject.AddComponent<UIHoverFX>().Configure(1.06f);
+            Image startIc = Case01IconLibrary.AttachIcon(startRt, "start", 24f, new Color(0.55f, 0.85f, 1f));
+            startIc.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            startIc.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            startIc.rectTransform.anchoredPosition = Vector2.zero;
+            AttachTaskbarTooltip(startRt, "Start");
 
-            AddTaskbarAppBtn(bar, "browser",  "Browser",  122f);
-            AddTaskbarAppBtn(bar, "mail",     "Mail",     100f);
-            AddTaskbarAppBtn(bar, "chat",     "Chat",     100f);
-            AddTaskbarAppBtn(bar, "defender", "Defender", 124f);
-            AddTaskbarAppBtn(bar, "files",    "Files",    98f);
-            AddTaskbarAppBtn(bar, "notes",    "Notes",    100f);
+            // Real PC Taskbar pinned app icons (vibrant squircle icons + hover tooltips + live badges)
+            AddTaskbarAppBtn(bar, "browser",  "HealthWire Browser", 52f);
+            AddTaskbarAppBtn(bar, "mail",     "DHIO Mail",          52f);
+            AddTaskbarAppBtn(bar, "chat",     "Team Chat",          52f);
+            AddTaskbarAppBtn(bar, "defender", "DHIO Defender",      52f);
+            AddTaskbarAppBtn(bar, "files",    "Case Files",         52f);
+            AddTaskbarAppBtn(bar, "notes",    "Notepad",            52f);
 
             GameObject spacer = new GameObject("TraySpacer");
             spacer.transform.SetParent(bar, false);
@@ -866,10 +1154,25 @@ namespace HealthFiles
             trayDefenderBg = trayDefenderBtn.GetComponent<Image>();
             trayDefenderText = trayDefenderBtn.GetComponentInChildren<Text>();
 
-            RectTransform clk = MakePanel(bar, "TrayClock", new Color(0.13f, 0.17f, 0.24f, 1f), false, true);
+            RectTransform clk = MakePanel(bar, "TrayClock", new Color(0.13f, 0.17f, 0.24f, 1f), true, true);
             SetFixedWidth(clk.gameObject, 152f);
             trayClockBg = clk.GetComponent<Image>();
-            trayClockText = MakeText(clk, "ClkTxt", "09:00 / 17:00", 15, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
+            Button clkBtn = clk.gameObject.AddComponent<Button>();
+            clkBtn.targetGraphic = trayClockBg;
+            clkBtn.onClick.AddListener(() =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.4f);
+                if (startMenuObj != null) startMenuObj.SetActive(false);
+                if (calendarFlyoutObj != null)
+                {
+                    bool next = !calendarFlyoutObj.activeSelf;
+                    calendarFlyoutObj.SetActive(next);
+                    if (next) RefreshCalendarFlyout();
+                }
+            });
+            clk.gameObject.AddComponent<UIHoverFX>().Configure(1.03f);
+            AttachTaskbarTooltip(clk, "Calendar & Shift Schedule");
+            trayClockText = MakeText(clk, "ClkTxt", "09:00 / 18:00", 15, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
             if (monoFont != null) trayClockText.font = monoFont;
             SetFill(trayClockText.GetComponent<RectTransform>(), 6f, 2f);
 
@@ -887,9 +1190,6 @@ namespace HealthFiles
                 RefreshSystemTrayAndBadges();
             });
             trayMuteIcon = Case01IconLibrary.AttachIcon(muteRt, "audio_on", 20f, Color.white);
-
-            Button offBtn = MakeIconButton(bar, "TrayOffice", "power", "OFFICE [Esc]", new Color(0.22f, 0.26f, 0.34f, 1f), Case01Palette.TextLight, 13, () => CloseToOffice(true));
-            SetFixedWidth(offBtn.gameObject, 142f);
         }
 
         private static void SetFixedWidth(GameObject go, float width)
@@ -912,30 +1212,66 @@ namespace HealthFiles
                 if (ActiveAppId == appId) MinimizeToDesktop(true);
                 else OpenApp(appId);
             });
-            rt.gameObject.AddComponent<UIHoverFX>().Configure(1.03f);
+            rt.gameObject.AddComponent<UIHoverFX>().Configure(1.07f);
 
-            HorizontalLayoutGroup hl = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hl.padding = new RectOffset(10, 10, 4, 4); hl.spacing = 6;
-            hl.childControlWidth = true; hl.childForceExpandWidth = false;
-            hl.childControlHeight = false; hl.childForceExpandHeight = false;
-            hl.childAlignment = TextAnchor.MiddleCenter;
-            Image ic = Case01IconLibrary.AttachIcon(rt, appId, 18f, GetAppAccent(appId));
-            LayoutElement icLe = ic.gameObject.AddComponent<LayoutElement>();
-            icLe.minWidth = 18f; icLe.preferredWidth = 18f; icLe.flexibleWidth = 0f; icLe.minHeight = 18f; icLe.preferredHeight = 18f; icLe.flexibleHeight = 0f;
-            Text lbl = MakeText(rt, "Lbl", label, 14, Case01Palette.TextLight, TextAnchor.MiddleLeft, true);
-            lbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-            lbl.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
+            // Vibrant Windows-11 / macOS style squircle app icon badge
+            Color accent = GetAppAccent(appId);
+            RectTransform badgeBg = MakePanel(rt, "AppIconBadge", new Color(accent.r * 0.85f, accent.g * 0.85f, accent.b * 0.85f, 1f), false, true);
+            badgeBg.anchorMin = new Vector2(0.5f, 0.5f);
+            badgeBg.anchorMax = new Vector2(0.5f, 0.5f);
+            badgeBg.pivot = new Vector2(0.5f, 0.5f);
+            badgeBg.sizeDelta = new Vector2(34f, 34f);
+            badgeBg.anchoredPosition = new Vector2(0f, 1f);
+
+            Image ic = Case01IconLibrary.AttachIcon(badgeBg, appId, 22f, Color.white);
+            ic.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            ic.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            ic.rectTransform.anchoredPosition = Vector2.zero;
+
+            // Unread / alert notification badge on top-right of taskbar icon
+            RectTransform tBadge = MakePanel(rt, "TaskBadge", Case01Palette.AlertCrimson, false, true);
+            tBadge.anchorMin = new Vector2(1f, 1f); tBadge.anchorMax = new Vector2(1f, 1f);
+            tBadge.pivot = new Vector2(1f, 1f);
+            tBadge.sizeDelta = new Vector2(18f, 18f);
+            tBadge.anchoredPosition = new Vector2(-2f, -2f);
+            Text tBadgeTxt = MakeText(tBadge, "TBNum", "1", 11, Color.white, TextAnchor.MiddleCenter, true);
+            SetFill(tBadgeTxt.GetComponent<RectTransform>(), 1f, 0f);
+            tBadge.gameObject.SetActive(false);
+            taskbarBadgeObjs[appId] = tBadge.gameObject;
+            taskbarBadgeTexts[appId] = tBadgeTxt;
 
             // Active underline accent pill
             RectTransform ul = MakePanel(rt, "ActivePill", Case01Palette.FocusCyan, false, true);
-            ul.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            ul.anchorMin = new Vector2(0.20f, 0f); ul.anchorMax = new Vector2(0.80f, 0f);
+            ul.anchorMin = new Vector2(0.24f, 0f); ul.anchorMax = new Vector2(0.76f, 0f);
             ul.pivot = new Vector2(0.5f, 0f); ul.sizeDelta = new Vector2(0f, 3f); ul.anchoredPosition = new Vector2(0f, 2f);
             ul.gameObject.SetActive(false);
+
+            AttachTaskbarTooltip(rt, label);
 
             taskbarAppBtns[appId] = btn;
             taskbarAppBgs[appId] = rt.GetComponent<Image>();
             taskbarUnderlines[appId] = ul.gameObject;
+        }
+
+        private void AttachTaskbarTooltip(RectTransform parent, string label)
+        {
+            RectTransform tip = MakePanel(parent, "HoverTooltip", new Color(0.06f, 0.09f, 0.14f, 0.96f), false, true);
+            tip.anchorMin = new Vector2(0.5f, 1f);
+            tip.anchorMax = new Vector2(0.5f, 1f);
+            tip.pivot = new Vector2(0.5f, 0f);
+            float tipW = Mathf.Max(78f, label.Length * 7.6f + 22f);
+            tip.sizeDelta = new Vector2(tipW, 28f);
+            tip.anchoredPosition = new Vector2(0f, 10f);
+
+            Outline tipOut = tip.gameObject.AddComponent<Outline>();
+            tipOut.effectColor = Case01Palette.GlassBorder;
+            tipOut.effectDistance = new Vector2(1f, -1f);
+
+            Text tipTxt = MakeText(tip, "TipTxt", label, 12, Color.white, TextAnchor.MiddleCenter, true);
+            SetFill(tipTxt.GetComponent<RectTransform>(), 8f, 2f);
+            tip.gameObject.SetActive(false);
+
+            parent.gameObject.AddComponent<TaskbarIconTooltip>().Configure(tip.gameObject);
         }
 
         private void BuildOSToast(Transform parent)
@@ -1050,6 +1386,31 @@ namespace HealthFiles
         {
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = new Vector2(padX, padY); rt.offsetMax = new Vector2(-padX, -padY);
+        }
+    }
+
+    internal class TaskbarIconTooltip : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        private GameObject tooltipObj;
+
+        public void Configure(GameObject tooltip)
+        {
+            tooltipObj = tooltip;
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (tooltipObj != null) tooltipObj.SetActive(true);
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            if (tooltipObj != null) tooltipObj.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            if (tooltipObj != null) tooltipObj.SetActive(false);
         }
     }
 }

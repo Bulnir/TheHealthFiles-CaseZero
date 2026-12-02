@@ -22,6 +22,8 @@ namespace HealthFiles
     /// </summary>
     public class CaseZeroHUD : MonoBehaviour
     {
+        public static CaseZeroHUD Instance { get; private set; }
+
         private Font uiFont;
         private Font headingFont;
         private Font monoFont;
@@ -79,24 +81,74 @@ namespace HealthFiles
 
         // Modals (WP3)
         private GameObject modalBackdrop;
+        private GameObject onboardingBackdropObj;
         private GameObject welcomePanel;
         private GameObject onboardingPanel;
-        private readonly int[] onboardingAnswers = { 2, 2, 2 }; // 1=Low, 2=Medium, 3=High
-        private readonly Image[,] onboardingOptionImages = new Image[3, 3];
-        private readonly Text[,] onboardingOptionTexts = new Text[3, 3];
-        private readonly string[,] onboardingBaseLabels =
-        {
-            { "Usually trust it", "Sometimes double-check", "Always verify the source" },
-            { "Tap 'Allow All'", "Check some of them", "Allow only what's needed" },
-            { "Confusing to me", "Manageable with time", "Easy & straightforward" }
-        };
-        private Text onboardingPreviewText;
-        private Outline onboardingPreviewOutline;
+        private readonly int[] onboardingAnswers = { 0, 0, 0 }; // 0=Unselected, 1=Low, 2=Medium, 3=High
+        private int onboardingStep; // 0..2 = questions, 3 = badge summary
+        private Text onboardingStepBadgeText;
+        private readonly Image[] onboardingProgressSegments = new Image[4];
+        private GameObject onboardingQuestionView;
+        private GameObject onboardingBadgeView;
+        private Text onboardingDomainTagText;
+        private Text onboardingQuestionText;
+        private readonly Image[] onboardingChoiceImages = new Image[3];
+        private readonly Text[] onboardingChoiceTexts = new Text[3];
+        private Text onboardingBadgeModeText;
+        private Text onboardingBadgeDescText;
+        private Outline onboardingBadgeOutline;
+        private readonly Image[] onboardingBadgeBarFills = new Image[3];
+        private readonly Text[] onboardingBadgeBarLabels = new Text[3];
+        private Button onboardingSaveBtn;
         private Text onboardingSaveBtnText;
+        private Image onboardingSaveBtnBg;
         private Text onboardingBackBtnText;
         private bool returnToPauseAfterOnboarding;
 
+        private static readonly string[] onboardingDomains =
+        {
+            "01  ·  SOURCE RELIABILITY",
+            "02  ·  APP PRIVACY",
+            "03  ·  PORTAL NAVIGATION"
+        };
+
+        private static readonly string[] onboardingPrompts =
+        {
+            "A viral post claims a new supplement cures fatigue overnight. What's your first instinct?",
+            "A free symptom-diary app asks for Contacts, GPS Location & Microphone access. You...",
+            "You need official clinical guidance on an unfamiliar hospital portal. Usually it feels..."
+        };
+
+        private static readonly string[,] onboardingChoiceTitles =
+        {
+            { "Take it at face value", "Skim & double-check later", "Verify source & evidence first" },
+            { "Tap \"Allow All\" quickly", "Check a few permissions", "Allow only what's essential" },
+            { "Confusing & overwhelming", "Manageable with a bit of time", "Clear & straightforward" }
+        };
+
+        private static readonly string[,] onboardingChoiceDescs =
+        {
+            {
+                "If thousands shared it, there's probably some truth to it.",
+                "I stay skeptical, but don't always trace the original study.",
+                "Check author credentials, dates, and traceable medical sources."
+            },
+            {
+                "Just get into the app — permission details can wait.",
+                "I block obvious ones, though background access might slip by.",
+                "Deny Contacts, GPS & Mic unless a feature truly requires them."
+            },
+            {
+                "Too many menus and look-alike links — easy to lose track.",
+                "I find what I need after clicking around for a minute.",
+                "I spot verified domains and official guidance right away."
+            }
+        };
+
         private GameObject phonePanel;
+        private RectTransform phoneModalRect;
+        private RectTransform phoneRowRect;
+        private RectTransform phoneBodyBoxRect;
         private RawImage phonePortraitImage;
         private GameObject phonePortraitFrame;
         private Text phoneSpeakerText;
@@ -145,6 +197,8 @@ namespace HealthFiles
         private Text bookTitleBanner;
         private Text bookLeftPageText;
         private Text bookRightPageText;
+        private Text bookLeftPageNumText;
+        private Text bookRightPageNumText;
         private Text bookPageCounterText;
         private Button bookPrevBtn;
         private Button bookNextBtn;
@@ -185,6 +239,7 @@ namespace HealthFiles
 
         private void Awake()
         {
+            Instance = this;
             Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             uiFont = LoadBestFont(new[] { "Segoe UI", "Calibri", "Helvetica Neue", "Arial" }, 14, fallback);
             headingFont = LoadBestFont(new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, 22, uiFont);
@@ -226,6 +281,7 @@ namespace HealthFiles
                 MissionManager.Instance.OnPhoneCallRequested += HandlePhoneCallRequested;
                 MissionManager.Instance.OnMailLogOpened += OpenMailLogModal;
                 MissionManager.Instance.OnAlexLetterOpened += OpenAlexLetterModal;
+                MissionManager.Instance.OnExtraLetterOpened += OpenExtraCitizenLetterModal;
                 MissionManager.Instance.OnBookOpened += OpenBookReader;
                 MissionManager.Instance.OnPrinterJamOpened += OpenPrinterJamModal;
                 MissionManager.Instance.OnObjectionSplash += TriggerObjectionSplash;
@@ -270,11 +326,10 @@ namespace HealthFiles
 
             SyncDeskClipboardVisualToLegalPad();
             EnhanceAlexEnvelopeClickability();
+            PolishMainMenuOverlay();
+            PolishBookshelfVisuals();
 
-            if (modalBackdrop != null) modalBackdrop.SetActive(true);
-            welcomePanel.SetActive(true);
-            AnimateModalPopIn(welcomePanel);
-            SyncModalLock();
+            OpenOnboardingModal(fromPause: false);
         }
 
         private void Update()
@@ -285,6 +340,7 @@ namespace HealthFiles
                 (Case01WorkstationUI.Instance != null && Case01WorkstationUI.Instance.IsOpen) ||
                 (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) ||
                 (DayTransitionController.Instance != null && DayTransitionController.Instance.IsPlaying) ||
+                (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
                 Case01DesktopOS.LastEscapeConsumedFrame == Time.frameCount)
             {
                 return;
@@ -383,6 +439,7 @@ namespace HealthFiles
                 MissionManager.Instance.OnPhoneCallRequested -= HandlePhoneCallRequested;
                 MissionManager.Instance.OnMailLogOpened -= OpenMailLogModal;
                 MissionManager.Instance.OnAlexLetterOpened -= OpenAlexLetterModal;
+                MissionManager.Instance.OnExtraLetterOpened -= OpenExtraCitizenLetterModal;
                 MissionManager.Instance.OnBookOpened -= OpenBookReader;
                 MissionManager.Instance.OnPrinterJamOpened -= OpenPrinterJamModal;
                 MissionManager.Instance.OnObjectionSplash -= TriggerObjectionSplash;
@@ -431,6 +488,7 @@ namespace HealthFiles
         private void SyncModalLock()
         {
             bool anyOpen =
+                (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
                 (welcomePanel != null && welcomePanel.activeSelf) ||
                 (onboardingPanel != null && onboardingPanel.activeSelf) ||
                 (caseCompletePanel != null && caseCompletePanel.activeSelf) ||
@@ -454,6 +512,7 @@ namespace HealthFiles
             interrogationActive = false;
             StopActiveSpeech();
             if (modalBackdrop != null) modalBackdrop.SetActive(false);
+            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
             if (welcomePanel != null) welcomePanel.SetActive(false);
             if (onboardingPanel != null) onboardingPanel.SetActive(false);
             if (caseCompletePanel != null) caseCompletePanel.SetActive(false);
@@ -640,18 +699,21 @@ namespace HealthFiles
 
             if (pauseNextObjectiveText != null)
             {
-                string nextTip = st switch
-                {
-                    MissionState.Prologue_SupervisorCall => "Answer the ringing phone.",
-                    MissionState.Prologue_FindManual => "Turn Right (►) → Open the Manual on the Bookcase.",
-                    MissionState.Alex_AnswerFirstCall => "Answer Alex Moretti's call.",
-                    MissionState.Alex_FindHiddenLetter => "Check Mail Log → Turn Left (◄) to Drawer B-02.",
-                    MissionState.Alex_InspectBlogAndPolicy => "Click the 3D Monitor → Use HealthBrowser on screen.",
-                    MissionState.Alex_ObjectionCall => "Call Alex back & hit OBJECTION!",
-                    MissionState.Alex_PinPolicyClause => "Turn Left (◄) to Cork Board → Pin Section 4.2.",
-                    MissionState.Sofia_Ready => "Answer Sofia's call (Case 02).",
-                    _ => MissionManager.GetObjectiveText(st)
-                };
+                string introObj = Day1IntroController.Instance?.GetActiveIntroObjective();
+                string nextTip = !string.IsNullOrEmpty(introObj)
+                    ? introObj
+                    : st switch
+                    {
+                        MissionState.Prologue_SupervisorCall => "Answer the ringing phone.",
+                        MissionState.Prologue_FindManual => "Turn Right (►) → Open the Manual on the Bookcase.",
+                        MissionState.Alex_AnswerFirstCall => "Answer Alex Moretti's call.",
+                        MissionState.Alex_FindHiddenLetter => "Check Mail Log → Turn Left (◄) to Drawer B-02.",
+                        MissionState.Alex_InspectBlogAndPolicy => "Click the 3D Monitor → Use HealthBrowser on screen.",
+                        MissionState.Alex_ObjectionCall => "Call Alex back & hit OBJECTION!",
+                        MissionState.Alex_PinPolicyClause => "Turn Left (◄) to Cork Board → Pin Section 4.2.",
+                        MissionState.Sofia_Ready => "Answer Sofia's call (Case 02).",
+                        _ => MissionManager.GetObjectiveText(st)
+                    };
                 pauseNextObjectiveText.text = $"<b>NEXT:</b>  {nextTip}";
             }
 
@@ -668,9 +730,27 @@ namespace HealthFiles
             }
         }
 
+        public void RefreshIntroState()
+        {
+            SyncModalLock();
+            RefreshObjectiveDisplay();
+        }
+
+        public void RefreshObjectiveDisplay()
+        {
+            MissionState st = MissionManager.Instance != null ? MissionManager.Instance.CurrentState : MissionState.Prologue_SupervisorCall;
+            HandleMissionChanged(st, "");
+        }
+
         private void HandleMissionChanged(MissionState state, string _)
         {
             if (objectiveText == null) return;
+            string introObj = Day1IntroController.Instance?.GetActiveIntroObjective();
+            if (!string.IsNullOrEmpty(introObj))
+            {
+                objectiveText.text = $"<color=#FDE047>[INTRO]</color>  {introObj}";
+                return;
+            }
             objectiveText.text = state switch
             {
                 MissionState.Prologue_SupervisorCall => "<color=#80D8FF>[1/7]</color>  Answer the ringing Office Phone",
@@ -812,7 +892,27 @@ namespace HealthFiles
 
             foreach (Transform child in objectionButtonContainer) Destroy(child.gameObject);
 
-            if (allowObjection && EvidenceManager.Instance != null)
+            bool hasObj = allowObjection && EvidenceManager.Instance != null;
+            if (objectionButtonContainer != null) objectionButtonContainer.gameObject.SetActive(hasObj);
+            if (phoneFeedbackText != null) phoneFeedbackText.gameObject.SetActive(hasObj);
+            if (phoneModalRect != null)
+            {
+                if (hasObj)
+                {
+                    phoneModalRect.anchorMin = new Vector2(0.14f, 0.08f);
+                    phoneModalRect.anchorMax = new Vector2(0.86f, 0.92f);
+                }
+                else
+                {
+                    // Sleek, compact vertically centered phone call card!
+                    phoneModalRect.anchorMin = new Vector2(0.15f, 0.25f);
+                    phoneModalRect.anchorMax = new Vector2(0.85f, 0.75f);
+                }
+            }
+            if (phoneRowRect != null) phoneRowRect.sizeDelta = new Vector2(0f, hasObj ? 168f : 210f);
+            if (phoneBodyBoxRect != null) phoneBodyBoxRect.sizeDelta = new Vector2(0f, hasObj ? 164f : 206f);
+
+            if (hasObj)
             {
                 StartInterrogationRound(1);
             }
@@ -1069,7 +1169,7 @@ namespace HealthFiles
             {
                 case "manual":
                     bookTitleBanner.text = "INVESTIGATION MANUAL — DIGITAL HEALTH OFFICE";
-                    bookCoverBorder.color = new Color(0.11f, 0.20f, 0.38f, 1f);
+                    bookCoverBorder.color = new Color(0.11f, 0.16f, 0.25f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1087,7 +1187,7 @@ namespace HealthFiles
 
                 case "myths":
                     bookTitleBanner.text = "101 VIRAL HEALTH MYTHS — FIELD GUIDE";
-                    bookCoverBorder.color = new Color(0.52f, 0.15f, 0.17f, 1f);
+                    bookCoverBorder.color = new Color(0.20f, 0.12f, 0.13f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1105,7 +1205,7 @@ namespace HealthFiles
 
                 case "privacy":
                     bookTitleBanner.text = "DIGITAL PRIVACY 101 — HEALTH APPS";
-                    bookCoverBorder.color = new Color(0.14f, 0.42f, 0.28f, 1f);
+                    bookCoverBorder.color = new Color(0.10f, 0.19f, 0.16f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1123,7 +1223,7 @@ namespace HealthFiles
 
                 default:
                     bookTitleBanner.text = "DETECTIVE'S ESPRESSO & SURVIVAL GUIDE";
-                    bookCoverBorder.color = new Color(0.56f, 0.36f, 0.16f, 1f);
+                    bookCoverBorder.color = new Color(0.20f, 0.15f, 0.11f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
@@ -1160,20 +1260,175 @@ namespace HealthFiles
 
         private static void EnhanceAlexEnvelopeClickability()
         {
-            GameObject env = GameObject.Find("AlexHiddenEnvelope");
-            if (env == null) return;
+            // WP2 now provides sculpted upright filing folders + dedicated VP_Drawer2 camera;
+            // keep sculpted envelope transform untouched so WP2 art stays 100% aligned.
+        }
 
-            // Lift the yellow envelope slightly higher & tilt it toward the player so it peeks clearly out of Drawer B-02
-            env.transform.localPosition = new Vector3(0.08f, -0.045f, 0f);
-            env.transform.localRotation = Quaternion.Euler(0f, 8f, -14f);
+        /// <summary>
+        /// WP3 Runtime Polish for WP2's MainMenuOverlay (zero edits to WP2's Scripts/Office/):
+        /// 1. Fixes the overflowing VolSlider Fill RectTransform bug cleanly (sleek rounded burgundy bar + knob).
+        /// 2. Adds cinematic warm vignette backdrop, soft drop shadows & rounded corners to all menu cards/buttons.
+        /// </summary>
+        private void PolishMainMenuOverlay()
+        {
+            GameObject menuCanvas = GameObject.Find("MainMenu_Overlay_Canvas");
+            if (menuCanvas == null) return;
 
-            // Keep collider tight around the envelope so clicking the drawer front/lip cleanly closes the drawer!
-            BoxCollider col = env.GetComponent<BoxCollider>();
-            if (col != null)
+            Transform blocker = menuCanvas.transform.Find("TransparentBlocker");
+            if (blocker != null)
             {
-                col.size = new Vector3(0.11f, 0.24f, 0.34f);
-                col.center = new Vector3(0f, 0.02f, 0f);
+                // Replace flat gray tint with a rich cinematic left-to-right warm vignette gradient!
+                Image bImg = blocker.GetComponent<Image>();
+                if (bImg != null) bImg.color = new Color(0.06f, 0.05f, 0.04f, 0.01f);
+
+                GameObject vigGo = new GameObject("CinematicVignette");
+                vigGo.transform.SetParent(blocker, false);
+                vigGo.transform.SetAsFirstSibling();
+                SetFill(vigGo.AddComponent<RectTransform>(), 0f, 0f);
+                RawImage vigRaw = vigGo.AddComponent<RawImage>();
+                vigRaw.texture = CreateMenuVignetteTexture();
+                vigRaw.raycastTarget = false;
             }
+
+            // Round & add soft drop shadows to all 3 Main Menu cards
+            foreach (string cardName in new[] { "MainMenuDossierCard", "SettingsDossierCard", "ControlsDossierCard" })
+            {
+                Transform cardTf = blocker != null ? blocker.Find(cardName) : null;
+                if (cardTf == null) continue;
+
+                Image cardImg = cardTf.GetComponent<Image>();
+                if (cardImg != null && roundedSprite != null)
+                {
+                    cardImg.sprite = roundedSprite;
+                    cardImg.type = Image.Type.Sliced;
+                    cardImg.pixelsPerUnitMultiplier = 2f;
+                    cardImg.color = new Color(0.93f, 0.90f, 0.84f, 0.96f); // Warm, airy editorial parchment
+                }
+
+                Shadow sh = cardTf.gameObject.GetComponent<Shadow>() ?? cardTf.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0.05f, 0.03f, 0.02f, 0.38f);
+                sh.effectDistance = new Vector2(8f, -10f);
+
+                // Round all buttons inside each card cleanly
+                foreach (Button btn in cardTf.GetComponentsInChildren<Button>(true))
+                {
+                    Image bImg = btn.GetComponent<Image>();
+                    if (bImg != null && pillSprite != null)
+                    {
+                        bImg.sprite = pillSprite;
+                        bImg.type = Image.Type.Sliced;
+                        bImg.pixelsPerUnitMultiplier = 2f;
+                    }
+                }
+            }
+
+            // Hide unnecessary filler tip/footer text lines on Main Menu, Settings & Controls cards
+            foreach (string fillerPath in new[]
+            {
+                "ControlsDossierCard/ControlsCol/CTip",
+                "SettingsDossierCard/SettingsCol/SNote",
+                "MainMenuDossierCard/MenuCol/Footer"
+            })
+            {
+                Transform fillerTf = blocker != null ? blocker.Find(fillerPath) : null;
+                if (fillerTf != null) fillerTf.gameObject.SetActive(false);
+            }
+
+            // Fix the overflowing green VolSlider Fill bar cleanly!
+            Transform volSliderTf = blocker != null ? blocker.Find("SettingsDossierCard/SettingsCol/VolSlider") : null;
+            if (volSliderTf != null)
+            {
+                Slider sl = volSliderTf.GetComponent<Slider>();
+                Transform bgTf = volSliderTf.Find("Bg");
+                if (bgTf != null)
+                {
+                    Image bgImg = bgTf.GetComponent<Image>();
+                    if (bgImg != null)
+                    {
+                        bgImg.color = new Color(0.78f, 0.73f, 0.65f, 1f);
+                        if (pillSprite != null) { bgImg.sprite = pillSprite; bgImg.type = Image.Type.Sliced; bgImg.pixelsPerUnitMultiplier = 2f; }
+                    }
+                }
+
+                Transform fillTf = volSliderTf.Find("FillArea/Fill");
+                if (fillTf != null)
+                {
+                    RectTransform fRt = fillTf.GetComponent<RectTransform>();
+                    fRt.anchorMin = Vector2.zero;
+                    fRt.anchorMax = Vector2.one;
+                    fRt.offsetMin = Vector2.zero;
+                    fRt.offsetMax = Vector2.zero;
+                    fRt.sizeDelta = Vector2.zero;
+
+                    Image fImg = fillTf.GetComponent<Image>();
+                    if (fImg != null)
+                    {
+                        fImg.color = AccentBurgundy; // Refined burgundy ink instead of overflowing green!
+                        if (pillSprite != null) { fImg.sprite = pillSprite; fImg.type = Image.Type.Sliced; fImg.pixelsPerUnitMultiplier = 2f; }
+                    }
+                }
+
+                Transform handleTf = volSliderTf.Find("HandleArea/Handle");
+                if (handleTf != null)
+                {
+                    RectTransform hRt = handleTf.GetComponent<RectTransform>();
+                    hRt.sizeDelta = new Vector2(18f, 18f);
+                    Image hImg = handleTf.GetComponent<Image>();
+                    if (hImg != null)
+                    {
+                        hImg.color = InkPrimary;
+                        if (roundedSprite != null) { hImg.sprite = roundedSprite; hImg.type = Image.Type.Sliced; hImg.pixelsPerUnitMultiplier = 2.5f; }
+                    }
+                }
+
+                // Ensure Master Volume % label is crisp & synced with SoundManager too
+                Transform volLblTf = blocker.Find("SettingsDossierCard/SettingsCol/VolLbl");
+                Text volLbl = volLblTf != null ? volLblTf.GetComponent<Text>() : null;
+                if (volLbl != null)
+                {
+                    volLbl.fontSize = 15;
+                    volLbl.color = InkPrimary;
+                    volLbl.text = $"Master Volume:  <b>{Mathf.RoundToInt(AudioListener.volume * 100f)}%</b>";
+                }
+
+                // Force Slider to recompute fill & handle geometry immediately
+                if (sl != null)
+                {
+                    sl.onValueChanged.AddListener(v =>
+                    {
+                        SoundManager.Instance?.SetMasterVolume(v);
+                        if (volLbl != null) volLbl.text = $"Master Volume:  <b>{Mathf.RoundToInt(v * 100f)}%</b>";
+                    });
+                    float cur = sl.value;
+                    sl.SetValueWithoutNotify(cur > 0.5f ? cur - 0.001f : cur + 0.001f);
+                    sl.SetValueWithoutNotify(cur);
+                }
+            }
+        }
+
+        private static Texture2D CreateMenuVignetteTexture()
+        {
+            const int w = 256, h = 144;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y / (float)(h - 1)) * 2f - 1f;
+                for (int x = 0; x < w; x++)
+                {
+                    float fx = x / (float)(w - 1);
+                    float nx = fx * 2f - 1f;
+                    // Smooth warm left-side cinema scrim + gentle edge vignette so 3D office glows cleanly on the right
+                    float leftScrim = Mathf.SmoothStep(0.58f, 0.06f, fx * 1.35f);
+                    float edgeVig = Mathf.Clamp01((nx * nx * 0.45f + ny * ny * 0.65f) - 0.30f) * 0.42f;
+                    float alpha = Mathf.Clamp01(leftScrim + edgeVig);
+                    tex.SetPixel(x, y, new Color(0.08f, 0.065f, 0.055f, alpha));
+                }
+            }
+            tex.Apply();
+            return tex;
         }
 
         private void RefreshBookSpread()
@@ -1182,13 +1437,203 @@ namespace HealthFiles
             BookSpread sp = activeBookSpreads[activeSpreadIndex];
             bookLeftPageText.text = sp.leftPage;
             bookRightPageText.text = sp.rightPage;
-            bookPageCounterText.text = $"Spread {activeSpreadIndex + 1} / {activeBookSpreads.Length}";
+            int leftNum = activeSpreadIndex * 2 + 1;
+            int rightNum = activeSpreadIndex * 2 + 2;
+            if (bookLeftPageNumText != null) bookLeftPageNumText.text = $"—  {leftNum}  —";
+            if (bookRightPageNumText != null) bookRightPageNumText.text = $"—  {rightNum}  —";
+            bookPageCounterText.text = $"Pages {leftNum}–{rightNum}  /  {activeBookSpreads.Length * 2}";
             bookPrevBtn.interactable = activeSpreadIndex > 0;
             bookNextBtn.interactable = activeSpreadIndex < activeBookSpreads.Length - 1;
 
             bool hasSticky = !string.IsNullOrEmpty(sp.stickyNote);
             stickyNoteObj.SetActive(hasSticky);
             if (hasSticky) stickyNoteText.text = sp.stickyNote;
+        }
+
+        /// <summary>
+        /// Runtime-only aesthetic polish for the 3D Bookshelf & Books (zero edits to WP2 scripts or scene assets!):
+        /// - Rounded-shading cloth/leather texture on book spines & covers
+        /// - Stacked-paper edge texture on page blocks
+        /// - Real metallic antique-gold sheen on spine bands
+        /// - Warm walnut wood grain on bookcase shelves
+        /// </summary>
+        private static void PolishBookshelfVisuals()
+        {
+            Texture2D clothTex = CreateBookClothTexture();
+            Texture2D pagesTex = CreateBookPagesTexture();
+            Texture2D woodTex = CreateWalnutWoodTexture();
+
+            Renderer[] allRenderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            foreach (Renderer r in allRenderers)
+            {
+                if (r == null || r.sharedMaterial == null) continue;
+                if (r is SpriteRenderer) continue;
+
+                string n = r.gameObject.name;
+                // Never touch text/label/canvas renderers!
+                if (n.IndexOf("Text", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Label", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("TMP", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
+                bool isBand = n.IndexOf("Band", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isPages = n.IndexOf("Page", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isBook = n.IndexOf("Book", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                              n.IndexOf("Binder", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                              n.IndexOf("Vol", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isBookcaseWood = (n.IndexOf("Bookcase", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       n.IndexOf("Bookshelf", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       n.IndexOf("Shelf", StringComparison.OrdinalIgnoreCase) >= 0) && !isBook;
+
+                if (isBook && isBand)
+                {
+                    Material inst = r.material;
+                    if (inst.HasProperty("_Metallic")) inst.SetFloat("_Metallic", 0.78f);
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.64f);
+                }
+                else if (isBook && isPages)
+                {
+                    Material inst = r.material;
+                    ApplyRuntimeTexture(inst, pagesTex, new Vector2(1f, 2f));
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.08f);
+                }
+                else if (isBook)
+                {
+                    Material inst = r.material;
+                    ApplyRuntimeTexture(inst, clothTex, new Vector2(1f, 1f));
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.22f);
+                    if (inst.HasProperty("_Metallic")) inst.SetFloat("_Metallic", 0.04f);
+                }
+                else if (isBookcaseWood)
+                {
+                    Material inst = r.material;
+                    ApplyRuntimeTexture(inst, woodTex, new Vector2(2f, 2f));
+                    if (inst.HasProperty("_Smoothness")) inst.SetFloat("_Smoothness", 0.30f);
+                }
+            }
+        }
+
+        private static void ApplyRuntimeTexture(Material mat, Texture2D tex, Vector2 tiling)
+        {
+            if (mat == null || tex == null) return;
+            mat.mainTexture = tex;
+            mat.mainTextureScale = tiling;
+            if (mat.HasProperty("_BaseMap"))
+            {
+                mat.SetTexture("_BaseMap", tex);
+                mat.SetTextureScale("_BaseMap", tiling);
+            }
+        }
+
+        private static Texture2D CreateBookClothTexture()
+        {
+            const int s = 128;
+            Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < s; y++)
+            {
+                float ny = (float)y / (s - 1);
+                float endWear = (ny < 0.06f || ny > 0.94f) ? -0.06f : 0f;
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = (float)x / (s - 1);
+                    // Subtle cylindrical spine shading (darker left/right edges, soft center highlight!)
+                    float distCenter = Mathf.Abs(nx - 0.5f) * 2f;
+                    float curveShade = 0.08f - distCenter * distCenter * 0.22f;
+                    // Tactile woven leather/buckram grain
+                    float weave = ((x % 2 == 0) ? 0.025f : -0.020f) + ((y % 3 == 0) ? 0.022f : -0.016f);
+                    float grain = (Mathf.PerlinNoise(x * 0.28f, y * 0.28f) - 0.5f) * 0.10f;
+                    float v = Mathf.Clamp(0.92f + curveShade + weave + grain + endWear, 0.58f, 1.0f);
+                    tex.SetPixel(x, y, new Color(v, v * 0.99f, v * 0.97f, 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateBookPagesTexture()
+        {
+            const int s = 64;
+            Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    // Fine stacked paper sheet lines
+                    float sheet = (x % 3 == 0) ? -0.09f : ((x % 3 == 1) ? 0.02f : -0.02f);
+                    float warm = 0.94f + sheet + (Mathf.PerlinNoise(x * 0.4f, y * 0.15f) - 0.5f) * 0.05f;
+                    tex.SetPixel(x, y, new Color(Mathf.Clamp01(warm), Mathf.Clamp01(warm * 0.97f), Mathf.Clamp01(warm * 0.91f), 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateWalnutWoodTexture()
+        {
+            const int s = 128;
+            Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float n = Mathf.PerlinNoise(x * 0.04f, y * 0.22f);
+                    float ring = Mathf.Sin((y * 0.18f + n * 6.5f)) * 0.07f;
+                    float v = Mathf.Clamp(0.88f + ring + (n - 0.5f) * 0.14f, 0.65f, 1.0f);
+                    tex.SetPixel(x, y, new Color(v, v * 0.96f, v * 0.92f, 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateOpenBookPageTexture(bool isLeftPage)
+        {
+            const int w = 256, h = 320;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color paperBase = new Color(0.962f, 0.938f, 0.882f, 1f);
+            Color gutterDark = new Color(0.68f, 0.62f, 0.52f, 1f);
+            Color edgeStack = new Color(0.84f, 0.79f, 0.70f, 1f);
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float fx = x / (float)(w - 1);
+                    float grain = (((x * 29 + y * 13) % 17) - 8) * 0.0014f;
+                    Color c = new Color(paperBase.r + grain, paperBase.g + grain, paperBase.b + grain, 1f);
+
+                    // Curved center-spine gutter shadow (right side of left page, left side of right page!)
+                    float distFromSpine = isLeftPage ? (1f - fx) : fx;
+                    if (distFromSpine < 0.14f)
+                    {
+                        float t = 1f - (distFromSpine / 0.14f);
+                        c = Color.Lerp(c, gutterDark, t * t * 0.58f);
+                    }
+
+                    // Layered physical page-stack stripes along outer fore-edge!
+                    int distFromOuter = isLeftPage ? x : (w - 1 - x);
+                    if (distFromOuter < 10)
+                    {
+                        c = (distFromOuter % 2 == 0) ? edgeStack : Color.Lerp(paperBase, edgeStack, 0.45f);
+                    }
+
+                    // Subtle top & bottom page edge shadow
+                    if (y < 4 || y > h - 5) c = Color.Lerp(c, gutterDark, 0.18f);
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+            return tex;
         }
 
         private void SyncDeskClipboardVisualToLegalPad()
@@ -1222,7 +1667,7 @@ namespace HealthFiles
             raw.texture = CreateLinedLegalPadTexture();
             raw.raycastTarget = false;
 
-            Text hdr = CreateText(padBg.transform, "DeskPadHdr", "Mail Delivery Log — Archive", 42, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
+            Text hdr = CreateText(padBg.transform, "DeskPadHdr", "Daily Mailroom Register — Room 504", 36, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
             if (handwritingFont != null) hdr.font = handwritingFont;
             hdr.fontStyle = FontStyle.Bold;
             RectTransform hRt = hdr.GetComponent<RectTransform>();
@@ -1231,14 +1676,15 @@ namespace HealthFiles
 
             Text body = CreateText(padBg.transform, "DeskPadBody",
                 "Filing Cabinet (left wall):\n\n" +
-                "•  Drawer B-01 (Top)\n" +
-                "    old 2023 office receipts\n\n" +
-                "<color=#961C1C>★  Drawer B-02 (Middle) — URGENT!</color>\n" +
-                "<color=#961C1C>    A. Moretti — Yellow Envelope</color>\n" +
-                "    (VitaPulse blog allegations)\n\n" +
-                "•  Drawer B-03 (Bottom)\n" +
-                "    blank intake forms",
-                36, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
+                "•  Drawer B-01 (Top) — IT & Archive\n" +
+                "    2023–25 audit binders & spares\n\n" +
+                "<color=#961C1C>★  Drawer B-02 (Middle) — Citizen Mail (3)</color>\n" +
+                "    1. G. Bianchi (Milan) — Public Inquiry\n" +
+                "<color=#961C1C>    2. A. Moretti — App Privacy Tip ★</color>\n" +
+                "    3. C. Bellini (Bergamo) — Wellness Tip\n\n" +
+                "•  Drawer B-03 (Bottom) — Desk Supplies\n" +
+                "    stationery, notes & snacks",
+                31, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
             if (handwritingFont != null) body.font = handwritingFont;
             body.lineSpacing = 1.15f;
             RectTransform bRt = body.GetComponent<RectTransform>();
@@ -1331,6 +1777,46 @@ namespace HealthFiles
             alexLetterModalPanel.SetActive(true);
             StartCoroutine(LiftClipboardFromBottomRoutine(alexLetterModalPanel.GetComponent<RectTransform>()));
             SyncModalLock();
+        }
+
+        private void OpenExtraCitizenLetterModal(string letterId)
+        {
+            if (letterId == "cabinet_letter_citizen_funny")
+            {
+                OpenDocModal(
+                    "Citizen Inquiry #114  •  G. Bianchi (Milan)",
+                    "FROM: Giuseppe Bianchi, Via Padova 88, Milano\n" +
+                    "TO: Digital Health Investigation Office (DHIO)\n" +
+                    "SUBJECT: Urgent Microwave & Wi-Fi Vitamin Radiation\n" +
+                    "──────────────────────────────────────────\n\n" +
+                    "Dear Officials,\n\n" +
+                    "My nephew sent me a video claiming that heating minestrone in the microwave " +
+                    "\"steals the Wi-Fi password and turns carrots into 5G antennas.\"\n\n" +
+                    "I unplugged my router while eating soup last night, yet my knee still hurts " +
+                    "when it rains. Can your agency verify if minestrone needs a VPN?\n\n" +
+                    "Respectfully,\n" +
+                    "Giuseppe B.\n\n" +
+                    "──────────────────────────────────────────\n" +
+                    "[MAILROOM NOTE: Non-urgent inquiry — microwave cooking does NOT emit ionizing radiation or read Wi-Fi passwords.]");
+            }
+            else if (letterId == "cabinet_letter_citizen_detox")
+            {
+                OpenDocModal(
+                    "Citizen Wellness Tip #119  •  C. Bellini (Bergamo)",
+                    "FROM: Chiara Bellini, Bergamo\n" +
+                    "TO: Digital Health Investigation Office (DHIO)\n" +
+                    "SUBJECT: 'Quantum Lemon Water' Paid Telegram Group\n" +
+                    "──────────────────────────────────────────\n\n" +
+                    "Hello Investigators,\n\n" +
+                    "A wellness coach on social media is selling €79 bottles of \"Magnetized Quantum Lemon Water\" " +
+                    "that supposedly detoxes your liver in 20 minutes if you hold your phone near the glass.\n\n" +
+                    "When I asked for their clinical study, they blocked me and sent a coupon code. " +
+                    "Thought your team should add them to your watch list!\n\n" +
+                    "Best regards,\n" +
+                    "Chiara Bellini\n\n" +
+                    "──────────────────────────────────────────\n" +
+                    "[MAILROOM NOTE: Logged for future Sofia / Consumer Misinformation review.]");
+            }
         }
 
         private void OpenDocModal(string title, string body)
@@ -1505,53 +1991,138 @@ namespace HealthFiles
 
         private void BuildOpenBookModal(Transform parent)
         {
-            RectTransform cover = CreatePanel(parent, "OpenBookModal", new Color(0.14f, 0.22f, 0.36f, 0.99f), raycast: true);
-            cover.anchorMin = new Vector2(0.11f, 0.13f); cover.anchorMax = new Vector2(0.89f, 0.87f);
+            // Refined Hardcover Book Modal — positioned cleanly below the top toast bar (zero overlap!)
+            RectTransform cover = CreatePanel(parent, "OpenBookModal", new Color(0.11f, 0.17f, 0.29f, 0.99f), raycast: true);
+            cover.anchorMin = new Vector2(0.11f, 0.08f); cover.anchorMax = new Vector2(0.89f, 0.85f);
             cover.offsetMin = Vector2.zero; cover.offsetMax = Vector2.zero;
             bookCoverBorder = cover.GetComponent<Image>();
 
-            bookTitleBanner = CreateText(cover, "BookTitle", "BOOK", 18, new Color(1f, 0.90f, 0.55f), TextAnchor.MiddleCenter, false);
+            Shadow covShadow = cover.gameObject.AddComponent<Shadow>();
+            covShadow.effectColor = new Color(0f, 0f, 0f, 0.62f);
+            covShadow.effectDistance = new Vector2(8f, -10f);
+            Outline goldFoil = cover.gameObject.AddComponent<Outline>();
+            goldFoil.effectColor = new Color(0.80f, 0.66f, 0.36f, 0.80f);
+            goldFoil.effectDistance = new Vector2(2f, -2f);
+
+            bookTitleBanner = CreateText(cover, "BookTitle", "BOOK", 16, new Color(0.96f, 0.87f, 0.58f), TextAnchor.MiddleCenter, false);
+            if (headingFont != null) bookTitleBanner.font = headingFont;
             bookTitleBanner.fontStyle = FontStyle.Bold;
             RectTransform btRect = bookTitleBanner.GetComponent<RectTransform>();
             btRect.anchorMin = new Vector2(0f, 1f); btRect.anchorMax = new Vector2(1f, 1f); btRect.pivot = new Vector2(0.5f, 1f);
             btRect.sizeDelta = new Vector2(0f, 34f); btRect.anchoredPosition = new Vector2(0f, -4f);
 
+            // Two-Page Open Spread joined seamlessly at the center spine crease
             GameObject pagesRow = new GameObject("PagesRow");
             pagesRow.transform.SetParent(cover, false);
             RectTransform prRect = pagesRow.AddComponent<RectTransform>();
             prRect.anchorMin = Vector2.zero; prRect.anchorMax = Vector2.one;
-            prRect.offsetMin = new Vector2(16f, 54f); prRect.offsetMax = new Vector2(-16f, -40f);
+            prRect.offsetMin = new Vector2(18f, 56f); prRect.offsetMax = new Vector2(-18f, -40f);
             HorizontalLayoutGroup pLay = pagesRow.AddComponent<HorizontalLayoutGroup>();
-            pLay.spacing = 6; pLay.childControlWidth = true; pLay.childForceExpandWidth = true;
+            pLay.spacing = 0; pLay.childControlWidth = true; pLay.childForceExpandWidth = true;
 
-            RectTransform leftPage = CreatePanel(pagesRow.transform, "LeftPage", PaperBase, raycast: false);
-            bookLeftPageText = CreateText(leftPage, "LeftTxt", "", 15, InkPrimary, TextAnchor.UpperLeft, false);
-            SetFill(bookLeftPageText.GetComponent<RectTransform>(), 24f, 22f);
+            Color sepiaInk = new Color(0.11f, 0.09f, 0.07f, 1f);
+            Color runningHdrCol = new Color(0.46f, 0.38f, 0.28f, 0.85f);
+            Color ruleCol = new Color(0.76f, 0.68f, 0.56f, 0.55f);
 
-            RectTransform rightPage = CreatePanel(pagesRow.transform, "RightPage", PaperBase, raycast: false);
-            bookRightPageText = CreateText(rightPage, "RightTxt", "", 15, InkPrimary, TextAnchor.UpperLeft, false);
-            SetFill(bookRightPageText.GetComponent<RectTransform>(), 24f, 22f);
+            // LEFT BOOK PAGE
+            GameObject leftGo = new GameObject("LeftPage");
+            leftGo.transform.SetParent(pagesRow.transform, false);
+            RectTransform leftPage = leftGo.AddComponent<RectTransform>();
+            RawImage leftRaw = leftGo.AddComponent<RawImage>();
+            leftRaw.texture = CreateOpenBookPageTexture(isLeftPage: true);
+            leftRaw.raycastTarget = false;
 
-            RectTransform sticky = CreatePanel(rightPage, "StickyNote", new Color(0.95f, 0.88f, 0.45f, 1f), raycast: false);
+            Text leftRunHdr = CreateText(leftPage, "LeftRunHdr", "DHIO FIELD REFERENCE", 10, runningHdrCol, TextAnchor.MiddleLeft, false);
+            leftRunHdr.fontStyle = FontStyle.Bold;
+            RectTransform lrhRt = leftRunHdr.GetComponent<RectTransform>();
+            lrhRt.anchorMin = new Vector2(0f, 1f); lrhRt.anchorMax = new Vector2(1f, 1f); lrhRt.pivot = new Vector2(0.5f, 1f);
+            lrhRt.offsetMin = new Vector2(40f, -34f); lrhRt.offsetMax = new Vector2(-36f, -16f);
+
+            RectTransform lRule = CreatePanel(leftPage, "LeftRule", ruleCol, raycast: false, rounded: false);
+            lRule.anchorMin = new Vector2(0f, 1f); lRule.anchorMax = new Vector2(1f, 1f); lRule.pivot = new Vector2(0.5f, 1f);
+            lRule.offsetMin = new Vector2(40f, -38f); lRule.offsetMax = new Vector2(-36f, -37f);
+
+            bookLeftPageText = CreateText(leftPage, "LeftTxt", "", 17, sepiaInk, TextAnchor.UpperLeft, false);
+            if (headingFont != null) bookLeftPageText.font = headingFont;
+            bookLeftPageText.lineSpacing = 1.36f;
+            RectTransform ltRt = bookLeftPageText.GetComponent<RectTransform>();
+            ltRt.anchorMin = Vector2.zero; ltRt.anchorMax = Vector2.one;
+            ltRt.offsetMin = new Vector2(40f, 40f); ltRt.offsetMax = new Vector2(-36f, -48f);
+
+            bookLeftPageNumText = CreateText(leftPage, "LeftNum", "—  1  —", 12, runningHdrCol, TextAnchor.LowerCenter, false);
+            if (headingFont != null) bookLeftPageNumText.font = headingFont;
+            RectTransform lnRt = bookLeftPageNumText.GetComponent<RectTransform>();
+            lnRt.anchorMin = new Vector2(0f, 0f); lnRt.anchorMax = new Vector2(1f, 0f); lnRt.pivot = new Vector2(0.5f, 0f);
+            lnRt.sizeDelta = new Vector2(0f, 24f); lnRt.anchoredPosition = new Vector2(0f, 10f);
+
+            // RIGHT BOOK PAGE
+            GameObject rightGo = new GameObject("RightPage");
+            rightGo.transform.SetParent(pagesRow.transform, false);
+            RectTransform rightPage = rightGo.AddComponent<RectTransform>();
+            RawImage rightRaw = rightGo.AddComponent<RawImage>();
+            rightRaw.texture = CreateOpenBookPageTexture(isLeftPage: false);
+            rightRaw.raycastTarget = false;
+
+            Text rightRunHdr = CreateText(rightPage, "RightRunHdr", "DIGITAL HEALTH LITERACY", 10, runningHdrCol, TextAnchor.MiddleRight, false);
+            rightRunHdr.fontStyle = FontStyle.Bold;
+            RectTransform rrhRt = rightRunHdr.GetComponent<RectTransform>();
+            rrhRt.anchorMin = new Vector2(0f, 1f); rrhRt.anchorMax = new Vector2(1f, 1f); rrhRt.pivot = new Vector2(0.5f, 1f);
+            rrhRt.offsetMin = new Vector2(36f, -34f); rrhRt.offsetMax = new Vector2(-40f, -16f);
+
+            RectTransform rRule = CreatePanel(rightPage, "RightRule", ruleCol, raycast: false, rounded: false);
+            rRule.anchorMin = new Vector2(0f, 1f); rRule.anchorMax = new Vector2(1f, 1f); rRule.pivot = new Vector2(0.5f, 1f);
+            rRule.offsetMin = new Vector2(36f, -38f); rRule.offsetMax = new Vector2(-40f, -37f);
+
+            bookRightPageText = CreateText(rightPage, "RightTxt", "", 17, sepiaInk, TextAnchor.UpperLeft, false);
+            if (headingFont != null) bookRightPageText.font = headingFont;
+            bookRightPageText.lineSpacing = 1.36f;
+            RectTransform rtRt = bookRightPageText.GetComponent<RectTransform>();
+            rtRt.anchorMin = Vector2.zero; rtRt.anchorMax = Vector2.one;
+            rtRt.offsetMin = new Vector2(36f, 40f); rtRt.offsetMax = new Vector2(-40f, -48f);
+
+            bookRightPageNumText = CreateText(rightPage, "RightNum", "—  2  —", 12, runningHdrCol, TextAnchor.LowerCenter, false);
+            if (headingFont != null) bookRightPageNumText.font = headingFont;
+            RectTransform rnRt = bookRightPageNumText.GetComponent<RectTransform>();
+            rnRt.anchorMin = new Vector2(0f, 0f); rnRt.anchorMax = new Vector2(1f, 0f); rnRt.pivot = new Vector2(0.5f, 0f);
+            rnRt.sizeDelta = new Vector2(0f, 24f); rnRt.anchoredPosition = new Vector2(0f, 10f);
+
+            // Clean, subtle center spine binding crease (no clunky crooked red bar!)
+            RectTransform spineCrease = CreatePanel(cover, "SpineCrease", new Color(0.16f, 0.12f, 0.08f, 0.52f), raycast: false, rounded: false);
+            spineCrease.anchorMin = new Vector2(0.5f, 0f); spineCrease.anchorMax = new Vector2(0.5f, 1f); spineCrease.pivot = new Vector2(0.5f, 0.5f);
+            spineCrease.offsetMin = new Vector2(-1.5f, 56f); spineCrease.offsetMax = new Vector2(1.5f, -40f);
+
+            // Crisp, readable Post-It Sticky Note with subtle top tape strip (cleared above page number!)
+            RectTransform sticky = CreatePanel(rightPage, "StickyNote", new Color(0.99f, 0.91f, 0.52f, 1f), raycast: false, rounded: false);
+            Shadow stShadow = sticky.gameObject.AddComponent<Shadow>();
+            stShadow.effectColor = new Color(0f, 0f, 0f, 0.24f);
+            stShadow.effectDistance = new Vector2(3f, -4f);
             sticky.anchorMin = new Vector2(1f, 0f); sticky.anchorMax = new Vector2(1f, 0f); sticky.pivot = new Vector2(1f, 0f);
-            sticky.sizeDelta = new Vector2(280f, 108f);
-            sticky.anchoredPosition = new Vector2(-18f, 16f);
-            sticky.localRotation = Quaternion.Euler(0f, 0f, -3.5f);
-            stickyNoteText = CreateText(sticky, "StickyTxt", "", 13, new Color(0.22f, 0.18f, 0.08f), TextAnchor.UpperLeft, false);
+            sticky.sizeDelta = new Vector2(310f, 122f);
+            sticky.anchoredPosition = new Vector2(-28f, 44f);
+            sticky.localRotation = Quaternion.Euler(0f, 0f, -1.6f);
+
+            RectTransform tape = CreatePanel(sticky, "TapeStrip", new Color(1f, 1f, 1f, 0.48f), raycast: false, rounded: false);
+            tape.anchorMin = new Vector2(0.5f, 1f); tape.anchorMax = new Vector2(0.5f, 1f); tape.pivot = new Vector2(0.5f, 0.5f);
+            tape.sizeDelta = new Vector2(64f, 14f); tape.anchoredPosition = new Vector2(0f, 0f);
+
+            stickyNoteText = CreateText(sticky, "StickyTxt", "", 13, new Color(0.17f, 0.12f, 0.04f, 1f), TextAnchor.UpperLeft, false);
             stickyNoteText.fontStyle = FontStyle.Italic;
-            SetFill(stickyNoteText.GetComponent<RectTransform>(), 12f, 10f);
+            stickyNoteText.lineSpacing = 1.18f;
+            SetFill(stickyNoteText.GetComponent<RectTransform>(), 14f, 12f);
             stickyNoteObj = sticky.gameObject;
 
             GameObject navRow = new GameObject("BookNav");
             navRow.transform.SetParent(cover, false);
             RectTransform nrRect = navRow.AddComponent<RectTransform>();
             nrRect.anchorMin = new Vector2(0f, 0f); nrRect.anchorMax = new Vector2(1f, 0f); nrRect.pivot = new Vector2(0.5f, 0f);
-            nrRect.sizeDelta = new Vector2(0f, 44f); nrRect.anchoredPosition = new Vector2(0f, 6f);
+            nrRect.sizeDelta = new Vector2(0f, 46f); nrRect.anchoredPosition = new Vector2(0f, 6f);
             HorizontalLayoutGroup nLay = navRow.AddComponent<HorizontalLayoutGroup>();
-            nLay.padding = new RectOffset(20, 20, 4, 4); nLay.spacing = 14;
+            nLay.padding = new RectOffset(22, 22, 5, 5); nLay.spacing = 14;
             nLay.childControlWidth = true; nLay.childForceExpandWidth = true;
 
-            bookPrevBtn = CreateButton(navRow.transform, "PrevPage", "◄ Previous", PaperBtn, 34f, () =>
+            Color leatherBtn = new Color(0.22f, 0.18f, 0.16f, 0.96f);
+            Color leatherBtnTxt = new Color(0.96f, 0.91f, 0.80f, 1f);
+            bookPrevBtn = CreateButton(navRow.transform, "PrevPage", "‹  Previous Page", leatherBtn, 34f, () =>
             {
                 if (activeSpreadIndex > 0)
                 {
@@ -1559,11 +2130,12 @@ namespace HealthFiles
                     SoundManager.Instance?.Play("paper_rustle", 0.75f);
                     RefreshBookSpread();
                 }
-            }, InkPrimary);
+            }, leatherBtnTxt);
 
-            bookPageCounterText = CreateText(navRow.transform, "PageCounter", "Spread 1 / 2", 14, PaperWhite, TextAnchor.MiddleCenter, false);
+            bookPageCounterText = CreateText(navRow.transform, "PageCounter", "Pages 1–2 / 4", 13, new Color(0.96f, 0.88f, 0.64f), TextAnchor.MiddleCenter, false);
+            bookPageCounterText.fontStyle = FontStyle.Bold;
 
-            bookNextBtn = CreateButton(navRow.transform, "NextPage", "Next ►", PaperBtn, 34f, () =>
+            bookNextBtn = CreateButton(navRow.transform, "NextPage", "Next Page  ›", leatherBtn, 34f, () =>
             {
                 if (activeBookSpreads != null && activeSpreadIndex < activeBookSpreads.Length - 1)
                 {
@@ -1571,14 +2143,15 @@ namespace HealthFiles
                     SoundManager.Instance?.Play("paper_rustle", 0.75f);
                     RefreshBookSpread();
                 }
-            }, InkPrimary);
+            }, leatherBtnTxt);
 
-            CreateButton(navRow.transform, "CloseBook", "Close", AccentBurgundy, 34f, () =>
+            Button closeBookBtn = CreateButton(navRow.transform, "CloseBook", "Close Book", AccentBurgundy, 34f, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.6f);
                 bookModalPanel.SetActive(false);
                 SyncModalLock();
             }, PaperWhite);
+            closeBookBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
 
             bookModalPanel = cover.gameObject;
             bookModalPanel.SetActive(false);
@@ -1775,7 +2348,7 @@ namespace HealthFiles
             padImg.raycastTarget = false;
 
             // Handwritten header on top margin
-            Text hdrTxt = CreateText(paper, "PadHeader", "Mail Delivery Log  —  Archive Notes", 20, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
+            Text hdrTxt = CreateText(paper, "PadHeader", "Daily Mailroom Register  —  Room 504", 19, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
             if (handwritingFont != null) hdrTxt.font = handwritingFont;
             hdrTxt.fontStyle = FontStyle.Bold;
             RectTransform hRt = hdrTxt.GetComponent<RectTransform>();
@@ -1786,16 +2359,17 @@ namespace HealthFiles
             // Handwritten ballpoint ink notes aligned to the left red margin!
             Text bodyTxt = CreateText(paper, "PadNotes",
                 "Filing Cabinet (left wall):\n\n" +
-                "•  Drawer B-01 (Top)\n" +
-                "    old 2023 office receipts\n\n" +
-                "<color=#961C1C>★  Drawer B-02 (Middle)  —  URGENT!</color>\n" +
-                "<color=#961C1C>    A. Moretti — Yellow Envelope</color>\n" +
-                "    (VitaPulse blog allegations)\n\n" +
-                "•  Drawer B-03 (Bottom)\n" +
-                "    blank intake forms\n\n" +
+                "•  Drawer B-01 (Top) — IT & Archive\n" +
+                "    2023–25 audit binders & spares\n\n" +
+                "<color=#961C1C>★  Drawer B-02 (Middle) — Citizen Mail (3)</color>\n" +
+                "    1. G. Bianchi (Milan) — Public Inquiry\n" +
+                "<color=#961C1C>    2. A. Moretti — App Privacy Tip ★</color>\n" +
+                "    3. C. Bellini (Bergamo) — Wellness Tip\n\n" +
+                "•  Drawer B-03 (Bottom) — Desk Supplies\n" +
+                "    stationery, archive notes & snacks\n\n" +
                 "<i>Note to self: turn left (◄), open B-02\n" +
-                "and grab Alex's envelope!</i>",
-                17, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
+                "to review incoming citizen letters!</i>",
+                16, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
             if (handwritingFont != null) bodyTxt.font = handwritingFont;
             bodyTxt.lineSpacing = 1.12f;
             RectTransform bRt = bodyTxt.GetComponent<RectTransform>();
@@ -1817,82 +2391,118 @@ namespace HealthFiles
             clipboardModalPanel.SetActive(false);
         }
 
-        // === HAND-HELD YELLOW ENVELOPE & HANDWRITTEN LETTER FROM ALEX MORETTI ===
+        // === CLEAN SYMMETRICAL IVORY LETTER RISING FROM AN OPEN KRAFT ENVELOPE ===
         private void BuildAlexLetterModal(Transform parent)
         {
-            // Kraft-yellow manila envelope backing with shadow
-            RectTransform envelope = CreatePanel(parent, "AlexLetterModal", new Color(0.84f, 0.71f, 0.42f, 0.99f), raycast: true);
-            AddSubtleBorder(envelope.gameObject, new Color(0.55f, 0.44f, 0.22f, 1f));
-            envelope.anchorMin = new Vector2(0.24f, 0.10f); envelope.anchorMax = new Vector2(0.76f, 0.90f);
-            envelope.offsetMin = Vector2.zero; envelope.offsetMax = Vector2.zero;
-            Shadow envShadow = envelope.gameObject.AddComponent<Shadow>();
-            envShadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
-            envShadow.effectDistance = new Vector2(8f, -10f);
+            RectTransform stage = CreatePanel(parent, "AlexLetterModal", new Color(0f, 0f, 0f, 0f), raycast: true, rounded: false);
+            stage.anchorMin = new Vector2(0.20f, 0.06f); stage.anchorMax = new Vector2(0.80f, 0.87f);
+            stage.offsetMin = Vector2.zero; stage.offsetMax = Vector2.zero;
 
-            // Top envelope flap strip
-            RectTransform envFlap = CreatePanel(envelope, "EnvFlap", new Color(0.76f, 0.62f, 0.34f, 1f), raycast: false, rounded: false);
-            envFlap.anchorMin = new Vector2(0f, 1f); envFlap.anchorMax = new Vector2(1f, 1f); envFlap.pivot = new Vector2(0.5f, 1f);
-            envFlap.sizeDelta = new Vector2(0f, 44f); envFlap.anchoredPosition = Vector2.zero;
-            Text envTxt = CreateText(envFlap, "EnvLbl", "MANILA ENVELOPE  •  DRAWER B-02  •  EVIDENCE #letter_alex", 11, new Color(0.28f, 0.20f, 0.08f), TextAnchor.MiddleLeft, false);
-            envTxt.fontStyle = FontStyle.Bold;
-            SetFill(envTxt.GetComponent<RectTransform>(), 16f, 4f);
+            // 1. BACK OF OPEN KRAFT ENVELOPE (symmetrical, straight 0° — open V-flap peeks cleanly behind top!)
+            GameObject envBackGo = new GameObject("EnvelopeBack");
+            envBackGo.transform.SetParent(stage, false);
+            RectTransform envBackRt = envBackGo.AddComponent<RectTransform>();
+            envBackRt.anchorMin = new Vector2(0.02f, 0.00f); envBackRt.anchorMax = new Vector2(0.98f, 0.99f);
+            envBackRt.offsetMin = Vector2.zero; envBackRt.offsetMax = Vector2.zero;
+            RawImage envBackImg = envBackGo.AddComponent<RawImage>();
+            envBackImg.texture = CreateOpenEnvelopeTexture();
+            envBackImg.raycastTarget = false;
+            Shadow envShadow = envBackGo.AddComponent<Shadow>();
+            envShadow.effectColor = new Color(0f, 0f, 0f, 0.48f);
+            envShadow.effectDistance = new Vector2(0f, -8f);
 
-            // Red priority rubber-stamp badge on envelope corner
-            RectTransform stamp = CreatePanel(envFlap, "UrgentStamp", new Color(0.74f, 0.14f, 0.14f, 0.92f), raycast: false);
-            stamp.anchorMin = new Vector2(1f, 0.5f); stamp.anchorMax = new Vector2(1f, 0.5f); stamp.pivot = new Vector2(1f, 0.5f);
-            stamp.sizeDelta = new Vector2(138f, 24f); stamp.anchoredPosition = new Vector2(-12f, 0f);
-            stamp.localRotation = Quaternion.Euler(0f, 0f, -3.5f);
-            Text stTxt = CreateText(stamp, "StTxt", "URGENT CITIZEN TIP", 10, PaperWhite, TextAnchor.MiddleCenter, false);
-            stTxt.fontStyle = FontStyle.Bold;
-            SetFill(stTxt.GetComponent<RectTransform>(), 4f, 2f);
+            // 2. CRISP TEXTURED IVORY STATIONERY LETTER RISING OUT OF THE ENVELOPE (straight & centered!)
+            GameObject letterGo = new GameObject("LetterPaperSheet");
+            letterGo.transform.SetParent(stage, false);
+            RectTransform letter = letterGo.AddComponent<RectTransform>();
+            letter.anchorMin = new Vector2(0.06f, 0.14f); letter.anchorMax = new Vector2(0.94f, 0.90f);
+            letter.offsetMin = Vector2.zero; letter.offsetMax = Vector2.zero;
+            RawImage letterRaw = letterGo.AddComponent<RawImage>();
+            letterRaw.texture = CreateLetterStationeryTexture();
+            letterRaw.raycastTarget = true;
+            Outline letterBorder = letterGo.AddComponent<Outline>();
+            letterBorder.effectColor = new Color(0.72f, 0.65f, 0.54f, 0.95f);
+            letterBorder.effectDistance = new Vector2(1.2f, -1.2f);
+            Shadow letterShadow = letterGo.AddComponent<Shadow>();
+            letterShadow.effectColor = new Color(0f, 0f, 0f, 0.26f);
+            letterShadow.effectDistance = new Vector2(0f, -5f);
 
-            // Folded cream stationery sheet pulled out of the envelope
-            RectTransform sheet = CreatePanel(envelope, "LetterSheet", new Color(0.97f, 0.945f, 0.875f, 1f), raycast: false);
-            AddSubtleBorder(sheet.gameObject, new Color(0.70f, 0.63f, 0.50f, 0.9f));
-            sheet.anchorMin = Vector2.zero; sheet.anchorMax = Vector2.one;
-            sheet.offsetMin = new Vector2(22f, 60f); sheet.offsetMax = new Vector2(-22f, -48f);
-            sheet.localRotation = Quaternion.Euler(0f, 0f, 0.8f);
+            // Classic airmail / stationery dual top trim
+            RectTransform topTrimA = CreatePanel(letter, "TopTrimA", AccentBurgundy, raycast: false, rounded: false);
+            topTrimA.anchorMin = new Vector2(0f, 1f); topTrimA.anchorMax = new Vector2(1f, 1f); topTrimA.pivot = new Vector2(0.5f, 1f);
+            topTrimA.sizeDelta = new Vector2(0f, 5f); topTrimA.anchoredPosition = Vector2.zero;
 
-            // Subtle horizontal paper-fold crease across middle of sheet
-            RectTransform crease = CreatePanel(sheet, "FoldCrease", new Color(0.68f, 0.62f, 0.50f, 0.28f), raycast: false, rounded: false);
-            crease.anchorMin = new Vector2(0.02f, 0.50f); crease.anchorMax = new Vector2(0.98f, 0.50f);
-            crease.sizeDelta = new Vector2(0f, 2f);
+            RectTransform topTrimB = CreatePanel(letter, "TopTrimB", new Color(0.16f, 0.28f, 0.44f, 0.9f), raycast: false, rounded: false);
+            topTrimB.anchorMin = new Vector2(0f, 1f); topTrimB.anchorMax = new Vector2(1f, 1f); topTrimB.pivot = new Vector2(0.5f, 1f);
+            topTrimB.sizeDelta = new Vector2(0f, 2f); topTrimB.anchoredPosition = new Vector2(0f, -7f);
 
-            // Postmark & sender header
-            Text postmark = CreateText(sheet, "Postmark", "MILAN HEALTH OFFICE  •  DELIVERED THIS MORNING\nFROM: ALEX MORETTI (22, RESEARCHER)", 11, InkMuted, TextAnchor.UpperLeft, false);
+            // Letterhead & Postage Stamp Row
+            Text postmark = CreateText(letter, "Postmark",
+                "<b>FROM:</b>  Alex Moretti  (Milan, Italy)\n<b>TO:</b>  Digital Health Investigation Office  •  Drawer B-02",
+                12, new Color(0.32f, 0.28f, 0.22f, 1f), TextAnchor.UpperLeft, false);
             if (monoFont != null) postmark.font = monoFont;
+            postmark.lineSpacing = 1.25f;
             RectTransform pmRt = postmark.GetComponent<RectTransform>();
-            pmRt.anchorMin = new Vector2(0f, 1f); pmRt.anchorMax = new Vector2(1f, 1f); pmRt.pivot = new Vector2(0.5f, 1f);
-            pmRt.offsetMin = new Vector2(24f, -54f); pmRt.offsetMax = new Vector2(-24f, -14f);
+            pmRt.anchorMin = new Vector2(0f, 1f); pmRt.anchorMax = new Vector2(0.72f, 1f); pmRt.pivot = new Vector2(0f, 1f);
+            pmRt.offsetMin = new Vector2(32f, -60f); pmRt.offsetMax = new Vector2(0f, -18f);
 
-            // Handwritten letter body
-            Text letterBody = CreateText(sheet, "LetterBody",
-                "To the Digital Health Investigator,\n\n" +
+            // Crisp Postage / Priority Stamp in top-right corner
+            RectTransform stamp = CreatePanel(letter, "UrgentStamp", new Color(0.95f, 0.91f, 0.84f, 1f), raycast: false, rounded: false);
+            Outline stOl = stamp.gameObject.AddComponent<Outline>();
+            stOl.effectColor = AccentBurgundy; stOl.effectDistance = new Vector2(1.5f, -1.5f);
+            stamp.anchorMin = new Vector2(1f, 1f); stamp.anchorMax = new Vector2(1f, 1f); stamp.pivot = new Vector2(1f, 1f);
+            stamp.sizeDelta = new Vector2(142f, 42f); stamp.anchoredPosition = new Vector2(-30f, -18f);
+            Text stTxt = CreateText(stamp, "StTxt", "<b>URGENT TIP</b>\n<size=9>EVIDENCE #letter_alex</size>", 11, AccentBurgundy, TextAnchor.MiddleCenter, false);
+            SetFill(stTxt.GetComponent<RectTransform>(), 4f, 3f);
+
+            // Thin stationery rule under letterhead
+            RectTransform hRule = CreatePanel(letter, "LetterRule", new Color(0.76f, 0.70f, 0.60f, 0.7f), raycast: false, rounded: false);
+            hRule.anchorMin = new Vector2(0f, 1f); hRule.anchorMax = new Vector2(1f, 1f); hRule.pivot = new Vector2(0.5f, 1f);
+            hRule.offsetMin = new Vector2(32f, -68f); hRule.offsetMax = new Vector2(-32f, -67f);
+
+            // Crisp Fountain-Pen Serif Letter Body
+            Text letterBody = CreateText(letter, "LetterBody",
+                "Dear Digital Health Investigator,\n\n" +
                 "Nobody listens when I warn them, so I'm sending this directly to your desk.\n\n" +
-                "<color=#961C1C><b>\"VitaPulse is secretly selling everyone's private medical information!\"</b></color>\n\n" +
+                "<color=#8B1A1E><b>\"VitaPulse is secretly selling everyone's private medical information!\"</b></color>\n\n" +
                 "I stayed up all night researching it. Everyone keeps repeating corporate PR, " +
                 "but I found an independent blog that finally exposes what's really going on.\n\n" +
-                "Check the link on your computer — don't let them sweep this under the rug!\n\n" +
-                "<i>— Alex Moretti</i>",
-                17, new Color(0.14f, 0.18f, 0.30f), TextAnchor.UpperLeft, false);
-            if (handwritingFont != null) letterBody.font = handwritingFont;
-            letterBody.lineSpacing = 1.12f;
+                "Please check the link on your computer — don't let them sweep this under the rug.\n\n" +
+                "<b>— Alex Moretti</b>",
+                15, new Color(0.11f, 0.14f, 0.22f, 1f), TextAnchor.UpperLeft, false);
+            if (headingFont != null) letterBody.font = headingFont;
+            letterBody.fontStyle = FontStyle.Italic;
+            letterBody.lineSpacing = 1.24f;
             RectTransform lbRt = letterBody.GetComponent<RectTransform>();
             lbRt.anchorMin = Vector2.zero; lbRt.anchorMax = Vector2.one;
-            lbRt.offsetMin = new Vector2(26f, 76f); lbRt.offsetMax = new Vector2(-26f, -64f);
+            lbRt.offsetMin = new Vector2(34f, 76f); lbRt.offsetMax = new Vector2(-34f, -80f);
 
-            // Highlighted URL slip clipped to the bottom of the letter
-            RectTransform urlSlip = CreatePanel(sheet, "UrlSlip", new Color(0.95f, 0.91f, 0.72f, 1f), raycast: false);
-            AddSubtleBorder(urlSlip.gameObject, AccentOchre);
-            urlSlip.anchorMin = new Vector2(0.05f, 0f); urlSlip.anchorMax = new Vector2(0.95f, 0f); urlSlip.pivot = new Vector2(0.5f, 0f);
-            urlSlip.sizeDelta = new Vector2(0f, 54f); urlSlip.anchoredPosition = new Vector2(0f, 14f);
+            // Clean P.S. URL Reference Note at bottom of the letter
+            RectTransform urlSlip = CreatePanel(letter, "UrlSlip", new Color(0.94f, 0.90f, 0.80f, 1f), raycast: false, rounded: true);
+            AddSubtleBorder(urlSlip.gameObject, new Color(0.72f, 0.64f, 0.48f, 0.9f));
+            urlSlip.anchorMin = new Vector2(0f, 0f); urlSlip.anchorMax = new Vector2(1f, 0f); urlSlip.pivot = new Vector2(0.5f, 0f);
+            urlSlip.offsetMin = new Vector2(32f, 18f); urlSlip.offsetMax = new Vector2(-32f, 68f);
             Text urlTxt = CreateText(urlSlip, "UrlTxt",
-                "<b>BLOG LINK UNLOCKED IN HEALTHBROWSER (3D MONITOR):</b>\n<color=#7D2629>http://truth-health-watch.blog/vitapulse-exposed</color>",
+                "<b>P.S. — Blog URL logged for your Office PC:</b>\n<color=#7D2629>http://truth-health-watch.blog/vitapulse-exposed</color>",
                 12, InkPrimary, TextAnchor.MiddleCenter, false);
             if (monoFont != null) urlTxt.font = monoFont;
-            SetFill(urlTxt.GetComponent<RectTransform>(), 10f, 6f);
+            urlTxt.lineSpacing = 1.20f;
+            SetFill(urlTxt.GetComponent<RectTransform>(), 12f, 4f);
 
-            Button keepBtn = CreateButton(envelope, "KeepAlexLetterBtn", "Keep Letter as Evidence (Close)", AccentSage, 38f, () =>
+            // 3. FRONT KRAFT ENVELOPE POCKET LIP CRADLING THE BOTTOM OF THE LETTER!
+            RectTransform pocket = CreatePanel(stage, "EnvelopeFrontPocket", new Color(0.79f, 0.67f, 0.46f, 1f), raycast: true, rounded: false);
+            pocket.anchorMin = new Vector2(0.02f, 0.00f); pocket.anchorMax = new Vector2(0.98f, 0.16f);
+            pocket.offsetMin = Vector2.zero; pocket.offsetMax = Vector2.zero;
+            Outline pocketBorder = pocket.gameObject.AddComponent<Outline>();
+            pocketBorder.effectColor = new Color(0.56f, 0.45f, 0.28f, 0.9f);
+            pocketBorder.effectDistance = new Vector2(1.2f, -1.2f);
+
+            // Crisp top crease shadow on the envelope pocket lip
+            RectTransform pocketLip = CreatePanel(pocket, "PocketLipShadow", new Color(0.52f, 0.41f, 0.25f, 0.55f), raycast: false, rounded: false);
+            pocketLip.anchorMin = new Vector2(0f, 1f); pocketLip.anchorMax = new Vector2(1f, 1f); pocketLip.pivot = new Vector2(0.5f, 1f);
+            pocketLip.sizeDelta = new Vector2(0f, 3f); pocketLip.anchoredPosition = Vector2.zero;
+
+            Button keepBtn = CreateButton(pocket, "KeepAlexLetterBtn", "✓  Keep Letter as Evidence", AccentSage, 40f, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.65f);
                 alexLetterModalPanel.SetActive(false);
@@ -1900,11 +2510,68 @@ namespace HealthFiles
             }, PaperWhite);
             keepBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
             RectTransform kbRt = keepBtn.GetComponent<RectTransform>();
-            kbRt.anchorMin = new Vector2(0.16f, 0f); kbRt.anchorMax = new Vector2(0.84f, 0f); kbRt.pivot = new Vector2(0.5f, 0f);
-            kbRt.sizeDelta = new Vector2(0f, 38f); kbRt.anchoredPosition = new Vector2(0f, 12f);
+            kbRt.anchorMin = new Vector2(0.24f, 0.5f); kbRt.anchorMax = new Vector2(0.76f, 0.5f); kbRt.pivot = new Vector2(0.5f, 0.5f);
+            kbRt.sizeDelta = new Vector2(0f, 40f); kbRt.anchoredPosition = Vector2.zero;
 
-            alexLetterModalPanel = envelope.gameObject;
+            alexLetterModalPanel = stage.gameObject;
             alexLetterModalPanel.SetActive(false);
+        }
+
+        private static Texture2D CreateOpenEnvelopeTexture()
+        {
+            const int w = 256, h = 220;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (float)x / (w - 1);
+                    // Top 22% is a realistic open triangular envelope flap!
+                    float flapLine = 0.78f + (1f - Mathf.Abs(nx - 0.5f) * 2f) * 0.21f;
+                    if (ny > flapLine)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+                    float grain = (Mathf.PerlinNoise(x * 0.18f, y * 0.18f) - 0.5f) * 0.07f;
+                    bool isFlap = ny > 0.78f;
+                    float edgeDark = (nx < 0.03f || nx > 0.97f || ny < 0.03f) ? -0.07f : 0f;
+                    float seamShadow = Mathf.Abs(ny - 0.78f) < 0.014f ? -0.09f : 0f;
+                    float baseR = (isFlap ? 0.73f : 0.78f) + grain + edgeDark + seamShadow;
+                    float baseG = (isFlap ? 0.60f : 0.65f) + grain * 0.9f + edgeDark + seamShadow;
+                    float baseB = (isFlap ? 0.39f : 0.43f) + grain * 0.7f + edgeDark + seamShadow;
+                    tex.SetPixel(x, y, new Color(Mathf.Clamp01(baseR), Mathf.Clamp01(baseG), Mathf.Clamp01(baseB), 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateLetterStationeryTexture()
+        {
+            const int w = 256, h = 320;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (float)x / (w - 1);
+                    float edgeVig = Mathf.Pow(Mathf.Max(Mathf.Abs(nx - 0.5f), Mathf.Abs(ny - 0.5f)) * 2f, 3f) * 0.035f;
+                    float fiber = (Mathf.PerlinNoise(x * 0.25f, y * 0.25f) - 0.5f) * 0.022f;
+                    float r = Mathf.Clamp01(0.985f + fiber - edgeVig);
+                    float g = Mathf.Clamp01(0.968f + fiber - edgeVig * 1.1f);
+                    float b = Mathf.Clamp01(0.925f + fiber - edgeVig * 1.3f);
+                    tex.SetPixel(x, y, new Color(r, g, b, 1f));
+                }
+            }
+            tex.Apply();
+            return tex;
         }
 
         private void BuildEvidenceDrawer(Transform parent)
@@ -1977,13 +2644,8 @@ namespace HealthFiles
             Button recalBtn = CreateButton(dhliBtnRow.transform, "RecalibrateBtn", "Edit Profile", AccentBurgundy, 32f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                returnToPauseAfterOnboarding = false;
                 dhliDrawer.SetActive(false);
-                RefreshOnboardingButtons();
-                if (modalBackdrop != null) modalBackdrop.SetActive(true);
-                onboardingPanel.SetActive(true);
-                AnimateModalPopIn(onboardingPanel);
-                SyncModalLock();
+                OpenOnboardingModal(fromPause: false);
             }, PaperWhite);
             recalBtn.GetComponent<LayoutElement>().flexibleWidth = 1.6f;
 
@@ -2050,13 +2712,8 @@ namespace HealthFiles
             Button onbBtn = CreateButton(modal, "OnboardingBtn", "Personalize Profile", AccentBurgundy, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.6f);
-                returnToPauseAfterOnboarding = false;
                 welcomePanel.SetActive(false);
-                RefreshOnboardingButtons();
-                if (modalBackdrop != null) modalBackdrop.SetActive(true);
-                onboardingPanel.SetActive(true);
-                AnimateModalPopIn(onboardingPanel);
-                SyncModalLock();
+                OpenOnboardingModal(fromPause: false);
             }, PaperWhite);
             onbBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
 
@@ -2072,99 +2729,216 @@ namespace HealthFiles
             welcomePanel.SetActive(false);
         }
 
+        private void OpenOnboardingModal(bool fromPause)
+        {
+            returnToPauseAfterOnboarding = fromPause;
+            onboardingStep = 0;
+            if (PersonalizationManager.Instance == null || !PersonalizationManager.Instance.onboardingCompleted)
+            {
+                onboardingAnswers[0] = 0;
+                onboardingAnswers[1] = 0;
+                onboardingAnswers[2] = 0;
+            }
+            RefreshOnboardingButtons();
+            if (modalBackdrop != null) modalBackdrop.SetActive(true);
+            bool showThemedBg = !fromPause && (Day1IntroController.Instance == null || !Day1IntroController.Instance.HasStartedIntro);
+            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(showThemedBg);
+            onboardingPanel.SetActive(true);
+            AnimateModalPopIn(onboardingPanel);
+            SyncModalLock();
+        }
+
         private void BuildOnboardingModal(Transform parent)
         {
+            BuildOnboardingThemedBackdrop(parent);
+
             RectTransform modal = CreatePanel(parent, "OnboardingModal", PaperBase, raycast: true);
             AddSubtleBorder(modal.gameObject, PaperBorder);
-            modal.anchorMin = new Vector2(0.12f, 0.06f); modal.anchorMax = new Vector2(0.88f, 0.94f);
+            modal.anchorMin = new Vector2(0.18f, 0.12f); modal.anchorMax = new Vector2(0.82f, 0.88f);
             modal.offsetMin = Vector2.zero; modal.offsetMax = Vector2.zero;
 
             VerticalLayoutGroup lay = modal.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(28, 28, 18, 18); lay.spacing = 9;
+            lay.padding = new RectOffset(28, 28, 20, 20); lay.spacing = 10;
+            lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            RectTransform topTag = CreatePanel(modal, "OnbTopTag", PaperCard, raycast: false);
-            topTag.sizeDelta = new Vector2(0f, 22f);
-            Text topTagTxt = CreateText(topTag, "Tag", "DAY 1 INTAKE DOSSIER  •  DHLI PERSONALIZATION", 11, AccentBurgundy, TextAnchor.MiddleCenter, false);
+            // Top intake header + step counter
+            GameObject headerRow = new GameObject("OnbHeaderRow");
+            headerRow.transform.SetParent(modal, false);
+            headerRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+            HorizontalLayoutGroup hLay = headerRow.AddComponent<HorizontalLayoutGroup>();
+            hLay.spacing = 10; hLay.childControlWidth = true; hLay.childForceExpandWidth = false;
+            hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
+
+            Text topTagTxt = CreateText(headerRow.transform, "Tag", "DAY 1 INTAKE  •  DHIO INVESTIGATOR CALIBRATION", 11, AccentBurgundy, TextAnchor.MiddleLeft, false);
             topTagTxt.fontStyle = FontStyle.Bold;
-            SetFill(topTagTxt.GetComponent<RectTransform>(), 8f, 2f);
+            topTagTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            Text title = CreateText(modal, "OnbTitle", "INVESTIGATOR BADGE SETUP", 22, InkPrimary, TextAnchor.MiddleCenter, false);
-            title.fontStyle = FontStyle.Bold; title.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
+            onboardingStepBadgeText = CreateText(headerRow.transform, "StepBadge", "STEP 1 OF 3", 11, InkMuted, TextAnchor.MiddleRight, false);
+            onboardingStepBadgeText.fontStyle = FontStyle.Bold;
+            LayoutElement stepLe = onboardingStepBadgeText.gameObject.AddComponent<LayoutElement>();
+            stepLe.minWidth = 110f; stepLe.flexibleWidth = 0f;
 
-            Text sub = CreateText(modal, "OnbSub",
-                "Select the habits closest to yours — your case file calibrates hint support to your style.",
-                13, InkMuted, TextAnchor.MiddleCenter, false);
-            sub.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+            // 4-segment progress bar (Q1, Q2, Q3, Badge)
+            GameObject progRow = new GameObject("OnbProgressBar");
+            progRow.transform.SetParent(modal, false);
+            progRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 6f);
+            HorizontalLayoutGroup pLay = progRow.AddComponent<HorizontalLayoutGroup>();
+            pLay.spacing = 6; pLay.childControlWidth = true; pLay.childForceExpandWidth = true;
+            pLay.childControlHeight = true; pLay.childForceExpandHeight = true;
+
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform seg = CreatePanel(progRow.transform, $"ProgSeg_{i}", PaperBtn, raycast: false, rounded: false);
+                Image segImg = seg.GetComponent<Image>();
+                if (pillSprite != null) { segImg.sprite = pillSprite; segImg.type = Image.Type.Sliced; segImg.pixelsPerUnitMultiplier = 2f; }
+                onboardingProgressSegments[i] = segImg;
+            }
 
             CreateDividerLine(modal, PaperBorder);
 
-            string[] questions =
+            // ── VIEW A: SINGLE-QUESTION INTERACTIVE CARD (Steps 0..2) ──
+            GameObject qView = new GameObject("OnboardingQuestionView");
+            qView.transform.SetParent(modal, false);
+            qView.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 368f);
+            VerticalLayoutGroup qvLay = qView.AddComponent<VerticalLayoutGroup>();
+            qvLay.spacing = 8;
+            qvLay.childControlWidth = true; qvLay.childForceExpandWidth = true;
+            qvLay.childControlHeight = false; qvLay.childForceExpandHeight = false;
+
+            // Director Ferretti mini-briefing card
+            RectTransform promptCard = CreatePanel(qView.transform, "PromptCard", PaperCard, raycast: false);
+            AddSubtleBorder(promptCard.gameObject, PaperBorder);
+            promptCard.sizeDelta = new Vector2(0f, 92f);
+            HorizontalLayoutGroup pcLay = promptCard.gameObject.AddComponent<HorizontalLayoutGroup>();
+            pcLay.padding = new RectOffset(14, 16, 12, 12); pcLay.spacing = 14;
+            pcLay.childControlWidth = true; pcLay.childForceExpandWidth = false;
+            pcLay.childControlHeight = true; pcLay.childForceExpandHeight = true;
+
+            if (portraits.TryGetValue("supervisor", out Texture2D supTex) && supTex != null)
             {
-                "<color=#7D2629>01  RELIABILITY</color>  —  When you see a viral health claim online, what is your first reaction?",
-                "<color=#7D2629>02  PRIVACY</color>  —  When a new health app asks for Contacts, Location & Microphone access:",
-                "<color=#7D2629>03  NAVIGATION</color>  —  Finding official medical guidance on a hospital or health portal feels:"
-            };
+                RectTransform portFrame = CreatePanel(promptCard, "SupervisorFrame", PaperBase, raycast: false);
+                AddSubtleBorder(portFrame.gameObject, PaperBorder);
+                LayoutElement pfLe = portFrame.gameObject.AddComponent<LayoutElement>();
+                pfLe.minWidth = 68f; pfLe.preferredWidth = 68f; pfLe.flexibleWidth = 0f;
 
-            for (int q = 0; q < 3; q++)
-            {
-                int qIdx = q;
-                RectTransform card = CreatePanel(modal, $"Q{q}_Card", PaperCard, raycast: false);
-                AddSubtleBorder(card.gameObject, PaperBorder);
-                card.sizeDelta = new Vector2(0f, 88f);
-
-                HorizontalLayoutGroup cardRow = card.gameObject.AddComponent<HorizontalLayoutGroup>();
-                cardRow.padding = new RectOffset(0, 14, 0, 0); cardRow.spacing = 12;
-                cardRow.childControlWidth = true; cardRow.childForceExpandWidth = false;
-                cardRow.childControlHeight = true; cardRow.childForceExpandHeight = true;
-
-                RectTransform stripe = CreatePanel(card, "Accent", AccentBurgundy, raycast: false, rounded: false);
-                LayoutElement stripeLe = stripe.gameObject.AddComponent<LayoutElement>();
-                stripeLe.minWidth = 4f; stripeLe.preferredWidth = 4f; stripeLe.flexibleWidth = 0f;
-
-                GameObject contentObj = new GameObject("Content");
-                contentObj.transform.SetParent(card, false);
-                contentObj.AddComponent<RectTransform>();
-                LayoutElement contentLe = contentObj.AddComponent<LayoutElement>();
-                contentLe.minWidth = 200f; contentLe.flexibleWidth = 1f;
-
-                VerticalLayoutGroup cardLay = contentObj.AddComponent<VerticalLayoutGroup>();
-                cardLay.padding = new RectOffset(2, 2, 10, 10); cardLay.spacing = 8;
-                cardLay.childControlWidth = true; cardLay.childForceExpandWidth = true;
-                cardLay.childControlHeight = false; cardLay.childForceExpandHeight = false;
-
-                Text qTxt = CreateText(contentObj.transform, $"Q{q}_Lbl", questions[q], 13, InkPrimary, TextAnchor.MiddleLeft, false);
-                qTxt.fontStyle = FontStyle.Bold; qTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
-
-                GameObject optRow = new GameObject($"Q{q}_Opts");
-                optRow.transform.SetParent(contentObj.transform, false);
-                optRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 38f);
-                HorizontalLayoutGroup oLay = optRow.AddComponent<HorizontalLayoutGroup>();
-                oLay.spacing = 10; oLay.childControlWidth = true; oLay.childForceExpandWidth = true;
-                oLay.childControlHeight = true; oLay.childForceExpandHeight = true;
-
-                for (int opt = 0; opt < 3; opt++)
-                {
-                    int levelVal = opt + 1;
-                    Button optBtn = CreateButton(optRow.transform, $"Q{q}_Opt{opt}", onboardingBaseLabels[q, opt], PaperBtn, 36f, () =>
-                    {
-                        SoundManager.Instance?.Play("ui_click", 0.5f);
-                        onboardingAnswers[qIdx] = levelVal;
-                        RefreshOnboardingButtons();
-                    }, InkPrimary);
-                    onboardingOptionImages[q, opt] = optBtn.GetComponent<Image>();
-                    onboardingOptionTexts[q, opt] = optBtn.GetComponentInChildren<Text>();
-                }
+                GameObject rawGo = new GameObject("PortraitImg");
+                rawGo.transform.SetParent(portFrame, false);
+                RawImage rawImg = rawGo.AddComponent<RawImage>();
+                rawImg.texture = supTex;
+                rawImg.raycastTarget = false;
+                SetFill(rawGo.GetComponent<RectTransform>(), 3f, 3f);
             }
 
-            RectTransform previewBox = CreatePanel(modal, "ModePreview", PaperCard, raycast: false);
-            onboardingPreviewOutline = previewBox.gameObject.AddComponent<Outline>();
-            onboardingPreviewOutline.effectColor = AccentSage;
-            onboardingPreviewOutline.effectDistance = new Vector2(1.5f, -1.5f);
-            previewBox.sizeDelta = new Vector2(0f, 48f);
-            onboardingPreviewText = CreateText(previewBox, "PreviewTxt", "", 13, InkPrimary, TextAnchor.MiddleCenter, false);
-            SetFill(onboardingPreviewText.GetComponent<RectTransform>(), 14f, 4f);
+            GameObject promptTextCol = new GameObject("PromptTextCol");
+            promptTextCol.transform.SetParent(promptCard, false);
+            promptTextCol.AddComponent<RectTransform>();
+            LayoutElement ptLe = promptTextCol.AddComponent<LayoutElement>();
+            ptLe.minWidth = 220f; ptLe.flexibleWidth = 1f;
+            VerticalLayoutGroup ptLay = promptTextCol.AddComponent<VerticalLayoutGroup>();
+            ptLay.spacing = 4;
+            ptLay.childControlWidth = true; ptLay.childForceExpandWidth = true;
+            ptLay.childControlHeight = false; ptLay.childForceExpandHeight = false;
 
+            onboardingDomainTagText = CreateText(promptTextCol.transform, "DomainTag", onboardingDomains[0], 12, AccentBurgundy, TextAnchor.MiddleLeft, false);
+            onboardingDomainTagText.fontStyle = FontStyle.Bold;
+            onboardingDomainTagText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+
+            onboardingQuestionText = CreateText(promptTextCol.transform, "QuestionPrompt", onboardingPrompts[0], 16, InkPrimary, TextAnchor.UpperLeft, false);
+            onboardingQuestionText.fontStyle = FontStyle.Bold;
+            onboardingQuestionText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 48f);
+
+            // 3 stacked tactile option cards (high-contrast cream paper + A/B/C badge)
+            for (int opt = 0; opt < 3; opt++)
+            {
+                int levelVal = opt + 1;
+                Button optBtn = CreateButton(qView.transform, $"ChoiceCard_{opt}", "", PaperCard, 72f, () =>
+                {
+                    OnOnboardingOptionSelected(levelVal);
+                }, InkPrimary);
+
+                Image btnImg = optBtn.GetComponent<Image>();
+                AddSubtleBorder(optBtn.gameObject, PaperBorder);
+                Text btnTxt = optBtn.GetComponentInChildren<Text>();
+                btnTxt.alignment = TextAnchor.MiddleLeft;
+                btnTxt.supportRichText = true;
+                btnTxt.lineSpacing = 1.22f;
+                SetFill(btnTxt.GetComponent<RectTransform>(), 20f, 8f);
+
+                onboardingChoiceImages[opt] = btnImg;
+                onboardingChoiceTexts[opt] = btnTxt;
+            }
+
+            Text microHint = CreateText(qView.transform, "MicroHint",
+                "Choose the response closest to yours, then press Next → to continue.",
+                12, new Color(0.24f, 0.20f, 0.16f, 1f), TextAnchor.MiddleCenter, false);
+            microHint.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 20f);
+
+            onboardingQuestionView = qView;
+
+            // ── VIEW B: INVESTIGATOR BADGE SUMMARY (Step 3) ──
+            GameObject bView = new GameObject("OnboardingBadgeView");
+            bView.transform.SetParent(modal, false);
+            bView.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 360f);
+            VerticalLayoutGroup bvLay = bView.AddComponent<VerticalLayoutGroup>();
+            bvLay.spacing = 10;
+            bvLay.childControlWidth = true; bvLay.childForceExpandWidth = true;
+            bvLay.childControlHeight = false; bvLay.childForceExpandHeight = false;
+
+            RectTransform badgeCard = CreatePanel(bView.transform, "BadgeCard", PaperCard, raycast: false);
+            onboardingBadgeOutline = badgeCard.gameObject.AddComponent<Outline>();
+            onboardingBadgeOutline.effectColor = AccentSage;
+            onboardingBadgeOutline.effectDistance = new Vector2(2f, -2f);
+            badgeCard.sizeDelta = new Vector2(0f, 336f);
+
+            VerticalLayoutGroup bcLay = badgeCard.gameObject.AddComponent<VerticalLayoutGroup>();
+            bcLay.padding = new RectOffset(24, 24, 18, 18); bcLay.spacing = 10;
+            bcLay.childControlWidth = true; bcLay.childForceExpandWidth = true;
+            bcLay.childControlHeight = false; bcLay.childForceExpandHeight = false;
+
+            Text badgeHeader = CreateText(badgeCard, "BadgeHeader", "OFFICIAL DHIO CREDENTIAL  •  INVESTIGATOR BADGE READY", 11, AccentBurgundy, TextAnchor.MiddleCenter, false);
+            badgeHeader.fontStyle = FontStyle.Bold;
+            badgeHeader.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+
+            onboardingBadgeModeText = CreateText(badgeCard, "BadgeMode", "BALANCED INVESTIGATOR", 22, InkPrimary, TextAnchor.MiddleCenter, false);
+            onboardingBadgeModeText.fontStyle = FontStyle.Bold;
+            onboardingBadgeModeText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 30f);
+
+            onboardingBadgeDescText = CreateText(badgeCard, "BadgeDesc", "", 13, InkMuted, TextAnchor.MiddleCenter, false);
+            onboardingBadgeDescText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 38f);
+
+            CreateDividerLine(badgeCard, PaperBorder);
+
+            string[] barNames = { "Reliability", "Privacy", "Navigation" };
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject row = new GameObject($"BadgeBar_{barNames[i]}");
+                row.transform.SetParent(badgeCard, false);
+                row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+                VerticalLayoutGroup rLay = row.AddComponent<VerticalLayoutGroup>();
+                rLay.spacing = 4;
+                rLay.childControlWidth = true; rLay.childForceExpandWidth = true;
+                rLay.childControlHeight = false; rLay.childForceExpandHeight = false;
+
+                onboardingBadgeBarLabels[i] = CreateText(row.transform, "Lbl", barNames[i], 12, InkPrimary, TextAnchor.MiddleLeft, false);
+                onboardingBadgeBarLabels[i].GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+
+                RectTransform track = CreatePanel(row.transform, "Track", PaperBtn, raycast: false, rounded: false);
+                track.sizeDelta = new Vector2(0f, 12f);
+                Image trackImg = track.GetComponent<Image>();
+                if (pillSprite != null) { trackImg.sprite = pillSprite; trackImg.type = Image.Type.Sliced; trackImg.pixelsPerUnitMultiplier = 2f; }
+
+                RectTransform fillRt = CreatePanel(track, "Fill", AccentOchre, raycast: false, rounded: false);
+                fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = new Vector2(0.55f, 1f);
+                fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
+                onboardingBadgeBarFills[i] = fillRt.GetComponent<Image>();
+                if (pillSprite != null) { onboardingBadgeBarFills[i].sprite = pillSprite; onboardingBadgeBarFills[i].type = Image.Type.Sliced; onboardingBadgeBarFills[i].pixelsPerUnitMultiplier = 2f; }
+            }
+
+            onboardingBadgeView = bView;
+            onboardingBadgeView.SetActive(false);
+
+            // ── FOOTER ACTIONS ──
             GameObject actionRow = new GameObject("OnbActions");
             actionRow.transform.SetParent(modal, false);
             actionRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 46f);
@@ -2175,7 +2949,12 @@ namespace HealthFiles
             Button backBtn = CreateButton(actionRow.transform, "SkipOnbBtn", "Skip", PaperBtn, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                if (returnToPauseAfterOnboarding)
+                if (onboardingStep > 0)
+                {
+                    onboardingStep--;
+                    RefreshOnboardingButtons();
+                }
+                else if (returnToPauseAfterOnboarding)
                 {
                     OpenPauseMenu();
                 }
@@ -2183,16 +2962,40 @@ namespace HealthFiles
                 {
                     onboardingPanel.SetActive(false);
                     if (modalBackdrop != null) modalBackdrop.SetActive(false);
-                    SyncModalLock();
+                    if (Day1IntroController.Instance != null && !Day1IntroController.Instance.HasStartedIntro)
+                    {
+                        Day1IntroController.Instance.PlayMorningArrivalIntro(() =>
+                        {
+                            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        });
+                    }
+                    else
+                    {
+                        if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        SyncModalLock();
+                    }
                 }
             }, InkPrimary);
             onboardingBackBtnText = backBtn.GetComponentInChildren<Text>();
-            backBtn.GetComponent<LayoutElement>().flexibleWidth = 1.1f;
+            backBtn.GetComponent<LayoutElement>().flexibleWidth = 1.2f;
 
-            Button saveBtn = CreateButton(actionRow.transform, "SaveOnbBtn", "Start Game", AccentBurgundy, 44f, () =>
+            Button saveBtn = CreateButton(actionRow.transform, "SaveOnbBtn", "Next  →", AccentBurgundy, 44f, () =>
             {
+                if (onboardingStep < 3)
+                {
+                    if (onboardingAnswers[onboardingStep] <= 0) return;
+                    SoundManager.Instance?.Play("ui_click", 0.5f);
+                    onboardingStep++;
+                    if (onboardingStep == 3) SoundManager.Instance?.Play("evidence_unlock", 0.45f);
+                    RefreshOnboardingButtons();
+                    return;
+                }
+
                 SoundManager.Instance?.Play("evidence_unlock", 0.7f);
-                PersonalizationManager.Instance?.ApplyOnboardingSelfCheck(onboardingAnswers[0], onboardingAnswers[1], onboardingAnswers[2]);
+                int r = onboardingAnswers[0] > 0 ? onboardingAnswers[0] : 2;
+                int p = onboardingAnswers[1] > 0 ? onboardingAnswers[1] : 2;
+                int n = onboardingAnswers[2] > 0 ? onboardingAnswers[2] : 2;
+                PersonalizationManager.Instance?.ApplyOnboardingSelfCheck(r, p, n);
                 RefreshDhliDrawer();
                 string mode = PersonalizationManager.Instance != null ? PersonalizationManager.Instance.GetAssignedModeLabel() : "Investigator";
                 ShowToast($"Badge issued: {mode}! Focus: {PersonalizationManager.Instance?.GetWeakestDomain()}.");
@@ -2205,65 +3008,162 @@ namespace HealthFiles
                 {
                     onboardingPanel.SetActive(false);
                     if (modalBackdrop != null) modalBackdrop.SetActive(false);
-                    SyncModalLock();
+                    if (Day1IntroController.Instance != null && !Day1IntroController.Instance.HasStartedIntro)
+                    {
+                        Day1IntroController.Instance.PlayMorningArrivalIntro(() =>
+                        {
+                            if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        });
+                    }
+                    else
+                    {
+                        if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                        SyncModalLock();
+                    }
                 }
             }, PaperWhite);
+            onboardingSaveBtn = saveBtn;
+            onboardingSaveBtnBg = saveBtn.GetComponent<Image>();
             onboardingSaveBtnText = saveBtn.GetComponentInChildren<Text>();
             onboardingSaveBtnText.fontStyle = FontStyle.Bold;
-            saveBtn.GetComponent<LayoutElement>().flexibleWidth = 2.8f;
+            saveBtn.GetComponent<LayoutElement>().flexibleWidth = 2.4f;
 
             onboardingPanel = modal.gameObject;
             onboardingPanel.SetActive(false);
         }
 
+        private void OnOnboardingOptionSelected(int levelVal)
+        {
+            if (onboardingStep < 0 || onboardingStep > 2) return;
+            SoundManager.Instance?.Play("ui_click", 0.55f);
+            onboardingAnswers[onboardingStep] = levelVal;
+            RefreshOnboardingButtons();
+        }
+
         private void RefreshOnboardingButtons()
         {
-            for (int q = 0; q < 3; q++)
+            bool isSummary = onboardingStep >= 3;
+
+            if (onboardingStepBadgeText != null)
             {
+                onboardingStepBadgeText.text = isSummary ? "BADGE READY" : $"STEP {onboardingStep + 1} OF 3";
+                onboardingStepBadgeText.color = isSummary ? AccentSage : InkMuted;
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (onboardingProgressSegments[i] == null) continue;
+                if (i < onboardingStep) onboardingProgressSegments[i].color = AccentSage;
+                else if (i == onboardingStep) onboardingProgressSegments[i].color = AccentBurgundy;
+                else onboardingProgressSegments[i].color = PaperBtn;
+            }
+
+            if (onboardingQuestionView != null) onboardingQuestionView.SetActive(!isSummary);
+            if (onboardingBadgeView != null) onboardingBadgeView.SetActive(isSummary);
+
+            if (!isSummary)
+            {
+                int q = Mathf.Clamp(onboardingStep, 0, 2);
+                if (onboardingDomainTagText != null) onboardingDomainTagText.text = onboardingDomains[q];
+                if (onboardingQuestionText != null) onboardingQuestionText.text = onboardingPrompts[q];
+
+                string[] letterBadges = { "A", "B", "C" };
                 for (int opt = 0; opt < 3; opt++)
                 {
                     bool isSelected = onboardingAnswers[q] == opt + 1;
-                    if (onboardingOptionImages[q, opt] != null)
-                        onboardingOptionImages[q, opt].color = isSelected ? AccentSage : PaperBtn;
+                    if (onboardingChoiceImages[opt] != null)
+                        onboardingChoiceImages[opt].color = isSelected ? AccentSage : PaperCard;
 
-                    if (onboardingOptionTexts[q, opt] != null)
+                    if (onboardingChoiceTexts[opt] != null)
                     {
-                        onboardingOptionTexts[q, opt].text = isSelected
-                            ? $"✓  {onboardingBaseLabels[q, opt]}"
-                            : onboardingBaseLabels[q, opt];
-                        onboardingOptionTexts[q, opt].fontStyle = isSelected ? FontStyle.Bold : FontStyle.Normal;
-                        onboardingOptionTexts[q, opt].color = isSelected ? PaperWhite : InkPrimary;
+                        string badge = isSelected ? "[✓]" : $"[{letterBadges[opt]}]";
+                        string badgeColor = isSelected ? "#FFFFFF" : "#7D2629";
+                        string descColor = isSelected ? "#F5FBF7" : "#2D261F";
+                        onboardingChoiceTexts[opt].color = isSelected ? PaperWhite : InkPrimary;
+                        onboardingChoiceTexts[opt].text =
+                            $"<size=15><b><color={badgeColor}>{badge}</color>   {onboardingChoiceTitles[q, opt]}</b></size>\n" +
+                            $"<size=13><color={descColor}>{onboardingChoiceDescs[q, opt]}</color></size>";
+                    }
+                }
+            }
+            else
+            {
+                bool anyLow = onboardingAnswers[0] == 1 || onboardingAnswers[1] == 1 || onboardingAnswers[2] == 1;
+                bool allHigh = onboardingAnswers[0] == 3 && onboardingAnswers[1] == 3 && onboardingAnswers[2] == 3;
+
+                if (anyLow)
+                {
+                    string focus = onboardingAnswers[0] == 1 ? "Reliability"
+                        : (onboardingAnswers[1] == 1 ? "Privacy" : "Navigation");
+                    if (onboardingBadgeModeText != null) { onboardingBadgeModeText.text = "GUIDED INVESTIGATOR"; onboardingBadgeModeText.color = AccentBurgundy; }
+                    if (onboardingBadgeDescText != null) onboardingBadgeDescText.text = $"Extra adaptive hints enabled early.\nPrimary training focus: <b>{focus}</b>.";
+                    if (onboardingBadgeOutline != null) onboardingBadgeOutline.effectColor = AccentBurgundy;
+                }
+                else if (allHigh)
+                {
+                    if (onboardingBadgeModeText != null) { onboardingBadgeModeText.text = "INDEPENDENT ANALYST"; onboardingBadgeModeText.color = AccentSage; }
+                    if (onboardingBadgeDescText != null) onboardingBadgeDescText.text = "Minimal scaffolding — solve clues on your own.\nAdaptive tips activate only if you get stuck.";
+                    if (onboardingBadgeOutline != null) onboardingBadgeOutline.effectColor = AccentSage;
+                }
+                else
+                {
+                    if (onboardingBadgeModeText != null) { onboardingBadgeModeText.text = "BALANCED INVESTIGATOR"; onboardingBadgeModeText.color = AccentOchre; }
+                    if (onboardingBadgeDescText != null) onboardingBadgeDescText.text = "Standard investigator hints enabled.\nYour profile adapts live as you audit cases.";
+                    if (onboardingBadgeOutline != null) onboardingBadgeOutline.effectColor = AccentOchre;
+                }
+
+                string[] domainLabels = { "Source Reliability (Case 01 · Alex)", "App Privacy (Case 02 · Sofia)", "Portal Navigation (Case 03 · Daniel)" };
+                for (int i = 0; i < 3; i++)
+                {
+                    int ans = onboardingAnswers[i];
+                    float pct = ans == 1 ? 0.38f : (ans == 3 ? 0.72f : 0.55f);
+                    string lvl = ans == 1 ? "Low  •  Guided" : (ans == 3 ? "High  •  Independent" : "Balanced");
+                    Color col = ans == 1 ? AccentBurgundy : (ans == 3 ? AccentSage : AccentOchre);
+
+                    if (onboardingBadgeBarLabels[i] != null)
+                        onboardingBadgeBarLabels[i].text = $"<b>{domainLabels[i]}</b>  —  {lvl}";
+                    if (onboardingBadgeBarFills[i] != null)
+                    {
+                        onboardingBadgeBarFills[i].color = col;
+                        RectTransform rt = onboardingBadgeBarFills[i].rectTransform;
+                        rt.anchorMax = new Vector2(pct, 1f);
                     }
                 }
             }
 
             if (onboardingBackBtnText != null)
-                onboardingBackBtnText.text = returnToPauseAfterOnboarding ? "←  Back" : "Skip";
+            {
+                if (onboardingStep == 0)
+                    onboardingBackBtnText.text = returnToPauseAfterOnboarding ? "←  Back" : "Skip";
+                else if (isSummary)
+                    onboardingBackBtnText.text = "←  Edit Answers";
+                else
+                    onboardingBackBtnText.text = "←  Previous";
+            }
+
+            bool canAdvance = isSummary || (onboardingStep >= 0 && onboardingStep <= 2 && onboardingAnswers[onboardingStep] > 0);
+
+            if (onboardingSaveBtn != null)
+                onboardingSaveBtn.interactable = canAdvance;
 
             if (onboardingSaveBtnText != null)
-                onboardingSaveBtnText.text = returnToPauseAfterOnboarding ? "Save & Back" : "Start Game";
-
-            if (onboardingPreviewText == null) return;
-
-            bool anyLow = onboardingAnswers[0] == 1 || onboardingAnswers[1] == 1 || onboardingAnswers[2] == 1;
-            bool allHigh = onboardingAnswers[0] == 3 && onboardingAnswers[1] == 3 && onboardingAnswers[2] == 3;
-
-            if (anyLow)
             {
-                string focus = onboardingAnswers[0] == 1 ? "Reliability"
-                    : (onboardingAnswers[1] == 1 ? "Privacy" : "Navigation");
-                onboardingPreviewText.text = $"Mode:  <b><color=#7D2629>Guided</color></b>  •  Extra hints enabled (Focus: <b>{focus}</b>)";
-                if (onboardingPreviewOutline != null) onboardingPreviewOutline.effectColor = AccentBurgundy;
+                if (!isSummary)
+                {
+                    if (!canAdvance) onboardingSaveBtnText.text = "Select an option";
+                    else onboardingSaveBtnText.text = onboardingStep == 2 ? "View Badge  →" : "Next  →";
+                }
+                else
+                {
+                    onboardingSaveBtnText.text = returnToPauseAfterOnboarding ? "Save Badge & Back" : "STAMP BADGE & START";
+                }
+                onboardingSaveBtnText.color = canAdvance ? PaperWhite : InkMuted;
             }
-            else if (allHigh)
+
+            if (onboardingSaveBtnBg != null)
             {
-                onboardingPreviewText.text = "Mode:  <b><color=#2B5E4D>Independent</color></b>  •  Minimal hints";
-                if (onboardingPreviewOutline != null) onboardingPreviewOutline.effectColor = AccentSage;
-            }
-            else
-            {
-                onboardingPreviewText.text = "Mode:  <b><color=#94631F>Balanced</color></b>  •  Standard hints";
-                if (onboardingPreviewOutline != null) onboardingPreviewOutline.effectColor = AccentOchre;
+                if (!canAdvance) onboardingSaveBtnBg.color = PaperBtn;
+                else onboardingSaveBtnBg.color = isSummary ? AccentSage : AccentBurgundy;
             }
         }
 
@@ -2346,15 +3246,33 @@ namespace HealthFiles
         {
             RectTransform modal = CreatePanel(parent, "PhoneModal", PaperBase, raycast: true);
             AddSubtleBorder(modal.gameObject, PaperBorder);
-            modal.anchorMin = new Vector2(0.15f, 0.08f); modal.anchorMax = new Vector2(0.85f, 0.92f);
+            modal.anchorMin = new Vector2(0.15f, 0.25f); modal.anchorMax = new Vector2(0.85f, 0.75f);
             modal.offsetMin = Vector2.zero; modal.offsetMax = Vector2.zero;
+            phoneModalRect = modal;
 
             VerticalLayoutGroup lay = modal.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(24, 24, 16, 16); lay.spacing = 7;
+            lay.padding = new RectOffset(24, 24, 16, 16); lay.spacing = 10;
+            lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            phoneSpeakerText = CreateText(modal, "Speaker", "TELEPHONE", 19, AccentBurgundy, TextAnchor.MiddleLeft, false);
-            phoneSpeakerText.fontStyle = FontStyle.Bold; phoneSpeakerText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
+            // Top Telephone Call Header (Speaker Name + Live Call Badge)
+            GameObject hdrRow = new GameObject("PhoneHdrRow");
+            hdrRow.transform.SetParent(modal, false);
+            hdrRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 30f);
+            HorizontalLayoutGroup hdrLay = hdrRow.AddComponent<HorizontalLayoutGroup>();
+            hdrLay.spacing = 12; hdrLay.childControlWidth = true; hdrLay.childForceExpandWidth = false;
+            hdrLay.childControlHeight = true; hdrLay.childForceExpandHeight = true;
+
+            phoneSpeakerText = CreateText(hdrRow.transform, "Speaker", "TELEPHONE", 19, AccentBurgundy, TextAnchor.MiddleLeft, false);
+            phoneSpeakerText.fontStyle = FontStyle.Bold;
+            phoneSpeakerText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            RectTransform livePill = CreatePanel(hdrRow.transform, "LiveCallPill", AccentSage, raycast: false);
+            LayoutElement lpLe = livePill.gameObject.AddComponent<LayoutElement>();
+            lpLe.minWidth = 166f; lpLe.preferredWidth = 166f; lpLe.flexibleWidth = 0f;
+            Text liveTxt = CreateText(livePill, "LiveTxt", "●  LIVE CALL  ·  LINE 1", 11, PaperWhite, TextAnchor.MiddleCenter, false);
+            liveTxt.fontStyle = FontStyle.Bold;
+            SetFill(liveTxt.GetComponent<RectTransform>(), 8f, 2f);
 
             // Timed Interrogation Patience Bar (hidden on normal calls)
             RectTransform patBar = CreatePanel(modal, "PatienceBar", PaperCard, raycast: false);
@@ -2374,25 +3292,27 @@ namespace HealthFiles
 
             GameObject row = new GameObject("Row");
             row.transform.SetParent(modal, false);
-            row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 146f);
+            phoneRowRect = row.AddComponent<RectTransform>();
+            phoneRowRect.sizeDelta = new Vector2(0f, 210f);
             HorizontalLayoutGroup rLay = row.AddComponent<HorizontalLayoutGroup>();
-            rLay.spacing = 16; rLay.childControlWidth = true; rLay.childForceExpandWidth = false;
+            rLay.spacing = 18; rLay.childControlWidth = true; rLay.childForceExpandWidth = false;
             rLay.childControlHeight = false; rLay.childForceExpandHeight = false;
 
-            RectTransform frame = CreatePanel(row.transform, "PortraitFrame", PaperCard, raycast: false);
+            RectTransform frame = CreatePanel(row.transform, "PortraitFrame", PaperWhite, raycast: false);
             AddSubtleBorder(frame.gameObject, PaperBorder);
-            frame.sizeDelta = new Vector2(134f, 134f);
+            frame.sizeDelta = new Vector2(142f, 142f);
             LayoutElement fLe = frame.gameObject.AddComponent<LayoutElement>();
-            fLe.minWidth = 134f; fLe.preferredWidth = 134f; fLe.flexibleWidth = 0f;
+            fLe.minWidth = 142f; fLe.preferredWidth = 142f; fLe.flexibleWidth = 0f;
             GameObject raw = new GameObject("Raw");
             raw.transform.SetParent(frame, false);
             SetFill(raw.AddComponent<RectTransform>(), 4, 4);
             phonePortraitImage = raw.AddComponent<RawImage>();
             phonePortraitFrame = frame.gameObject;
 
-            RectTransform bodyBox = CreatePanel(row.transform, "DialogueClickBox", PaperCard, raycast: true);
+            RectTransform bodyBox = CreatePanel(row.transform, "DialogueClickBox", PaperWhite, raycast: true);
             AddSubtleBorder(bodyBox.gameObject, PaperBorder);
-            bodyBox.sizeDelta = new Vector2(0f, 142f);
+            bodyBox.sizeDelta = new Vector2(0f, 206f);
+            phoneBodyBoxRect = bodyBox;
             LayoutElement bLe = bodyBox.gameObject.AddComponent<LayoutElement>();
             bLe.minWidth = 240f; bLe.flexibleWidth = 1f;
             Button skipClickBtn = bodyBox.gameObject.AddComponent<Button>();
@@ -2400,31 +3320,46 @@ namespace HealthFiles
             skipClickBtn.onClick.AddListener(CompleteTypewriterImmediately);
 
             phoneBodyText = CreateText(bodyBox, "Body", "", 15, InkPrimary, TextAnchor.UpperLeft, false);
-            SetFill(phoneBodyText.GetComponent<RectTransform>(), 12f, 10f);
+            phoneBodyText.lineSpacing = 1.24f;
+            SetFill(phoneBodyText.GetComponent<RectTransform>(), 16f, 14f);
 
             phoneSkipHintText = CreateText(bodyBox, "SkipHint", "Click to reveal »", 11, InkMuted, TextAnchor.LowerRight, false);
             phoneSkipHintText.fontStyle = FontStyle.Italic;
-            SetFill(phoneSkipHintText.GetComponent<RectTransform>(), 10f, 6f);
+            SetFill(phoneSkipHintText.GetComponent<RectTransform>(), 12f, 8f);
             phoneSkipHintText.gameObject.SetActive(false);
 
             phoneFeedbackText = CreateText(modal, "Feedback", "", 13, AccentSage, TextAnchor.UpperLeft, false);
-            phoneFeedbackText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 56f);
+            phoneFeedbackText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
 
             GameObject box = new GameObject("ObjBtns");
             box.transform.SetParent(modal, false);
-            box.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 224f);
+            box.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 196f);
             VerticalLayoutGroup bLay = box.AddComponent<VerticalLayoutGroup>();
             bLay.spacing = 4; bLay.childControlHeight = false; bLay.childForceExpandHeight = false;
             objectionButtonContainer = box.transform;
 
-            CreateButton(modal, "HangUpBtn", "Hang Up", PaperBtn, 36f, () =>
+            // Footer row: subtle hint on left + crisp red End Call button on right
+            GameObject footRow = new GameObject("PhoneFootRow");
+            footRow.transform.SetParent(modal, false);
+            footRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+            HorizontalLayoutGroup fLay = footRow.AddComponent<HorizontalLayoutGroup>();
+            fLay.spacing = 12; fLay.childControlWidth = true; fLay.childForceExpandWidth = false;
+            fLay.childControlHeight = true; fLay.childForceExpandHeight = true;
+
+            Text callHint = CreateText(footRow.transform, "CallHint", "Tip: Click the speech box to reveal full text immediately.", 12, InkMuted, TextAnchor.MiddleLeft, false);
+            callHint.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            Button hangUpBtn = CreateButton(footRow.transform, "HangUpBtn", "📞  End Call", AccentBurgundy, 38f, () =>
             {
                 interrogationActive = false;
                 StopActiveSpeech();
                 SoundManager.Instance?.Play("ui_click", 0.5f);
                 phonePanel.SetActive(false);
                 SyncModalLock();
-            }, InkPrimary);
+            }, PaperWhite);
+            hangUpBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            LayoutElement huLe = hangUpBtn.GetComponent<LayoutElement>();
+            huLe.minWidth = 176f; huLe.preferredWidth = 176f; huLe.flexibleWidth = 0f;
 
             phonePanel = modal.gameObject;
             phonePanel.SetActive(false);
@@ -2519,13 +3454,8 @@ namespace HealthFiles
             CreateButton(mainView.transform, "PauseRecalBtn", "★  DHLI Profile", PaperBtn, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                returnToPauseAfterOnboarding = true;
                 pausePanel.SetActive(false);
-                RefreshOnboardingButtons();
-                if (modalBackdrop != null) modalBackdrop.SetActive(true);
-                onboardingPanel.SetActive(true);
-                AnimateModalPopIn(onboardingPanel);
-                SyncModalLock();
+                OpenOnboardingModal(fromPause: true);
             }, InkPrimary);
 
             CreateButton(mainView.transform, "RestartBtn", "↻  Restart", PaperBtn, 44f, () =>
@@ -2852,6 +3782,81 @@ namespace HealthFiles
             txt.raycastTarget = false;
 
             return btn;
+        }
+
+        private void BuildOnboardingThemedBackdrop(Transform parent)
+        {
+            GameObject bgObj = new GameObject("OnboardingThemedBackdrop");
+            bgObj.transform.SetParent(parent, false);
+            RectTransform bgRt = bgObj.AddComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero; bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+
+            RawImage raw = bgObj.AddComponent<RawImage>();
+            raw.texture = CreateOnboardingWallpaperTexture();
+            raw.color = Color.white;
+            raw.raycastTarget = true;
+
+            RectTransform topRule = CreatePanel(bgObj.transform, "TopGoldRule", new Color(0.78f, 0.72f, 0.61f, 0.30f), raycast: false, rounded: false);
+            topRule.anchorMin = new Vector2(0.06f, 0.935f); topRule.anchorMax = new Vector2(0.94f, 0.935f);
+            topRule.sizeDelta = new Vector2(0f, 1.5f);
+
+            Text hdr = CreateText(bgObj.transform, "IntakeTopHdr",
+                "DIGITAL HEALTH INVESTIGATION OFFICE  •  PERSONNEL INTAKE & CLEARANCE",
+                12, new Color(0.784f, 0.725f, 0.608f, 0.92f), TextAnchor.MiddleCenter, false);
+            hdr.fontStyle = FontStyle.Bold;
+            RectTransform hRt = hdr.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.08f, 0.94f); hRt.anchorMax = new Vector2(0.92f, 0.985f);
+            hRt.offsetMin = Vector2.zero; hRt.offsetMax = Vector2.zero;
+
+            RectTransform botRule = CreatePanel(bgObj.transform, "BotGoldRule", new Color(0.49f, 0.56f, 0.64f, 0.25f), raycast: false, rounded: false);
+            botRule.anchorMin = new Vector2(0.06f, 0.065f); botRule.anchorMax = new Vector2(0.94f, 0.065f);
+            botRule.sizeDelta = new Vector2(0f, 1.5f);
+
+            Text ftr = CreateText(bgObj.transform, "IntakeBotFtr",
+                "MILAN HQ  •  FLOOR 5  •  ROOM 504 ASSIGNMENT",
+                11, new Color(0.486f, 0.557f, 0.639f, 0.90f), TextAnchor.MiddleCenter, false);
+            RectTransform fRt = ftr.GetComponent<RectTransform>();
+            fRt.anchorMin = new Vector2(0.08f, 0.015f); fRt.anchorMax = new Vector2(0.92f, 0.06f);
+            fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
+
+            onboardingBackdropObj = bgObj;
+            onboardingBackdropObj.SetActive(false);
+        }
+
+        private static Texture2D CreateOnboardingWallpaperTexture()
+        {
+            const int w = 512;
+            const int h = 288;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color cornerCol = new Color(0.035f, 0.075f, 0.118f, 1f); // #09131E
+            Color centerCol = new Color(0.075f, 0.149f, 0.220f, 1f); // #132638
+            Color gridCol   = new Color(0.220f, 0.741f, 0.973f, 0.045f);
+            Color[] pixels = new Color[w * h];
+
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y / (float)(h - 1)) * 2f - 1f;
+                bool isGridY = (y % 32) == 0;
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (x / (float)(w - 1)) * 2f - 1f;
+                    float radial = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx * 0.72f + ny * ny * 0.95f));
+                    Color c = Color.Lerp(cornerCol, centerCol, radial * radial);
+                    if (isGridY || (x % 32) == 0)
+                    {
+                        c = Color.Lerp(c, new Color(gridCol.r, gridCol.g, gridCol.b, 1f), gridCol.a);
+                    }
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
         }
     }
 }

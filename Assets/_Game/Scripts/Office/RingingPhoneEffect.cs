@@ -8,6 +8,8 @@ namespace HealthFiles
     /// </summary>
     public class RingingPhoneEffect : MonoBehaviour
     {
+        public static RingingPhoneEffect Instance { get; private set; }
+
         [SerializeField] private float ringIntervalSeconds = 4.2f;
         [SerializeField] private float ringDurationSeconds = 1.0f;
         [SerializeField] private float shakeAngle = 6f;
@@ -16,14 +18,27 @@ namespace HealthFiles
         private float timer;
         private bool isRingingNow;
         private bool shouldRing;
+        private Renderer phoneLedRenderer;
 
         private void Awake()
         {
+            Instance = this;
             baseRotation = transform.localRotation;
+        }
+
+        public void TriggerImmediateRing()
+        {
+            if (shouldRing)
+            {
+                timer = ringIntervalSeconds - 0.05f;
+            }
         }
 
         private void Start()
         {
+            Transform ledTf = transform.Find("ConsoleSloped/IPPhone_LED");
+            if (ledTf != null) phoneLedRenderer = ledTf.GetComponent<Renderer>();
+
             if (MissionManager.Instance != null)
             {
                 MissionManager.Instance.OnMissionChanged += HandleMissionChanged;
@@ -33,6 +48,7 @@ namespace HealthFiles
             {
                 Case01ShiftManager.Instance.OnShiftStateChanged += HandleShiftChanged;
             }
+            RefreshPhoneLcdDisplay();
         }
 
         private void OnDestroy()
@@ -77,9 +93,15 @@ namespace HealthFiles
 
         private void Update()
         {
-            if (!shouldRing || MainMenuOverlay.IsActive)
+            RefreshPhoneLcdDisplay();
+
+            bool blocked = MainMenuOverlay.IsActive ||
+                           (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone);
+
+            if (!shouldRing || blocked)
             {
                 transform.localRotation = baseRotation;
+                UpdatePhoneLed(false);
                 return;
             }
 
@@ -103,6 +125,72 @@ namespace HealthFiles
                     isRingingNow = false;
                     transform.localRotation = baseRotation;
                 }
+            }
+            UpdatePhoneLed(true);
+        }
+
+        private void UpdatePhoneLed(bool incoming)
+        {
+            if (phoneLedRenderer == null || phoneLedRenderer.sharedMaterial == null) return;
+            Material m = phoneLedRenderer.material;
+            m.EnableKeyword("_EMISSION");
+            if (incoming)
+            {
+                bool blink = Mathf.FloorToInt(Time.unscaledTime * 3.5f) % 2 == 0;
+                Color c = blink ? new Color(1f, 0.22f, 0.22f) : new Color(0.35f, 0.08f, 0.08f);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", c * (blink ? 1.8f : 0.25f));
+            }
+            else
+            {
+                Color idle = new Color(0.18f, 0.45f, 0.26f);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", idle);
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", idle * 0.25f);
+            }
+        }
+
+        private void RefreshPhoneLcdDisplay()
+        {
+            if (OfficeWorldEnricher.Instance == null) return;
+
+            string clock = Case01ShiftManager.Instance != null ? Case01ShiftManager.Instance.ShiftClockFormatted : "09:00";
+            bool blocked = Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone;
+            if (!shouldRing || blocked)
+            {
+                OfficeWorldEnricher.Instance.UpdatePhoneLcd(false, "DHIO · EXT. 504", clock, "LINE 1 · READY", clock);
+                return;
+            }
+
+            var (tag, number, sub) = GetActiveCallerDirectoryEntry();
+            bool pulse = Mathf.FloorToInt(Time.unscaledTime * 2.2f) % 2 == 0;
+            string topTag = pulse ? tag : "RINGING...";
+            OfficeWorldEnricher.Instance.UpdatePhoneLcd(true, topTag, number, sub, clock);
+        }
+
+        public static (string tag, string number, string label) GetActiveCallerDirectoryEntry()
+        {
+            var mm = MissionManager.Instance;
+            var sm = Case01ShiftManager.Instance;
+            if (sm != null && sm.HasPendingSupervisorCall)
+            {
+                return ("INCOMING · INT.", "EXT. 5001", "DIR. E. FERRETTI");
+            }
+            if (mm == null) return ("DHIO · EXT. 504", "09:00", "LINE 1 · READY");
+
+            switch (mm.CurrentState)
+            {
+                case MissionState.Prologue_SupervisorCall:
+                    return ("INCOMING · INT.", "EXT. 5001", "DIR. E. FERRETTI");
+                case MissionState.Alex_AnswerFirstCall:
+                    return ("INCOMING · EXT.", "+39 347 812 4092", "EXTERNAL CALL");
+                case MissionState.Alex_ObjectionCall:
+                    return ("INCOMING · EXT.", "+39 347 812 4092", "A. MORETTI");
+                case MissionState.Sofia_Ready:
+                    return ("INCOMING · EXT.", "+39 339 604 1825", "EXTERNAL CALL");
+                case MissionState.Daniel_Ready:
+                    return ("INCOMING · EXT.", "+39 02 8941 3318", "EXTERNAL CALL");
+                default:
+                    return ("DHIO · EXT. 504", sm != null ? sm.ShiftClockFormatted : "09:00", "LINE 1 · READY");
             }
         }
     }

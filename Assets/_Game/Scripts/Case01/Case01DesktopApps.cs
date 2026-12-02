@@ -52,6 +52,8 @@ namespace HealthFiles
 
         // Mail UI
         private Transform mailListParent;
+        private Text mailInboxCountText;
+        private Text mailSubjectText;
         private Text mailHeaderText;
         private Text mailBodyText;
         private Text mailStatusText;
@@ -72,6 +74,7 @@ namespace HealthFiles
         private Text notesText;
         private ScrollRect notesScrollRect;
         private Text recycleText;
+        private Transform recycleListParent;
         private Button emptyRecycleBtn;
         private bool recycleEmptied;
 
@@ -113,7 +116,7 @@ namespace HealthFiles
                 body =
                     "Investigator,\n\n" +
                     "You were hired as a Grade III Cyber-Literacy Specialist because you supposedly handle pressure well. " +
-                    "Audit all 9 incoming VitaPulse cases via HealthFind before 17:00.\n\n" +
+                    "Audit all 9 incoming VitaPulse cases via HealthFind before 18:00.\n\n" +
                     "Yes, the Sandbox browser is noisy—I froze IT's firewall upgrade this quarter so Floor 5 executive renovations stay on budget. " +
                     "Watch for lookalike domains in search results and do not embarrass my division.\n\n" +
                     "— Dir. Elena Ferretti, DHIO Milan"
@@ -334,71 +337,165 @@ namespace HealthFiles
         // ================= MAIL APP =================
         private void BuildMailApp(Transform parent)
         {
-            RectTransform root = MakePanel(parent, "MailRoot", Case01Palette.GlassDark, false, false);
+            // Authentic Modern Dark-Mode Outlook / Webmail Client (zero harsh white glare!)
+            RectTransform root = MakePanel(parent, "MailRoot", new Color(0.06f, 0.08f, 0.12f, 1f), false, false);
             SetFill(root, 0f, 0f);
-            HorizontalLayoutGroup hLay = root.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hLay.padding = new RectOffset(14, 14, 14, 14); hLay.spacing = 16;
+            VerticalLayoutGroup rootLay = root.gameObject.AddComponent<VerticalLayoutGroup>();
+            rootLay.spacing = 0;
+            rootLay.childControlWidth = true; rootLay.childForceExpandWidth = true;
+            rootLay.childControlHeight = true; rootLay.childForceExpandHeight = false;
+
+            // 1. Top Mail Brand & Search Header Bar
+            RectTransform topBar = MakePanel(root, "MailTopBar", new Color(0.06f, 0.22f, 0.28f, 1f), false, false);
+            LayoutElement tbLe = topBar.gameObject.AddComponent<LayoutElement>();
+            tbLe.preferredHeight = 52f; tbLe.minHeight = 52f; tbLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup tbLay = topBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            tbLay.padding = new RectOffset(18, 18, 8, 8); tbLay.spacing = 16;
+            tbLay.childControlWidth = true; tbLay.childForceExpandWidth = false;
+            tbLay.childControlHeight = true; tbLay.childForceExpandHeight = true;
+            tbLay.childAlignment = TextAnchor.MiddleLeft;
+
+            Image mailLogo = Case01IconLibrary.AttachIcon(topBar, "mail", 22f, Color.white);
+            LayoutElement mlLe = mailLogo.gameObject.AddComponent<LayoutElement>();
+            mlLe.minWidth = 24f; mlLe.preferredWidth = 24f; mlLe.flexibleWidth = 0f;
+
+            Text brandTxt = MakeText(topBar, "MailBrand", "DHIO Mail", 18, Color.white, TextAnchor.MiddleLeft, true);
+            LayoutElement brLe = brandTxt.gameObject.AddComponent<LayoutElement>();
+            brLe.minWidth = 140f; brLe.preferredWidth = 148f; brLe.flexibleWidth = 0f;
+
+            RectTransform searchBox = MakePanel(topBar, "MailSearch", new Color(0.04f, 0.12f, 0.16f, 0.72f), false, true);
+            LayoutElement sbLe = searchBox.gameObject.AddComponent<LayoutElement>();
+            sbLe.minWidth = 260f; sbLe.preferredWidth = 420f; sbLe.flexibleWidth = 1f;
+            Text searchTxt = MakeText(searchBox, "STxt", "🔍   Search mail, senders, or @dhio.europa.eu domains...", 14, new Color(0.74f, 0.84f, 0.90f, 0.90f), TextAnchor.MiddleLeft, false);
+            SetFill(searchTxt.GetComponent<RectTransform>(), 14f, 2f);
+
+            Text acctTxt = MakeText(topBar, "AccountTxt", "investigator@dhio.europa.eu", 13, new Color(0.78f, 0.90f, 0.94f, 0.95f), TextAnchor.MiddleRight, true);
+            LayoutElement acLe = acctTxt.gameObject.AddComponent<LayoutElement>();
+            acLe.minWidth = 220f; acLe.preferredWidth = 240f; acLe.flexibleWidth = 0f;
+
+            // 2. Main 3-Column Body (Folders | Inbox List | Reading Pane)
+            GameObject bodyObj = new GameObject("MailBodyCols");
+            bodyObj.transform.SetParent(root, false);
+            bodyObj.AddComponent<RectTransform>();
+            LayoutElement bodyLe = bodyObj.AddComponent<LayoutElement>();
+            bodyLe.flexibleHeight = 1f; bodyLe.minHeight = 200f;
+            HorizontalLayoutGroup hLay = bodyObj.AddComponent<HorizontalLayoutGroup>();
+            hLay.padding = new RectOffset(0, 0, 0, 0); hLay.spacing = 1;
             hLay.childControlWidth = true; hLay.childForceExpandWidth = false;
             hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
 
-            RectTransform leftList = MakePanel(root, "MailListCol", Case01Palette.GlassPanel, false, true);
+            // Column 1: Slim Dark Folder Sidebar
+            RectTransform folderCol = MakePanel(bodyObj.transform, "MailFolderRail", new Color(0.07f, 0.09f, 0.14f, 1f), false, false);
+            LayoutElement fcLe = folderCol.gameObject.AddComponent<LayoutElement>();
+            fcLe.minWidth = 200f; fcLe.preferredWidth = 212f; fcLe.flexibleWidth = 0f;
+            VerticalLayoutGroup fLay = folderCol.gameObject.AddComponent<VerticalLayoutGroup>();
+            fLay.padding = new RectOffset(12, 12, 16, 16); fLay.spacing = 6;
+            fLay.childControlWidth = true; fLay.childForceExpandWidth = true;
+            fLay.childControlHeight = false; fLay.childForceExpandHeight = false;
+
+            Button composeBtn = MakeButton(folderCol, "ComposeBtn", "+  New Message", new Color(0.10f, 0.44f, 0.54f, 1f), Color.white, 14, () =>
+            {
+                Case01DesktopOS.Instance?.ShowOSToast("DHIO Mail", "Outbound mail is restricted during active Case 01 audit.", false, null);
+            });
+            composeBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+
+            RectTransform sp1 = MakePanel(folderCol, "Sp1", Color.clear, false, false);
+            sp1.sizeDelta = new Vector2(0f, 6f);
+
+            RectTransform inboxItem = MakePanel(folderCol, "Folder_Inbox", new Color(0.12f, 0.22f, 0.32f, 1f), false, true);
+            inboxItem.sizeDelta = new Vector2(0f, 36f);
+            mailInboxCountText = MakeText(inboxItem, "InboxLbl", "📥   Inbox", 14, new Color(0.84f, 0.94f, 1f, 1f), TextAnchor.MiddleLeft, true);
+            SetFill(mailInboxCountText.GetComponent<RectTransform>(), 12f, 2f);
+
+            string[] otherFolders = { "★   Starred", "➤   Sent Mail", "🛡   Quarantine", "🗑   Trash" };
+            foreach (string fn in otherFolders)
+            {
+                RectTransform fi = MakePanel(folderCol, "Folder_" + fn, Color.clear, false, true);
+                fi.sizeDelta = new Vector2(0f, 34f);
+                Text ft = MakeText(fi, "Lbl", fn, 14, new Color(0.64f, 0.72f, 0.82f, 1f), TextAnchor.MiddleLeft, false);
+                SetFill(ft.GetComponent<RectTransform>(), 12f, 2f);
+            }
+
+            RectTransform secNote = MakePanel(folderCol, "SecNote", new Color(0.14f, 0.16f, 0.20f, 1f), false, true);
+            secNote.sizeDelta = new Vector2(0f, 76f);
+            Outline snOl = secNote.gameObject.AddComponent<Outline>();
+            snOl.effectColor = new Color(0.42f, 0.36f, 0.22f, 0.65f); snOl.effectDistance = new Vector2(1f, -1f);
+            Text snTxt = MakeText(secNote, "SNTxt", "<color=#FCD34D><b>Security Tip:</b></color>\nOfficial agency senders end in <b>@dhio.europa.eu</b>", 12, new Color(0.82f, 0.86f, 0.92f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(snTxt.GetComponent<RectTransform>(), 10f, 6f);
+
+            // Column 2: Email List Pane (Dark Slate)
+            RectTransform leftList = MakePanel(bodyObj.transform, "MailListCol", new Color(0.09f, 0.11f, 0.16f, 1f), false, false);
             LayoutElement leftLe = leftList.gameObject.AddComponent<LayoutElement>();
-            leftLe.minWidth = 440f; leftLe.preferredWidth = 460f; leftLe.flexibleWidth = 0f;
-            Outline lOl = leftList.gameObject.AddComponent<Outline>();
-            lOl.effectColor = Case01Palette.GlassBorder; lOl.effectDistance = new Vector2(1.5f, -1.5f);
+            leftLe.minWidth = 390f; leftLe.preferredWidth = 420f; leftLe.flexibleWidth = 0f;
             VerticalLayoutGroup lLay = leftList.gameObject.AddComponent<VerticalLayoutGroup>();
-            lLay.padding = new RectOffset(16, 16, 16, 16); lLay.spacing = 10;
+            lLay.padding = new RectOffset(0, 0, 0, 0); lLay.spacing = 0;
             lLay.childControlWidth = true; lLay.childForceExpandWidth = true;
             lLay.childControlHeight = true; lLay.childForceExpandHeight = false;
 
-            Text hdr = MakeText(leftList, "Hdr", "INBOX  —  VERIFY @dhio.europa.eu SENDER DOMAINS", Case01Palette.FontCaption, Case01Palette.HighlightGold, TextAnchor.MiddleLeft, true);
-            LayoutElement hdrLe = hdr.gameObject.AddComponent<LayoutElement>();
-            hdrLe.preferredHeight = 28f; hdrLe.minHeight = 26f; hdrLe.flexibleHeight = 0f;
+            RectTransform listHdr = MakePanel(leftList, "ListHdr", new Color(0.08f, 0.10f, 0.15f, 1f), false, false);
+            LayoutElement lhLe = listHdr.gameObject.AddComponent<LayoutElement>();
+            lhLe.preferredHeight = 42f; lhLe.minHeight = 42f; lhLe.flexibleHeight = 0f;
+            Text hdr = MakeText(listHdr, "Hdr", "Focused Inbox", 15, Case01Palette.TextLight, TextAnchor.MiddleLeft, true);
+            SetFill(hdr.GetComponent<RectTransform>(), 16f, 2f);
 
-            RectTransform listContent = MakeScrollArea(leftList, "MailListScroll", new Color(0f, 0f, 0f, 0f), false, out _);
+            RectTransform listDiv = MakePanel(leftList, "ListDiv", new Color(0.20f, 0.25f, 0.34f, 0.7f), false, false);
+            LayoutElement ldLe = listDiv.gameObject.AddComponent<LayoutElement>();
+            ldLe.preferredHeight = 1f; ldLe.minHeight = 1f; ldLe.flexibleHeight = 0f;
+
+            RectTransform listContent = MakeScrollArea(leftList, "MailListScroll", new Color(0.09f, 0.11f, 0.16f, 1f), false, out _);
             VerticalLayoutGroup ibLay = listContent.gameObject.AddComponent<VerticalLayoutGroup>();
-            ibLay.spacing = 10; ibLay.padding = new RectOffset(2, 6, 2, 10);
+            ibLay.spacing = 6; ibLay.padding = new RectOffset(10, 10, 10, 12);
             ibLay.childControlWidth = true; ibLay.childForceExpandWidth = true;
             ibLay.childControlHeight = true; ibLay.childForceExpandHeight = false;
             mailListParent = listContent;
 
-            RectTransform rightPane = MakePanel(root, "MailBodyPane", Case01Palette.WebWhite, false, true);
+            // Column 3: Email Reading Pane (Soft Dark Slate — calm & super legible!)
+            RectTransform rightPane = MakePanel(bodyObj.transform, "MailBodyPane", new Color(0.11f, 0.14f, 0.20f, 1f), false, false);
             LayoutElement rpLe = rightPane.gameObject.AddComponent<LayoutElement>();
             rpLe.minWidth = 0f; rpLe.preferredWidth = 0f; rpLe.flexibleWidth = 1f;
             VerticalLayoutGroup rLay = rightPane.gameObject.AddComponent<VerticalLayoutGroup>();
-            rLay.padding = new RectOffset(32, 32, 24, 22); rLay.spacing = 12;
+            rLay.padding = new RectOffset(30, 30, 22, 22); rLay.spacing = 12;
             rLay.childControlWidth = true; rLay.childForceExpandWidth = true;
             rLay.childControlHeight = true; rLay.childForceExpandHeight = false;
 
-            mailHeaderText = MakeText(rightPane, "MailHdr", "", Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.UpperLeft, true);
-            LayoutElement mhLe = mailHeaderText.gameObject.AddComponent<LayoutElement>();
-            mhLe.preferredHeight = 84f; mhLe.minHeight = 74f; mhLe.flexibleHeight = 0f;
+            mailSubjectText = MakeText(rightPane, "MailSubject", "", 22, Color.white, TextAnchor.MiddleLeft, true);
+            LayoutElement subLe = mailSubjectText.gameObject.AddComponent<LayoutElement>();
+            subLe.preferredHeight = 36f; subLe.minHeight = 32f; subLe.flexibleHeight = 0f;
 
-            RectTransform div = MakePanel(rightPane, "Div", Case01Palette.WebBorder, false, false);
-            LayoutElement divLe = div.gameObject.AddComponent<LayoutElement>();
-            divLe.preferredHeight = 2f; divLe.minHeight = 2f; divLe.flexibleHeight = 0f;
+            RectTransform senderCard = MakePanel(rightPane, "SenderCard", new Color(0.14f, 0.18f, 0.25f, 1f), false, true);
+            LayoutElement scLe = senderCard.gameObject.AddComponent<LayoutElement>();
+            scLe.preferredHeight = 62f; scLe.minHeight = 58f; scLe.flexibleHeight = 0f;
+            Outline scOl = senderCard.gameObject.AddComponent<Outline>();
+            scOl.effectColor = new Color(0.24f, 0.30f, 0.40f, 0.8f); scOl.effectDistance = new Vector2(1f, -1f);
+
+            mailHeaderText = MakeText(senderCard, "MailHdr", "", 14, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
+            mailHeaderText.lineSpacing = 1.22f;
+            SetFill(mailHeaderText.GetComponent<RectTransform>(), 16f, 6f);
 
             RectTransform bodyContent = MakeScrollArea(rightPane, "MailBodyScroll", new Color(0f, 0f, 0f, 0f), false, out _);
             VerticalLayoutGroup bodyVLay = bodyContent.gameObject.AddComponent<VerticalLayoutGroup>();
-            bodyVLay.padding = new RectOffset(0, 8, 4, 8);
+            bodyVLay.padding = new RectOffset(4, 10, 6, 10);
             bodyVLay.childControlWidth = true; bodyVLay.childForceExpandWidth = true;
             bodyVLay.childControlHeight = true; bodyVLay.childForceExpandHeight = false;
-            mailBodyText = MakeText(bodyContent, "MailBody", "", Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
+            mailBodyText = MakeText(bodyContent, "MailBody", "", 16, new Color(0.88f, 0.91f, 0.95f, 1f), TextAnchor.UpperLeft, false);
+            mailBodyText.lineSpacing = 1.30f;
 
-            mailStatusText = MakeText(rightPane, "MailStatus", "", Case01Palette.FontBody, Case01Palette.VerifiedPine, TextAnchor.MiddleLeft, true);
+            mailStatusText = MakeText(rightPane, "MailStatus", "", 14, new Color(0.44f, 0.90f, 0.72f, 1f), TextAnchor.MiddleLeft, true);
             LayoutElement msLe = mailStatusText.gameObject.AddComponent<LayoutElement>();
-            msLe.preferredHeight = 32f; msLe.minHeight = 28f; msLe.flexibleHeight = 0f;
+            msLe.preferredHeight = 30f; msLe.minHeight = 26f; msLe.flexibleHeight = 0f;
 
             GameObject actRow = new GameObject("MailActions");
             actRow.transform.SetParent(rightPane, false);
             actRow.AddComponent<RectTransform>();
             LayoutElement arLe = actRow.AddComponent<LayoutElement>();
-            arLe.preferredHeight = 54f; arLe.minHeight = 48f; arLe.flexibleHeight = 0f;
+            arLe.preferredHeight = 46f; arLe.minHeight = 44f; arLe.flexibleHeight = 0f;
             HorizontalLayoutGroup aLay = actRow.AddComponent<HorizontalLayoutGroup>();
-            aLay.spacing = 16; aLay.childControlWidth = true; aLay.childForceExpandWidth = true; aLay.childControlHeight = true; aLay.childForceExpandHeight = true;
+            aLay.spacing = 14; aLay.childControlWidth = false; aLay.childForceExpandWidth = false; aLay.childControlHeight = true; aLay.childForceExpandHeight = true;
 
-            mailTrapBtn = MakeButton(actRow.transform, "TrapBtn", "Action", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, OnMailActionClicked);
-            mailReportBtn = MakeButton(actRow.transform, "ReportBtn", "Report Phishing Domain", Case01Palette.AlertCrimson, Color.white, Case01Palette.FontBody, OnMailReportPhishingClicked);
+            mailTrapBtn = MakeButton(actRow.transform, "TrapBtn", "Action", new Color(0.11f, 0.48f, 0.36f, 1f), Color.white, 14, OnMailActionClicked);
+            mailTrapBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(260f, 44f);
+            mailReportBtn = MakeButton(actRow.transform, "ReportBtn", "⚠  Report Phishing", Case01Palette.AlertCrimson, Color.white, 14, OnMailReportPhishingClicked);
+            mailReportBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(230f, 44f);
         }
 
         private void RefreshMailUI()
@@ -406,16 +503,37 @@ namespace HealthFiles
             if (mailListParent == null) return;
             for (int i = mailListParent.childCount - 1; i >= 0; i--) Destroy(mailListParent.GetChild(i).gameObject);
 
+            if (mailInboxCountText != null)
+            {
+                int unread = UnreadMailCount;
+                mailInboxCountText.text = unread > 0 ? $"📥   Inbox  ({unread})" : "📥   Inbox";
+            }
+
+            Color[] avatarColors =
+            {
+                new Color(0.18f, 0.48f, 0.72f, 1f),
+                new Color(0.14f, 0.54f, 0.44f, 1f),
+                new Color(0.48f, 0.34f, 0.72f, 1f),
+                new Color(0.72f, 0.46f, 0.18f, 1f)
+            };
+
             for (int i = 0; i < visibleInbox.Count; i++)
             {
                 int idx = i;
                 EmailEntry e = visibleInbox[i];
                 bool sel = i == selectedMailIndex;
-                string dot = e.read ? "" : "<color=#EF4444>● </color>";
-                string badge = e.reportedPhishing ? " <color=#6EE7B7>[REPORTED]</color>" : (e.fellForTrap ? " <color=#FCA5A5>[COMPROMISED]</color>" : "");
-                string lbl = $"{dot}<b>{e.senderName}</b>  <color=#94A3B8>({e.timeLabel})</color>{badge}\n<color=#CBD5E1>{e.subject}</color>";
-                Color bg = sel ? new Color(0.18f, 0.28f, 0.42f, 1f) : Case01Palette.GlassDark;
-                Button b = MakeButton(mailListParent, $"Mail_{i}", lbl, bg, Color.white, 15, () =>
+                Color bg = sel ? new Color(0.15f, 0.24f, 0.35f, 1f) : new Color(0.12f, 0.15f, 0.22f, 1f);
+
+                RectTransform rowRt = MakePanel(mailListParent, $"Mail_{i}", bg, true, true);
+                LayoutElement bLe = rowRt.gameObject.AddComponent<LayoutElement>();
+                bLe.minHeight = 82f; bLe.preferredHeight = 84f; bLe.flexibleHeight = 0f;
+                Outline rowOl = rowRt.gameObject.AddComponent<Outline>();
+                rowOl.effectColor = sel ? new Color(0.32f, 0.64f, 0.88f, 0.85f) : new Color(0.20f, 0.25f, 0.34f, 0.7f);
+                rowOl.effectDistance = new Vector2(1f, -1f);
+
+                Button b = rowRt.gameObject.AddComponent<Button>();
+                b.targetGraphic = rowRt.GetComponent<Image>();
+                b.onClick.AddListener(() =>
                 {
                     selectedMailIndex = idx;
                     visibleInbox[idx].read = true;
@@ -423,21 +541,44 @@ namespace HealthFiles
                     RefreshMailUI();
                     Case01DesktopOS.Instance?.RefreshSystemTrayAndBadges();
                 });
-                LayoutElement bLe = b.gameObject.AddComponent<LayoutElement>();
-                bLe.minHeight = 84f; bLe.preferredHeight = 86f; bLe.flexibleHeight = 0f;
-                b.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleLeft;
+
+                HorizontalLayoutGroup rowLay = rowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+                rowLay.padding = new RectOffset(10, 12, 10, 10); rowLay.spacing = 12;
+                rowLay.childControlWidth = true; rowLay.childForceExpandWidth = false;
+                rowLay.childControlHeight = false; rowLay.childForceExpandHeight = false;
+                rowLay.childAlignment = TextAnchor.MiddleLeft;
+
+                // Sender initials avatar circle
+                string initials = GetInitials(e.senderName);
+                RectTransform avRt = MakePanel(rowRt, "Avatar", avatarColors[i % avatarColors.Length], false, true);
+                avRt.sizeDelta = new Vector2(40f, 40f);
+                LayoutElement avLe = avRt.gameObject.AddComponent<LayoutElement>();
+                avLe.minWidth = 40f; avLe.preferredWidth = 40f; avLe.flexibleWidth = 0f;
+                avLe.minHeight = 40f; avLe.preferredHeight = 40f;
+                Text avTxt = MakeText(avRt, "Init", initials, 14, Color.white, TextAnchor.MiddleCenter, true);
+                SetFill(avTxt.GetComponent<RectTransform>(), 0f, 0f);
+
+                string dot = e.read ? "" : "<color=#38BDF8>● </color>";
+                string badge = e.reportedPhishing ? " <color=#6EE7B7>[REPORTED]</color>" : (e.fellForTrap ? " <color=#FCA5A5>[BREACHED]</color>" : "");
+                string senderStyle = e.read ? e.senderName : $"<b>{e.senderName}</b>";
+                string lbl = $"{dot}{senderStyle}  <color=#94A3B8>({e.timeLabel})</color>{badge}\n<color=#CBD5E1>{e.subject}</color>";
+                Text rowTxt = MakeText(rowRt, "RowTxt", lbl, 14, Color.white, TextAnchor.MiddleLeft, false);
+                rowTxt.lineSpacing = 1.18f;
+                rowTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 58f);
+                rowTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             }
 
             if (selectedMailIndex >= 0 && selectedMailIndex < visibleInbox.Count)
             {
                 EmailEntry cur = visibleInbox[selectedMailIndex];
+                if (mailSubjectText != null) mailSubjectText.text = cur.subject;
                 // Keep sender email neutral slate until investigated so phishing isn't spoiled by bright red text!
                 string domainCol = cur.resolved
-                    ? (cur.isPhishing ? "#B82028" : "#1B6B4D")
-                    : "#334155";
+                    ? (cur.isPhishing ? "#FCA5A5" : "#6EE7B7")
+                    : "#94A3B8";
                 mailHeaderText.text =
-                    $"<b>{cur.subject}</b>\n" +
-                    $"<color=#64748B>From:</color> {cur.senderName}  <color={domainCol}>({cur.senderEmail})</color>   •   {cur.timeLabel}";
+                    $"<b>{cur.senderName}</b>  <color={domainCol}>&lt;{cur.senderEmail}&gt;</color>   <color=#94A3B8>•  {cur.timeLabel}</color>\n" +
+                    $"<color=#94A3B8>To: investigator@dhio.europa.eu</color>";
                 mailBodyText.text = cur.body;
 
                 bool showPhishBtns = cur.isPhishing && !cur.resolved;
@@ -447,20 +588,28 @@ namespace HealthFiles
 
                 if (cur.fellForTrap)
                 {
-                    mailStatusText.color = Case01Palette.AlertCrimson;
+                    mailStatusText.color = new Color(1f, 0.48f, 0.48f, 1f);
                     mailStatusText.text = "⚠ COMPROMISED: You executed this spoofed payload! Purge the breach in Defender.";
                 }
                 else if (cur.reportedPhishing)
                 {
-                    mailStatusText.color = Case01Palette.VerifiedPine;
+                    mailStatusText.color = new Color(0.44f, 0.90f, 0.72f, 1f);
                     mailStatusText.text = "✓ Phishing domain reported and quarantined (+5 Privacy DHLI).";
                 }
                 else
                 {
-                    mailStatusText.color = Case01Palette.VerifiedPine;
+                    mailStatusText.color = new Color(0.44f, 0.90f, 0.72f, 1f);
                     mailStatusText.text = "";
                 }
             }
+        }
+
+        private static string GetInitials(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "?";
+            string[] parts = name.Split(new[] { ' ', '.', '-' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2) return (parts[0][0].ToString() + parts[1][0].ToString()).ToUpperInvariant();
+            return parts[0].Substring(0, Mathf.Min(2, parts[0].Length)).ToUpperInvariant();
         }
 
         private void OnMailActionClicked()
@@ -500,55 +649,148 @@ namespace HealthFiles
             }
         }
 
-        // ================= DHIO CHAT APP =================
+        // ================= DHIO CHAT APP (Slack / Teams Style) =================
         private void BuildChatApp(Transform parent)
         {
-            RectTransform root = MakePanel(parent, "ChatRoot", Case01Palette.GlassDark, false, false);
+            RectTransform root = MakePanel(parent, "ChatRoot", new Color(0.10f, 0.11f, 0.14f, 1f), false, false);
             SetFill(root, 0f, 0f);
-            VerticalLayoutGroup vLay = root.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(28, 28, 20, 20); vLay.spacing = 12;
+            HorizontalLayoutGroup rootLay = root.gameObject.AddComponent<HorizontalLayoutGroup>();
+            rootLay.spacing = 0;
+            rootLay.childControlWidth = true; rootLay.childForceExpandWidth = false;
+            rootLay.childControlHeight = true; rootLay.childForceExpandHeight = true;
+
+            // Left Workspace Sidebar (Slack deep plum-slate)
+            RectTransform sidebar = MakePanel(root, "ChatSidebar", new Color(0.12f, 0.09f, 0.17f, 1f), false, false);
+            LayoutElement sbLe = sidebar.gameObject.AddComponent<LayoutElement>();
+            sbLe.minWidth = 250f; sbLe.preferredWidth = 264f; sbLe.flexibleWidth = 0f;
+            VerticalLayoutGroup sbLay = sidebar.gameObject.AddComponent<VerticalLayoutGroup>();
+            sbLay.padding = new RectOffset(14, 14, 16, 16); sbLay.spacing = 6;
+            sbLay.childControlWidth = true; sbLay.childForceExpandWidth = true;
+            sbLay.childControlHeight = false; sbLay.childForceExpandHeight = false;
+
+            Text wsHdr = MakeText(sidebar, "WsHdr", "DHIO Workspace", 18, Color.white, TextAnchor.MiddleLeft, true);
+            wsHdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
+            Text wsSub = MakeText(sidebar, "WsSub", "<color=#34D399>●</color>  Investigator · Online", 12, new Color(0.76f, 0.72f, 0.84f, 1f), TextAnchor.MiddleLeft, false);
+            wsSub.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
+
+            RectTransform sbDiv = MakePanel(sidebar, "SbDiv", new Color(1f, 1f, 1f, 0.10f), false, false);
+            sbDiv.sizeDelta = new Vector2(0f, 1f);
+
+            Text chLbl = MakeText(sidebar, "ChLbl", "CHANNELS", 11, new Color(0.62f, 0.58f, 0.72f, 1f), TextAnchor.MiddleLeft, true);
+            chLbl.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
+
+            RectTransform activeCh = MakePanel(sidebar, "Ch_Active", new Color(0.26f, 0.20f, 0.42f, 1f), false, true);
+            activeCh.sizeDelta = new Vector2(0f, 34f);
+            Text actChTxt = MakeText(activeCh, "Txt", "#  floor5-analysts", 14, Color.white, TextAnchor.MiddleLeft, true);
+            SetFill(actChTxt.GetComponent<RectTransform>(), 12f, 2f);
+
+            string[] otherChannels = { "#  it-security-tickets", "#  vitapulse-taskforce", "#  general-announcements" };
+            foreach (string ch in otherChannels)
+            {
+                RectTransform ci = MakePanel(sidebar, "Ch_" + ch, Color.clear, false, true);
+                ci.sizeDelta = new Vector2(0f, 30f);
+                Text ct = MakeText(ci, "Txt", ch, 14, new Color(0.72f, 0.68f, 0.80f, 0.92f), TextAnchor.MiddleLeft, false);
+                SetFill(ct.GetComponent<RectTransform>(), 12f, 2f);
+            }
+
+            RectTransform dmSp = MakePanel(sidebar, "DmSp", Color.clear, false, false);
+            dmSp.sizeDelta = new Vector2(0f, 10f);
+
+            Text dmLbl = MakeText(sidebar, "DmLbl", "DIRECT MESSAGES", 11, new Color(0.62f, 0.58f, 0.72f, 1f), TextAnchor.MiddleLeft, true);
+            dmLbl.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+
+            string[] dms =
+            {
+                "<color=#34D399>●</color>  Marco (IT Support)",
+                "<color=#FBBF24>●</color>  Dir. Ferretti",
+                "<color=#64748B>○</color>  Sofia Romano"
+            };
+            foreach (string dm in dms)
+            {
+                RectTransform di = MakePanel(sidebar, "Dm_" + dm, Color.clear, false, true);
+                di.sizeDelta = new Vector2(0f, 30f);
+                Text dt = MakeText(di, "Txt", dm, 13, new Color(0.80f, 0.78f, 0.86f, 0.95f), TextAnchor.MiddleLeft, false);
+                SetFill(dt.GetComponent<RectTransform>(), 12f, 2f);
+            }
+
+            // Right Main Chat Channel Area
+            RectTransform mainPane = MakePanel(root, "ChatMainPane", new Color(0.11f, 0.13f, 0.16f, 1f), false, false);
+            LayoutElement mpLe = mainPane.gameObject.AddComponent<LayoutElement>();
+            mpLe.minWidth = 0f; mpLe.preferredWidth = 0f; mpLe.flexibleWidth = 1f;
+            VerticalLayoutGroup vLay = mainPane.gameObject.AddComponent<VerticalLayoutGroup>();
+            vLay.padding = new RectOffset(0, 0, 0, 14); vLay.spacing = 10;
             vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
             vLay.childControlHeight = true; vLay.childForceExpandHeight = false;
 
-            Text hdr = MakeText(root, "Hdr", "DHIO INTERNAL MESSENGER  •  #floor5-analysts  |  #it-security-tickets", Case01Palette.FontField, Case01Palette.HighlightGold, TextAnchor.MiddleLeft, true);
-            LayoutElement hLe = hdr.gameObject.AddComponent<LayoutElement>();
-            hLe.preferredHeight = 34f; hLe.minHeight = 30f; hLe.flexibleHeight = 0f;
+            // Top Channel Header
+            RectTransform chHdrBar = MakePanel(mainPane, "ChannelHdr", new Color(0.14f, 0.16f, 0.20f, 1f), false, false);
+            LayoutElement chhLe = chHdrBar.gameObject.AddComponent<LayoutElement>();
+            chhLe.preferredHeight = 54f; chhLe.minHeight = 54f; chhLe.flexibleHeight = 0f;
+            Text hdr = MakeText(chHdrBar, "Hdr", "<b># floor5-analysts</b>   <color=#94A3B8>|   Official DHIO Floor 5 & IT Security Updates   •   4 members</color>", 15, Color.white, TextAnchor.MiddleLeft, false);
+            SetFill(hdr.GetComponent<RectTransform>(), 22f, 4f);
 
-            RectTransform feedContent = MakeScrollArea(root, "FeedBox", new Color(0.05f, 0.08f, 0.12f, 1f), true, out chatScrollRect);
+            // Message Feed Area
+            RectTransform feedWrap = MakePanel(mainPane, "FeedWrap", Color.clear, false, false);
+            LayoutElement fwLe = feedWrap.gameObject.AddComponent<LayoutElement>();
+            fwLe.flexibleHeight = 1f; fwLe.minHeight = 160f;
+            VerticalLayoutGroup fwLay = feedWrap.gameObject.AddComponent<VerticalLayoutGroup>();
+            fwLay.padding = new RectOffset(22, 22, 4, 4);
+            fwLay.childControlWidth = true; fwLay.childForceExpandWidth = true;
+            fwLay.childControlHeight = true; fwLay.childForceExpandHeight = true;
+
+            RectTransform feedContent = MakeScrollArea(feedWrap, "FeedBox", new Color(0.08f, 0.10f, 0.13f, 1f), true, out chatScrollRect);
             Outline ol = chatScrollRect.gameObject.AddComponent<Outline>();
-            ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
+            ol.effectColor = new Color(0.24f, 0.28f, 0.36f, 0.7f); ol.effectDistance = new Vector2(1f, -1f);
             VerticalLayoutGroup fLay = feedContent.gameObject.AddComponent<VerticalLayoutGroup>();
-            fLay.padding = new RectOffset(24, 24, 18, 18);
+            fLay.padding = new RectOffset(22, 22, 18, 18);
             fLay.childControlWidth = true; fLay.childForceExpandWidth = true;
             fLay.childControlHeight = true; fLay.childForceExpandHeight = false;
-            chatFeedText = MakeText(feedContent, "FeedTxt", "", Case01Palette.FontField, Case01Palette.TextLight, TextAnchor.UpperLeft, false);
+            chatFeedText = MakeText(feedContent, "FeedTxt", "", 16, Case01Palette.TextLight, TextAnchor.UpperLeft, false);
+            chatFeedText.lineSpacing = 1.28f;
 
-            chatStatusText = MakeText(root, "Status", "Quick Reply (Optional — verify IT Ticket # & SHA hashes above):", Case01Palette.FontCaption, Case01Palette.TextMuted, TextAnchor.MiddleLeft, false);
+            // Bottom Slack-Style Composer + Quick Reply Chips
+            RectTransform composerWrap = MakePanel(mainPane, "ComposerWrap", Color.clear, false, false);
+            LayoutElement cwLe = composerWrap.gameObject.AddComponent<LayoutElement>();
+            cwLe.preferredHeight = 116f; cwLe.minHeight = 110f; cwLe.flexibleHeight = 0f;
+            VerticalLayoutGroup cwLay = composerWrap.gameObject.AddComponent<VerticalLayoutGroup>();
+            cwLay.padding = new RectOffset(22, 22, 0, 0); cwLay.spacing = 8;
+            cwLay.childControlWidth = true; cwLay.childForceExpandWidth = true;
+            cwLay.childControlHeight = true; cwLay.childForceExpandHeight = false;
+
+            chatStatusText = MakeText(composerWrap, "Status", "Quick Reply in #floor5-analysts (verify IT Ticket # & SHA hashes above):", 12, new Color(0.64f, 0.70f, 0.78f, 1f), TextAnchor.MiddleLeft, false);
             LayoutElement stLe = chatStatusText.gameObject.AddComponent<LayoutElement>();
-            stLe.preferredHeight = 24f; stLe.minHeight = 22f; stLe.flexibleHeight = 0f;
+            stLe.preferredHeight = 20f; stLe.minHeight = 18f; stLe.flexibleHeight = 0f;
 
             GameObject replyRow = new GameObject("ReplyRow");
-            replyRow.transform.SetParent(root, false);
+            replyRow.transform.SetParent(composerWrap, false);
             replyRow.AddComponent<RectTransform>();
             LayoutElement rrLe = replyRow.AddComponent<LayoutElement>();
-            rrLe.preferredHeight = 52f; rrLe.minHeight = 48f; rrLe.flexibleHeight = 0f;
+            rrLe.preferredHeight = 46f; rrLe.minHeight = 44f; rrLe.flexibleHeight = 0f;
             HorizontalLayoutGroup rLay = replyRow.AddComponent<HorizontalLayoutGroup>();
-            rLay.spacing = 16; rLay.childControlWidth = true; rLay.childForceExpandWidth = true; rLay.childControlHeight = true; rLay.childForceExpandHeight = true;
+            rLay.spacing = 12; rLay.childControlWidth = true; rLay.childForceExpandWidth = true; rLay.childControlHeight = true; rLay.childForceExpandHeight = true;
 
-            chatReplyABtn = MakeButton(replyRow.transform, "RepA", "Got the Ticket # & SHA hashes — watching updates!", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, () =>
+            chatReplyABtn = MakeButton(replyRow.transform, "RepA", "➤  Got the Ticket # & SHA hashes — watching updates!", new Color(0.11f, 0.46f, 0.36f, 1f), Color.white, 14, () =>
             {
                 if (usedReplyA) return;
                 usedReplyA = true;
                 if (chatReplyABtn != null) chatReplyABtn.interactable = false;
                 SendPlayerChat("Got your Ticket # and SHA hashes, Marco — only installing verified updates.", "<color=#67E8F9><b>[Marco · IT]:</b></color> Smart. Watch out for lookalike domains like dhio-eu.biz!");
             });
-            chatReplyBBtn = MakeButton(replyRow.transform, "RepB", "Why didn't Ferretti restore the IT budget?", new Color(0.18f, 0.24f, 0.34f, 1f), Color.white, Case01Palette.FontBody, () =>
+            chatReplyBBtn = MakeButton(replyRow.transform, "RepB", "➤  Why didn't Ferretti restore the IT budget?", new Color(0.20f, 0.25f, 0.34f, 1f), Color.white, 14, () =>
             {
                 if (usedReplyB) return;
                 usedReplyB = true;
                 if (chatReplyBBtn != null) chatReplyBBtn.interactable = false;
                 SendPlayerChat("Why didn't Ferretti restore the firewall budget?", "<color=#67E8F9><b>[Marco · IT]:</b></color> Because Italian leather executive chairs don't pay for themselves apparently.");
             });
+
+            RectTransform fakeInput = MakePanel(composerWrap, "FakeComposerInput", new Color(0.16f, 0.18f, 0.22f, 1f), false, true);
+            LayoutElement fiLe = fakeInput.gameObject.AddComponent<LayoutElement>();
+            fiLe.preferredHeight = 36f; fiLe.minHeight = 34f; fiLe.flexibleHeight = 0f;
+            Outline fiOl = fakeInput.gameObject.AddComponent<Outline>();
+            fiOl.effectColor = new Color(0.28f, 0.32f, 0.40f, 0.7f); fiOl.effectDistance = new Vector2(1f, -1f);
+            Text fiTxt = MakeText(fakeInput, "FiTxt", "Message #floor5-analysts   (use Quick Replies above)", 13, new Color(0.55f, 0.60f, 0.68f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(fiTxt.GetComponent<RectTransform>(), 14f, 2f);
         }
 
         private void SendPlayerChat(string myMsg, string replyMsg)
@@ -569,91 +811,315 @@ namespace HealthFiles
             }
         }
 
-        // ================= FILES / POLICY / NOTES / RECYCLE =================
+        // ================= WINDOWS 11 FILE EXPLORER (Case Files & Recycle Bin) =================
         private void BuildFilesApp(Transform parent)
         {
-            RectTransform root = MakePanel(parent, "FilesRoot", Case01Palette.WebSurface, false, false);
-            SetFill(root, 0f, 0f);
-            VerticalLayoutGroup vLay = root.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(36, 36, 28, 28); vLay.spacing = 14;
-            vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
-            vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
+            RectTransform listArea = BuildExplorerShell(parent, "FilesRoot", "This PC   ›   DHIO-WS12   ›   Case Files", activeNav: "files", out _);
 
-            Text hdr = MakeText(root, "Hdr", "THIS PC  ›  DHIO WORKSTATION-12  ›  CASE FILES", Case01Palette.FontHeading, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
-            hdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
-
-            AddFileButton(root, "browser",  "Case_01_VitaPulse_Audit_Portal.url   (Open HealthFind Browser)", () => Case01DesktopOS.Instance?.OpenApp("browser"));
-            AddFileButton(root, "policy",   "VitaPulse_Privacy_Policy_v4.2.pdf", () => Case01DesktopOS.Instance?.OpenApp("policy"));
-            AddFileButton(root, "notes",    "CaseNotes.txt   (Live Investigation Log)", () => Case01DesktopOS.Instance?.OpenApp("notes"));
-            AddFileButton(root, "defender", "HealthOS_Defender_Console.exe", () => Case01DesktopOS.Instance?.OpenApp("defender"));
-            AddFileButton(root, "lock_warn","Case_02_Sofia_Romano.dossier   (Locked — Complete Case 01)", () =>
+            AddExplorerColumnHeader(listArea);
+            AddExplorerFileRow(listArea, "browser",   new Color(0.20f, 0.52f, 0.86f, 1f), "Case_01_VitaPulse_Audit_Portal.url", "Internet Shortcut",  "Today 09:00", "Open",   () => Case01DesktopOS.Instance?.OpenApp("browser"));
+            AddExplorerFileRow(listArea, "policy",    new Color(0.76f, 0.24f, 0.26f, 1f), "VitaPulse_Privacy_Policy_v4.2.pdf",  "PDF Document",       "Oct 2026",    "142 KB", () => Case01DesktopOS.Instance?.OpenApp("policy"));
+            AddExplorerFileRow(listArea, "notes",     new Color(0.24f, 0.48f, 0.72f, 1f), "CaseNotes.txt",                      "Text Document",      "Live Log",    "4 KB",   () => Case01DesktopOS.Instance?.OpenApp("notes"));
+            AddExplorerFileRow(listArea, "defender",  new Color(0.78f, 0.24f, 0.28f, 1f), "HealthOS_Defender_Console.exe",      "Security Utility",   "System",      "Active", () => Case01DesktopOS.Instance?.OpenApp("defender"));
+            AddExplorerFileRow(listArea, "lock_warn", new Color(0.55f, 0.58f, 0.64f, 1f), "Case_02_Sofia_Romano.dossier",       "Encrypted Dossier",  "Locked",      "Case 02", () =>
                 Case01DesktopOS.Instance?.ShowOSToast("Case 02 Locked", "Finish Case 01 (Alex Moretti) first!", false, null));
         }
 
-        private void AddFileButton(Transform parent, string iconId, string label, UnityEngine.Events.UnityAction onClick)
+        private RectTransform BuildExplorerShell(Transform parent, string name, string breadcrumb, string activeNav, out RectTransform commandBar)
         {
-            RectTransform rt = MakePanel(parent, "FileBtn_" + iconId, Case01Palette.WebWhite, true, true);
-            rt.sizeDelta = new Vector2(0f, 68f);
+            RectTransform root = MakePanel(parent, name, new Color(0.95f, 0.96f, 0.98f, 1f), false, false);
+            SetFill(root, 0f, 0f);
+            VerticalLayoutGroup rootLay = root.gameObject.AddComponent<VerticalLayoutGroup>();
+            rootLay.spacing = 0;
+            rootLay.childControlWidth = true; rootLay.childForceExpandWidth = true;
+            rootLay.childControlHeight = true; rootLay.childForceExpandHeight = false;
+
+            // 1. Explorer Top Address / Breadcrumb Bar
+            RectTransform addrBar = MakePanel(root, "ExplorerAddrBar", new Color(0.93f, 0.95f, 0.97f, 1f), false, false);
+            LayoutElement abLe = addrBar.gameObject.AddComponent<LayoutElement>();
+            abLe.preferredHeight = 48f; abLe.minHeight = 48f; abLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup abLay = addrBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            abLay.padding = new RectOffset(14, 14, 7, 7); abLay.spacing = 10;
+            abLay.childControlWidth = true; abLay.childForceExpandWidth = false;
+            abLay.childControlHeight = true; abLay.childForceExpandHeight = true;
+
+            Text navArrows = MakeText(addrBar, "NavArrows", "←    →    ↑", 15, new Color(0.38f, 0.44f, 0.52f, 1f), TextAnchor.MiddleCenter, true);
+            LayoutElement naLe = navArrows.gameObject.AddComponent<LayoutElement>();
+            naLe.minWidth = 88f; naLe.preferredWidth = 88f; naLe.flexibleWidth = 0f;
+
+            RectTransform crumbPill = MakePanel(addrBar, "Breadcrumb", Case01Palette.WebWhite, false, true);
+            LayoutElement cpLe = crumbPill.gameObject.AddComponent<LayoutElement>();
+            cpLe.flexibleWidth = 1f; cpLe.minWidth = 300f;
+            Outline cpOl = crumbPill.gameObject.AddComponent<Outline>();
+            cpOl.effectColor = Case01Palette.WebBorder; cpOl.effectDistance = new Vector2(1f, -1f);
+            Text crumbTxt = MakeText(crumbPill, "CrumbTxt", "💻   " + breadcrumb, 14, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
+            SetFill(crumbTxt.GetComponent<RectTransform>(), 14f, 2f);
+
+            RectTransform searchPill = MakePanel(addrBar, "SearchPill", Case01Palette.WebWhite, false, true);
+            LayoutElement spLe = searchPill.gameObject.AddComponent<LayoutElement>();
+            spLe.minWidth = 220f; spLe.preferredWidth = 240f; spLe.flexibleWidth = 0f;
+            Outline spOl = searchPill.gameObject.AddComponent<Outline>();
+            spOl.effectColor = Case01Palette.WebBorder; spOl.effectDistance = new Vector2(1f, -1f);
+            Text spTxt = MakeText(searchPill, "SpTxt", "🔍  Search files...", 13, new Color(0.46f, 0.52f, 0.60f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(spTxt.GetComponent<RectTransform>(), 12f, 2f);
+
+            // 2. Optional Command Bar (e.g. Empty Recycle Bin button)
+            commandBar = MakePanel(root, "ExplorerCommandBar", new Color(0.97f, 0.98f, 0.99f, 1f), false, false);
+            LayoutElement cbLe = commandBar.gameObject.AddComponent<LayoutElement>();
+            cbLe.preferredHeight = 0f; cbLe.minHeight = 0f; cbLe.flexibleHeight = 0f;
+            commandBar.gameObject.SetActive(false);
+
+            RectTransform topDiv = MakePanel(root, "ExpDiv", Case01Palette.WebBorder, false, false);
+            LayoutElement tdLe = topDiv.gameObject.AddComponent<LayoutElement>();
+            tdLe.preferredHeight = 1f; tdLe.minHeight = 1f; tdLe.flexibleHeight = 0f;
+
+            // 3. 2-Column Body (Quick Access Sidebar | Details View)
+            GameObject bodyObj = new GameObject("ExplorerBody");
+            bodyObj.transform.SetParent(root, false);
+            bodyObj.AddComponent<RectTransform>();
+            LayoutElement bLe = bodyObj.AddComponent<LayoutElement>();
+            bLe.flexibleHeight = 1f; bLe.minHeight = 200f;
+            HorizontalLayoutGroup bLay = bodyObj.AddComponent<HorizontalLayoutGroup>();
+            bLay.spacing = 1;
+            bLay.childControlWidth = true; bLay.childForceExpandWidth = false;
+            bLay.childControlHeight = true; bLay.childForceExpandHeight = true;
+
+            RectTransform navPane = MakePanel(bodyObj.transform, "NavPane", new Color(0.96f, 0.97f, 0.99f, 1f), false, false);
+            LayoutElement npLe = navPane.gameObject.AddComponent<LayoutElement>();
+            npLe.minWidth = 220f; npLe.preferredWidth = 230f; npLe.flexibleWidth = 0f;
+            VerticalLayoutGroup npLay = navPane.gameObject.AddComponent<VerticalLayoutGroup>();
+            npLay.padding = new RectOffset(12, 12, 16, 16); npLay.spacing = 4;
+            npLay.childControlWidth = true; npLay.childForceExpandWidth = true;
+            npLay.childControlHeight = false; npLay.childForceExpandHeight = false;
+
+            Text qaLbl = MakeText(navPane, "QALbl", "QUICK ACCESS", 11, new Color(0.45f, 0.50f, 0.58f, 1f), TextAnchor.MiddleLeft, true);
+            qaLbl.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+
+            AddExplorerNavItem(navPane, "🖥   Desktop",         false, () => Case01DesktopOS.Instance?.MinimizeToDesktop(true));
+            AddExplorerNavItem(navPane, "📁   Case Files",      activeNav == "files",   () => Case01DesktopOS.Instance?.OpenApp("files"));
+            AddExplorerNavItem(navPane, "📄   Privacy Policy",  activeNav == "policy",  () => Case01DesktopOS.Instance?.OpenApp("policy"));
+            AddExplorerNavItem(navPane, "📝   CaseNotes.txt",   activeNav == "notes",   () => Case01DesktopOS.Instance?.OpenApp("notes"));
+            AddExplorerNavItem(navPane, "🗑   Recycle Bin",     activeNav == "recycle", () => Case01DesktopOS.Instance?.OpenApp("recycle"));
+
+            RectTransform mainList = MakePanel(bodyObj.transform, "ExplorerMainList", Case01Palette.WebWhite, false, false);
+            LayoutElement mlLe = mainList.gameObject.AddComponent<LayoutElement>();
+            mlLe.flexibleWidth = 1f; mlLe.minWidth = 300f;
+            VerticalLayoutGroup mlLay = mainList.gameObject.AddComponent<VerticalLayoutGroup>();
+            mlLay.padding = new RectOffset(20, 20, 14, 16); mlLay.spacing = 6;
+            mlLay.childControlWidth = true; mlLay.childForceExpandWidth = true;
+            mlLay.childControlHeight = false; mlLay.childForceExpandHeight = false;
+
+            return mainList;
+        }
+
+        private void AddExplorerNavItem(Transform parent, string label, bool active, UnityEngine.Events.UnityAction onClick)
+        {
+            Color bg = active ? new Color(0.84f, 0.91f, 0.97f, 1f) : Color.clear;
+            Color txtCol = active ? new Color(0.08f, 0.28f, 0.46f, 1f) : Case01Palette.WebInk;
+            Button btn = MakeButton(parent, "Nav_" + label, label, bg, txtCol, 14, onClick);
+            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
+            Text t = btn.GetComponentInChildren<Text>();
+            t.alignment = TextAnchor.MiddleLeft;
+            t.fontStyle = active ? FontStyle.Bold : FontStyle.Normal;
+        }
+
+        private void AddExplorerColumnHeader(Transform parent)
+        {
+            RectTransform hdr = MakePanel(parent, "ColHdr", new Color(0.97f, 0.98f, 0.99f, 1f), false, false);
+            hdr.sizeDelta = new Vector2(0f, 32f);
+            HorizontalLayoutGroup hl = hdr.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.padding = new RectOffset(14, 14, 4, 4); hl.spacing = 12;
+            hl.childControlWidth = true; hl.childForceExpandWidth = false;
+            hl.childControlHeight = true; hl.childForceExpandHeight = true;
+
+            Color c = new Color(0.42f, 0.48f, 0.56f, 1f);
+            Text n = MakeText(hdr, "HName", "Name", 12, c, TextAnchor.MiddleLeft, true);
+            n.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            Text tp = MakeText(hdr, "HType", "Type", 12, c, TextAnchor.MiddleLeft, true);
+            LayoutElement tpLe = tp.gameObject.AddComponent<LayoutElement>(); tpLe.minWidth = 190f; tpLe.preferredWidth = 190f; tpLe.flexibleWidth = 0f;
+            Text md = MakeText(hdr, "HMod", "Modified", 12, c, TextAnchor.MiddleLeft, true);
+            LayoutElement mdLe = md.gameObject.AddComponent<LayoutElement>(); mdLe.minWidth = 130f; mdLe.preferredWidth = 130f; mdLe.flexibleWidth = 0f;
+            Text sz = MakeText(hdr, "HSize", "Status", 12, c, TextAnchor.MiddleRight, true);
+            LayoutElement szLe = sz.gameObject.AddComponent<LayoutElement>(); szLe.minWidth = 90f; szLe.preferredWidth = 90f; szLe.flexibleWidth = 0f;
+        }
+
+        private void AddExplorerFileRow(Transform parent, string iconId, Color badgeCol, string fileName, string fileType, string modified, string status, UnityEngine.Events.UnityAction onClick)
+        {
+            RectTransform rt = MakePanel(parent, "FileRow_" + fileName, Case01Palette.WebWhite, onClick != null, true);
+            rt.sizeDelta = new Vector2(0f, 54f);
             Outline ol = rt.gameObject.AddComponent<Outline>();
-            ol.effectColor = Case01Palette.WebBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
-            Button b = rt.gameObject.AddComponent<Button>();
-            b.targetGraphic = rt.GetComponent<Image>();
-            b.onClick.AddListener(onClick);
-            rt.gameObject.AddComponent<UIHoverFX>().Configure(1.015f);
+            ol.effectColor = new Color(0.90f, 0.92f, 0.95f, 1f); ol.effectDistance = new Vector2(1f, -1f);
+
+            if (onClick != null)
+            {
+                Button b = rt.gameObject.AddComponent<Button>();
+                b.targetGraphic = rt.GetComponent<Image>();
+                ColorBlock cb = b.colors;
+                cb.highlightedColor = new Color(0.91f, 0.96f, 1f, 1f);
+                cb.pressedColor = new Color(0.84f, 0.92f, 0.99f, 1f);
+                b.colors = cb;
+                b.onClick.AddListener(onClick);
+            }
 
             HorizontalLayoutGroup hl = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hl.padding = new RectOffset(20, 20, 10, 10); hl.spacing = 16;
-            hl.childControlWidth = false; hl.childForceExpandWidth = false;
+            hl.padding = new RectOffset(14, 14, 8, 8); hl.spacing = 12;
+            hl.childControlWidth = true; hl.childForceExpandWidth = false;
             hl.childControlHeight = false; hl.childForceExpandHeight = false;
             hl.childAlignment = TextAnchor.MiddleLeft;
-            Case01IconLibrary.AttachIcon(rt, iconId, 32f, Case01Palette.WebBlue);
-            Text t = MakeText(rt, "Lbl", label, Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
-            t.GetComponent<RectTransform>().sizeDelta = new Vector2(1200f, 44f);
+
+            RectTransform icTile = MakePanel(rt, "IcTile", badgeCol, false, true);
+            icTile.sizeDelta = new Vector2(32f, 32f);
+            LayoutElement itLe = icTile.gameObject.AddComponent<LayoutElement>();
+            itLe.minWidth = 32f; itLe.preferredWidth = 32f; itLe.flexibleWidth = 0f; itLe.minHeight = 32f; itLe.preferredHeight = 32f;
+            Image ic = Case01IconLibrary.AttachIcon(icTile, iconId, 20f, Color.white);
+            ic.rectTransform.anchorMin = new Vector2(0.5f, 0.5f); ic.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            ic.rectTransform.anchoredPosition = Vector2.zero;
+
+            Text tName = MakeText(rt, "FName", fileName, 15, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
+            tName.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
+            tName.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            Text tType = MakeText(rt, "FType", fileType, 13, new Color(0.38f, 0.44f, 0.52f, 1f), TextAnchor.MiddleLeft, false);
+            tType.GetComponent<RectTransform>().sizeDelta = new Vector2(190f, 36f);
+            LayoutElement ttLe = tType.gameObject.AddComponent<LayoutElement>(); ttLe.minWidth = 190f; ttLe.preferredWidth = 190f; ttLe.flexibleWidth = 0f;
+
+            Text tMod = MakeText(rt, "FMod", modified, 13, new Color(0.44f, 0.50f, 0.58f, 1f), TextAnchor.MiddleLeft, false);
+            tMod.GetComponent<RectTransform>().sizeDelta = new Vector2(130f, 36f);
+            LayoutElement tmLe = tMod.gameObject.AddComponent<LayoutElement>(); tmLe.minWidth = 130f; tmLe.preferredWidth = 130f; tmLe.flexibleWidth = 0f;
+
+            Text tStat = MakeText(rt, "FStat", status, 13, new Color(0.24f, 0.44f, 0.64f, 1f), TextAnchor.MiddleRight, true);
+            tStat.GetComponent<RectTransform>().sizeDelta = new Vector2(90f, 36f);
+            LayoutElement tsLe = tStat.gameObject.AddComponent<LayoutElement>(); tsLe.minWidth = 90f; tsLe.preferredWidth = 90f; tsLe.flexibleWidth = 0f;
         }
 
+        // ================= ADOBE / CHROME STYLE PDF VIEWER =================
         private void BuildPolicyApp(Transform parent)
         {
-            RectTransform root = MakePanel(parent, "PolicyRoot", Case01Palette.WebWhite, false, false);
+            RectTransform root = MakePanel(parent, "PolicyRoot", new Color(0.22f, 0.24f, 0.29f, 1f), false, false);
             SetFill(root, 0f, 0f);
             VerticalLayoutGroup v = root.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(28, 28, 24, 24);
+            v.spacing = 0;
             v.childControlWidth = true; v.childForceExpandWidth = true;
-            v.childControlHeight = true; v.childForceExpandHeight = true;
+            v.childControlHeight = true; v.childForceExpandHeight = false;
 
-            RectTransform content = MakeScrollArea(root, "PolicyScroll", new Color(0f, 0f, 0f, 0f), false, out _);
+            // Dark PDF Reader Toolbar
+            RectTransform bar = MakePanel(root, "PdfToolbar", new Color(0.15f, 0.17f, 0.21f, 1f), false, false);
+            LayoutElement bLe = bar.gameObject.AddComponent<LayoutElement>();
+            bLe.preferredHeight = 46f; bLe.minHeight = 46f; bLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup bLay = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            bLay.padding = new RectOffset(18, 18, 6, 6); bLay.spacing = 12;
+            bLay.childControlWidth = true; bLay.childForceExpandWidth = false;
+            bLay.childControlHeight = true; bLay.childForceExpandHeight = true;
+
+            Button backBrowserBtn = MakeButton(bar, "PdfBackBrowser", "←  Back to Browser", new Color(0.18f, 0.34f, 0.56f, 1f), Color.white, 13, () =>
+            {
+                Case01DesktopOS.Instance?.OpenApp("browser");
+            });
+            LayoutElement bbLe = backBrowserBtn.gameObject.AddComponent<LayoutElement>();
+            bbLe.minWidth = 164f; bbLe.preferredWidth = 164f; bbLe.flexibleWidth = 0f;
+
+            RectTransform pdfTag = MakePanel(bar, "PdfBadge", Case01Palette.AlertCrimson, false, true);
+            LayoutElement ptLe = pdfTag.gameObject.AddComponent<LayoutElement>();
+            ptLe.minWidth = 42f; ptLe.preferredWidth = 42f; ptLe.flexibleWidth = 0f;
+            Text ptTxt = MakeText(pdfTag, "PT", "PDF", 12, Color.white, TextAnchor.MiddleCenter, true);
+            SetFill(ptTxt.GetComponent<RectTransform>(), 2f, 2f);
+
+            Text docName = MakeText(bar, "DocName", "VitaPulse_Privacy_Policy_v4.2.pdf", 14, Color.white, TextAnchor.MiddleLeft, true);
+            docName.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            Text pageCtrl = MakeText(bar, "PageCtrl", "Page  1 / 1     |     −   100%   +     |     Read-Only Official Copy", 13, new Color(0.76f, 0.80f, 0.86f, 1f), TextAnchor.MiddleRight, false);
+            LayoutElement pcLe = pageCtrl.gameObject.AddComponent<LayoutElement>();
+            pcLe.minWidth = 380f; pcLe.preferredWidth = 400f; pcLe.flexibleWidth = 0f;
+
+            // Scrollable Dark Desk + Centered A4 Paper Sheet
+            RectTransform content = MakeScrollArea(root, "PolicyScroll", new Color(0.22f, 0.24f, 0.29f, 1f), false, out _);
             VerticalLayoutGroup cLay = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            cLay.padding = new RectOffset(14, 14, 10, 14);
+            cLay.padding = new RectOffset(140, 140, 28, 36);
             cLay.childControlWidth = true; cLay.childForceExpandWidth = true;
             cLay.childControlHeight = true; cLay.childForceExpandHeight = false;
 
-            MakeText(content, "Txt",
-                "<b>VITAPULSE HEALTH S.R.L. — OFFICIAL PRIVACY POLICY (v4.2)</b>\n" +
-                "<color=#64748B>Effective Date: October 2026  •  Milan, Italy  •  Supersedes v1.0 (2022)</color>\n\n" +
-                "<b>Section 4.2 — Third-Party Partners:</b>\n" +
-                "\"Some anonymized telemetry and diagnostic data may be shared with third-party partners to operate and improve services.\"\n" +
-                "<i>Investigator Note: Vague regarding partner identities (valid privacy concern), but does NOT prove secret sales of all medical records.</i>\n\n" +
-                "<b>Section 5.1 — User Data Rights:</b>\n" +
-                "\"Users may export or permanently delete their sleep and symptom diary records at any time.\"",
-                Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
+            RectTransform a4Sheet = MakePanel(content, "A4DocumentSheet", Case01Palette.WebWhite, false, false);
+            Outline a4Ol = a4Sheet.gameObject.AddComponent<Outline>();
+            a4Ol.effectColor = new Color(0f, 0f, 0f, 0.35f); a4Ol.effectDistance = new Vector2(3f, -4f);
+            VerticalLayoutGroup sheetLay = a4Sheet.gameObject.AddComponent<VerticalLayoutGroup>();
+            sheetLay.padding = new RectOffset(48, 48, 40, 44); sheetLay.spacing = 14;
+            sheetLay.childControlWidth = true; sheetLay.childForceExpandWidth = true;
+            sheetLay.childControlHeight = true; sheetLay.childForceExpandHeight = false;
+
+            Text letterhead = MakeText(a4Sheet, "Letterhead",
+                "VITAPULSE HEALTH S.R.L.  •  LEGAL & COMPLIANCE DIVISION\n<size=13><color=#64748B>Via Brera 28, Milan, Italy  |  Document Ref: VP-PRIV-4.2-2026</color></size>",
+                18, new Color(0.08f, 0.24f, 0.36f, 1f), TextAnchor.UpperLeft, true);
+            letterhead.lineSpacing = 1.25f;
+
+            RectTransform hDiv = MakePanel(a4Sheet, "HDiv", new Color(0.14f, 0.44f, 0.56f, 1f), false, false);
+            LayoutElement hdLe = hDiv.gameObject.AddComponent<LayoutElement>();
+            hdLe.preferredHeight = 3f; hdLe.minHeight = 3f; hdLe.flexibleHeight = 0f;
+
+            Text bodyTxt = MakeText(a4Sheet, "Txt",
+                "<b>OFFICIAL PRIVACY POLICY (VERSION 4.2)</b>\n" +
+                "<color=#64748B>Effective Date: October 2026  •  Supersedes Version 1.0 (2022)</color>\n\n" +
+                "<b>Section 4.2 — Third-Party Partners & Telemetry:</b>\n" +
+                "\"Some anonymized telemetry and diagnostic data may be shared with third-party partners to operate and improve services.\"\n\n" +
+                "<color=#1B6B4D><i>[DHIO Analyst Highlight]: Wording is vague regarding partner identities (valid privacy concern), but does NOT establish secret sales of all medical records.</i></color>\n\n" +
+                "<b>Section 5.1 — User Data Rights (GDPR):</b>\n" +
+                "\"Users may export or permanently delete their sleep and symptom diary records at any time through account settings.\"",
+                16, new Color(0.14f, 0.18f, 0.24f, 1f), TextAnchor.UpperLeft, false);
+            bodyTxt.lineSpacing = 1.32f;
         }
 
+        // ================= WINDOWS 11 NOTEPAD =================
         private void BuildNotesApp(Transform parent)
         {
-            RectTransform root = MakePanel(parent, "NotesRoot", new Color(0.99f, 0.98f, 0.94f, 1f), false, false);
+            RectTransform root = MakePanel(parent, "NotesRoot", Case01Palette.WebWhite, false, false);
             SetFill(root, 0f, 0f);
             VerticalLayoutGroup v = root.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(24, 24, 20, 20);
+            v.spacing = 0;
             v.childControlWidth = true; v.childForceExpandWidth = true;
-            v.childControlHeight = true; v.childForceExpandHeight = true;
+            v.childControlHeight = true; v.childForceExpandHeight = false;
 
-            RectTransform content = MakeScrollArea(root, "NotesScroll", new Color(0f, 0f, 0f, 0f), false, out notesScrollRect);
+            // Notepad Tab Strip
+            RectTransform tabBar = MakePanel(root, "NotepadTabs", new Color(0.91f, 0.93f, 0.96f, 1f), false, false);
+            LayoutElement tbLe = tabBar.gameObject.AddComponent<LayoutElement>();
+            tbLe.preferredHeight = 36f; tbLe.minHeight = 36f; tbLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup tbLay = tabBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            tbLay.padding = new RectOffset(10, 10, 5, 0); tbLay.spacing = 6;
+            tbLay.childControlWidth = true; tbLay.childForceExpandWidth = false;
+            tbLay.childControlHeight = true; tbLay.childForceExpandHeight = true;
+
+            RectTransform activeTab = MakePanel(tabBar, "Tab_Notes", Case01Palette.WebWhite, false, true);
+            LayoutElement atLe = activeTab.gameObject.AddComponent<LayoutElement>();
+            atLe.minWidth = 200f; atLe.preferredWidth = 210f; atLe.flexibleWidth = 0f;
+            Text atTxt = MakeText(activeTab, "TabLbl", "📝  CaseNotes.txt          ×", 13, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
+            SetFill(atTxt.GetComponent<RectTransform>(), 12f, 2f);
+
+            // Classic File / Edit / View Menu Bar
+            RectTransform menuBar = MakePanel(root, "NotepadMenu", new Color(0.97f, 0.98f, 0.99f, 1f), false, false);
+            LayoutElement mbLe = menuBar.gameObject.AddComponent<LayoutElement>();
+            mbLe.preferredHeight = 30f; mbLe.minHeight = 30f; mbLe.flexibleHeight = 0f;
+            Text menuTxt = MakeText(menuBar, "MenuTxt", "File       Edit       View       Format", 13, new Color(0.24f, 0.28f, 0.34f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(menuTxt.GetComponent<RectTransform>(), 16f, 2f);
+
+            RectTransform mDiv = MakePanel(root, "MDiv", Case01Palette.WebBorder, false, false);
+            LayoutElement mdLe = mDiv.gameObject.AddComponent<LayoutElement>();
+            mdLe.preferredHeight = 1f; mdLe.minHeight = 1f; mdLe.flexibleHeight = 0f;
+
+            // Main Monospace Text Area
+            RectTransform content = MakeScrollArea(root, "NotesScroll", new Color(0.995f, 0.995f, 0.985f, 1f), false, out notesScrollRect);
             VerticalLayoutGroup cLay = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            cLay.padding = new RectOffset(14, 14, 10, 14);
+            cLay.padding = new RectOffset(28, 28, 20, 20);
             cLay.childControlWidth = true; cLay.childForceExpandWidth = true;
             cLay.childControlHeight = true; cLay.childForceExpandHeight = false;
 
-            notesText = MakeText(content, "NotesTxt", "", Case01Palette.FontBody, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
+            notesText = MakeText(content, "NotesTxt", "", 15, new Color(0.12f, 0.15f, 0.20f, 1f), TextAnchor.UpperLeft, false);
+            notesText.lineSpacing = 1.32f;
             if (monoFont != null) notesText.font = monoFont;
+
+            // Bottom Notepad Status Bar
+            RectTransform statusBar = MakePanel(root, "NotepadStatus", new Color(0.94f, 0.96f, 0.98f, 1f), false, false);
+            LayoutElement sbLe = statusBar.gameObject.AddComponent<LayoutElement>();
+            sbLe.preferredHeight = 28f; sbLe.minHeight = 28f; sbLe.flexibleHeight = 0f;
+            Text stTxt = MakeText(statusBar, "StTxt", "Auto-saved (Live Log)     |     100%     |     Windows (CRLF)     |     UTF-8", 12, new Color(0.40f, 0.46f, 0.54f, 1f), TextAnchor.MiddleRight, false);
+            SetFill(stTxt.GetComponent<RectTransform>(), 16f, 2f);
         }
 
         private void RefreshNotesUI()
@@ -668,37 +1134,46 @@ namespace HealthFiles
 
         private void BuildRecycleApp(Transform parent)
         {
-            RectTransform root = MakePanel(parent, "RecycleRoot", Case01Palette.WebSurface, false, false);
-            SetFill(root, 0f, 0f);
-            VerticalLayoutGroup vLay = root.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(36, 36, 30, 30); vLay.spacing = 20;
-            vLay.childControlWidth = true; vLay.childForceExpandWidth = false;
-            vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
+            RectTransform listArea = BuildExplorerShell(parent, "RecycleRoot", "This PC   ›   Recycle Bin", activeNav: "recycle", out RectTransform cmdBar);
 
-            recycleText = MakeText(root, "RecTxt", "", Case01Palette.FontField, Case01Palette.WebInk, TextAnchor.UpperLeft, false);
-            recycleText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 420f);
-            recycleText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            // Show Windows 11 Recycle Bin Command Bar with "Empty Recycle Bin"
+            cmdBar.gameObject.SetActive(true);
+            LayoutElement cbLe = cmdBar.GetComponent<LayoutElement>();
+            cbLe.preferredHeight = 46f; cbLe.minHeight = 46f;
+            HorizontalLayoutGroup cbLay = cmdBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            cbLay.padding = new RectOffset(16, 16, 6, 6); cbLay.spacing = 12;
+            cbLay.childControlWidth = false; cbLay.childForceExpandWidth = false;
+            cbLay.childControlHeight = true; cbLay.childForceExpandHeight = true;
 
-            emptyRecycleBtn = MakeButton(root, "EmptyBtn", "Empty Recycle Bin", Case01Palette.AlertCrimson, Color.white, Case01Palette.FontBody, () =>
+            emptyRecycleBtn = MakeButton(cmdBar, "EmptyBtn", "🗑   Empty Recycle Bin", Case01Palette.AlertCrimson, Color.white, 13, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.7f);
                 recycleEmptied = true;
                 RefreshRecycleUI();
             });
-            emptyRecycleBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
-            LayoutElement ebLe = emptyRecycleBtn.gameObject.AddComponent<LayoutElement>();
-            ebLe.minWidth = 320f; ebLe.preferredWidth = 320f; ebLe.flexibleWidth = 0f;
+            emptyRecycleBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(210f, 32f);
+
+            recycleListParent = listArea;
+            RefreshRecycleUI();
         }
 
         private void RefreshRecycleUI()
         {
-            if (recycleText == null) return;
-            recycleText.text = recycleEmptied
-                ? "<b>Recycle Bin is empty.</b>\n\nAll old administrative drafts cleared."
-                : "<b>RECYCLE BIN — DELETED WORKSTATION FILES:</b>\n\n" +
-                  "•  <b>Transfer_Request_Floor3.docx</b>  — Deleted by Previous Specialist\n" +
-                  "•  <b>Ferretti_Executive_Chair_Invoice_€2400.pdf</b>  — Deleted by Dir. Ferretti\n" +
-                  "•  <b>Firewall_Upgrade_Rejection_Memo.eml</b>  — \"Not in this quarter's budget.\"";
+            if (recycleListParent == null) return;
+            for (int i = recycleListParent.childCount - 1; i >= 0; i--) Destroy(recycleListParent.GetChild(i).gameObject);
+
+            if (recycleEmptied)
+            {
+                recycleText = MakeText(recycleListParent, "RecEmpty", "<b>This folder is empty.</b>\n\nAll deleted administrative drafts have been permanently cleared.", 15, new Color(0.42f, 0.48f, 0.56f, 1f), TextAnchor.MiddleCenter, false);
+                recycleText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 140f);
+            }
+            else
+            {
+                AddExplorerColumnHeader(recycleListParent);
+                AddExplorerFileRow(recycleListParent, "notes",  new Color(0.24f, 0.48f, 0.72f, 1f), "Transfer_Request_Floor3.docx",               "Deleted by Prev. Specialist", "Nov 18", "24 KB",  null);
+                AddExplorerFileRow(recycleListParent, "policy", new Color(0.76f, 0.24f, 0.26f, 1f), "Ferretti_Executive_Chair_Invoice_€2400.pdf", "Deleted by Dir. Ferretti",    "Nov 21", "118 KB", null);
+                AddExplorerFileRow(recycleListParent, "mail",   new Color(0.14f, 0.56f, 0.46f, 1f), "Firewall_Upgrade_Rejection_Memo.eml",        "\"Not in this quarter's budget.\"", "Nov 24", "12 KB",  null);
+            }
             if (emptyRecycleBtn != null) emptyRecycleBtn.interactable = !recycleEmptied;
         }
 

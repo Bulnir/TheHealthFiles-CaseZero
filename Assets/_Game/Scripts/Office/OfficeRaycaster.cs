@@ -50,7 +50,7 @@ namespace HealthFiles
             if (Physics.Raycast(ray, out RaycastHit hit, maxInteractDistance))
             {
                 InteractableObject candidate = hit.collider.GetComponentInParent<InteractableObject>();
-                if (candidate != null && IsAllowedAtCurrentViewpoint(candidate))
+                if (candidate != null && candidate.interactionEnabled && IsAllowedAtCurrentViewpoint(candidate))
                 {
                     hitObj = candidate;
                 }
@@ -86,7 +86,10 @@ namespace HealthFiles
         {
             if (string.IsNullOrEmpty(obj.requiredViewpointId)) return true;
             if (CameraViewpointController.Instance == null) return true;
-            return CameraViewpointController.Instance.CurrentViewpointId == obj.requiredViewpointId;
+            string vp = CameraViewpointController.Instance.CurrentViewpointId;
+            if (obj.interactableId == "desk_computer" && (vp == "Desk" || vp == "PCBack"))
+                return true;
+            return vp == obj.requiredViewpointId;
         }
 
         private void ClearHover()
