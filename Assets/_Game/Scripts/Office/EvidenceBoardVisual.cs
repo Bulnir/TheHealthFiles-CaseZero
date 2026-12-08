@@ -12,6 +12,8 @@ namespace HealthFiles
     /// </summary>
     public class EvidenceBoardVisual : MonoBehaviour
     {
+        public static EvidenceBoardVisual Instance { get; private set; }
+
         // Board native front is -Z (rotated -90 around Y on left wall so -Z faces +X into the room)
         private static readonly Vector3 HubPinLocalPos = new Vector3(0f, 0.56f, -0.068f);
 
@@ -28,6 +30,8 @@ namespace HealthFiles
         };
 
         private readonly HashSet<string> pinnedIds = new HashSet<string>();
+        private readonly Dictionary<string, Vector3> cardPinPositions = new Dictionary<string, Vector3>();
+        private readonly HashSet<string> linkedPairs = new HashSet<string>();
         private int nextSlot;
         private Font uiFont;
         private Shader litShader;
@@ -35,6 +39,7 @@ namespace HealthFiles
 
         private void Awake()
         {
+            Instance = this;
             uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
         }
@@ -156,18 +161,42 @@ namespace HealthFiles
 
         private void HandleEvidenceCollected(EvidenceItem item)
         {
-            if (item == null || item.id == "manual_guide" || pinnedIds.Contains(item.id))
+            if (item == null || item.id == "manual_guide" || item.id == "practice_verified" || pinnedIds.Contains(item.id))
                 return;
 
             pinnedIds.Add(item.id);
             SpawnPinnedNote(item);
         }
 
+        /// <summary>Strings a taut 3D red yarn link directly between two pinned evidence cards (e.g. policy_42 & affiliate_link).</summary>
+        public void LinkEvidenceCards(string idA, string idB)
+        {
+            if (string.IsNullOrEmpty(idA) || string.IsNullOrEmpty(idB)) return;
+            string pairKey = string.CompareOrdinal(idA, idB) < 0 ? $"{idA}|{idB}" : $"{idB}|{idA}";
+            if (linkedPairs.Contains(pairKey)) return;
+            if (!cardPinPositions.TryGetValue(idA, out Vector3 pinA) ||
+                !cardPinPositions.TryGetValue(idB, out Vector3 pinB))
+            {
+                return;
+            }
+            linkedPairs.Add(pairKey);
+            CreateRedString(pinA, pinB, $"Link_{idA}_{idB}");
+        }
+
         private void SpawnPinnedNote(EvidenceItem item)
         {
             if (pinSlots == null || pinSlots.Length == 0) return;
-            Vector3 localPos = pinSlots[nextSlot % pinSlots.Length];
-            nextSlot++;
+            Vector3 localPos;
+            // Pin policy_42 and affiliate_link side by side on the top row (Day 1 continuity spec)
+            if (item.id == "policy_42")
+                localPos = new Vector3(-0.34f, 0.86f, -0.055f);
+            else if (item.id == "affiliate_link")
+                localPos = new Vector3(0.34f, 0.86f, -0.055f);
+            else
+            {
+                localPos = pinSlots[nextSlot % pinSlots.Length];
+                nextSlot++;
+            }
 
             Color noteColor = item.caseOwner switch
             {
@@ -191,6 +220,8 @@ namespace HealthFiles
                 Random.Range(-4.5f, 4.5f),
                 addPin: true
             );
+
+            cardPinPositions[item.id] = cardPinPos;
 
             // Connect this clue's red pushpin to the central VitaPulse hub with taut 3D red detective yarn!
             CreateRedString(HubPinLocalPos, cardPinPos, $"String_{item.id}");

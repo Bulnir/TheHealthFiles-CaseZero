@@ -98,5 +98,65 @@
     "summary": "Omits the document's date and context and inserts approval wording absent from the original official portal page.",
     "dhliDomain": "Reliability",
     "usedOnFinalBoard": true
+  },
+  {
+    "id": "practice_verified",
+    "title": "Practice File 1 - Verified",
+    "caseOwner": "prologue",
+    "claim": "File 1 is a reliable source and can be stamped Verified.",
+    "source": "Day 0 practice file (Top drawer)",
+    "summary": "Tutorial only: the player checks File 1 against the manual rules (Source, Evidence, Context) and stamps it Verified. It is not used on the Day 4 board.",
+    "dhliDomain": "Reliability",
+    "usedOnFinalBoard": false
+  },
+  {
+    "id": "affiliate_link",
+    "title": "NovaSleep SAFE20 Affiliate Banner",
+    "caseOwner": "alex",
+    "claim": "The anonymous blog has no commercial interest in what it says about VitaPulse.",
+    "source": "NovaSleep SAFE20 banner on the anonymous blog (Office Computer)",
+    "summary": "The blog's sidebar carries a NovaSleep SAFE20 affiliate banner, so it earns money from a company. This does not prove the blog wrong, but it is not as independent as it presents itself. Day 4 connection D.",
+    "dhliDomain": "Reliability",
+    "usedOnFinalBoard": true
+  },
+  {
+    "id": "archive_warning_2024",
+    "title": "2024 Warning Letter - Hidden Paid Posts",
+    "caseOwner": "sofia",
+    "claim": "The influencer's promotions are honest and not paid.",
+    "source": "2024 MDHA warning letter (Archive Drawer C)",
+    "summary": "A 2024 warning letter to the influencer for hidden paid posts. It shows a past pattern of undisclosed promotion; it is background about the source, not proof about this video alone. Day 4 connection B.",
+    "dhliDomain": "Reliability",
+    "usedOnFinalBoard": true
+  },
+  {
+    "id": "search_ads",
+    "title": "Luca's Search Results - Two Ads",
+    "caseOwner": "luca",
+    "claim": "The scary results in Luca's search show his sleep score means he is at high risk.",
+    "source": "Luca's search results at Caffe Aurora (Premium Heart Check and NovaSleep SAFE20 ads)",
+    "summary": "Two of the top search results are paid ads, not health information. Sponsored results are placed to sell, so they cannot be used as evidence of risk. Day 4 connection D.",
+    "dhliDomain": "Navigation",
+    "usedOnFinalBoard": true
+  },
+  {
+    "id": "portal_verified",
+    "title": "Official Portal Verified",
+    "caseOwner": "daniel",
+    "claim": "The link Daniel found leads to the official health portal.",
+    "source": "Address check with the official directory and certificate (Day 3)",
+    "summary": "Checking the official directory, the exact address and padlock, and the date and wording shows which portal is real. These three checks are what Daniel repeats in the teach-back.",
+    "dhliDomain": "Navigation",
+    "usedOnFinalBoard": false
+  },
+  {
+    "id": "forward_chain",
+    "title": "Marta's Forwarded Message - Chain Traced",
+    "caseOwner": "marta",
+    "claim": "The health message Marta forwarded came from a trusted source.",
+    "source": "Marta's forwarded message traced via Rita, Medora Mums and VP Ambassador #114 (Caffe Aurora)",
+    "summary": "Tracing the forward back through the group chain shows where it began: a VP Ambassador account, not a health authority. Day 4 connection D.",
+    "dhliDomain": "Reliability",
+    "usedOnFinalBoard": true
   }
 ]

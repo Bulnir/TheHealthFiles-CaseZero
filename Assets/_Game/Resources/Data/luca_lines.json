@@ -1,0 +1,177 @@
+[
+  {
+    "npc": "luca",
+    "line_type": "intro",
+    "mode": "",
+    "text": "My VitaPulse app said my sleep risk is 82, high. I looked it up on the internet; now I'm really scared it means heart failure.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "intro",
+    "mode": "",
+    "text": "I'm sitting here in the cafe; my VitaPulse app gave me a sleep risk score of 82, high. I looked it up and now I'm freaking out it could mean heart failure.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "Sorry, I kept clicking because I was looking for something scary. I didn't notice those were just ads at the top.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I kept searching until I found something scary, and then I clicked the top results without realizing they were just ads.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "Sorry, I kept clicking on everything hoping it would help. Didn't realize the top results were just ads.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "Sorry, I didn't realize those were ads at the top. I was too focused on finding something scary.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "Sorry, I just clicked the first results I found without even reading them carefully.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "Sorry, I just looked at the first results I saw and clicked. I should have double-checked.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I just clicked the first results I found. Apologies, my trust in numbers made me do it.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "Sorry, I just clicked the first result I saw.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "wrong_answer",
+    "mode": "guided",
+    "text": "Sorry, I didn't notice that. What should I be looking for in a result?",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "wrong_answer",
+    "mode": "guided",
+    "text": "I'm sorry, I didn't double-check if everything was where it should be. It's still scary. Could you please tell me exactly what to look for?",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "Sorry, I'm still worried about my score.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "Sorry, I'm still nervous about it. Everything feels wrong.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "I'm relieved. I never checked whose money funded those results.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "Relieved, I should have double-checked who funded these results.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "Sorry, I was too trusting. Ads are always there.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "Sorry, I can't trust ads. I just wanted to check my health.",
+    "evidence_id": "search_ads"
+  },
+  {
+    "npc": "luca",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "Hey, just wanted to let you know. I saw my doctor today. Cancelled the Premium trial. Thanks.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "I cancelled the Premium trial. I saw my doctor. Thank you.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "I went to see the doctor today. Cancelled the Premium trial. Thanks a lot!",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "I'm sorry, but I'm still scared and keep checking my sleep score.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "I'm still scared. I keep checking my sleep score, I can't stop.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "I'm still scared, checking my sleep score over and over...",
+    "evidence_id": ""
+  },
+  {
+    "npc": "luca",
+    "line_type": "clue",
+    "mode": "",
+    "text": "Wait, is VitaPulse even approved to detect disease? Nobody ever told me that.",
+    "evidence_id": ""
+  }
+]

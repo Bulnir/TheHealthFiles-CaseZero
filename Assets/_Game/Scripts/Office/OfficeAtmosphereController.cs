@@ -133,7 +133,7 @@ namespace HealthFiles
                 ambienceSource.Play();
             }
 
-            SetOfficeCeilingLights(false, silent: true);
+            SetOfficeCeilingLights(true, silent: true);
             ApplyLightingForState(MissionManager.Instance != null ? MissionManager.Instance.CurrentState : MissionState.Prologue_SupervisorCall);
             if (MissionManager.Instance != null)
             {
@@ -226,7 +226,7 @@ namespace HealthFiles
         {
             currentDayProgress = 0f;
             darkWarningShown = false;
-            SetOfficeCeilingLights(false, silent: true);
+            SetOfficeCeilingLights(true, silent: true);
             EvaluateDaylightTargets(0f);
 
             if (sunLight != null)
@@ -278,12 +278,12 @@ namespace HealthFiles
                 float k = p / 0.45f;
                 targetSunRot = Quaternion.Slerp(Quaternion.Euler(42f, -126f, 0f), Quaternion.Euler(28f, -116f, 0f), k);
                 targetSunColor = Color.Lerp(new Color(1.00f, 0.97f, 0.90f), new Color(1.00f, 0.88f, 0.70f), k);
-                targetSunIntensity = Mathf.Lerp(1.15f, 0.92f, k);
+                targetSunIntensity = Mathf.Lerp(1.25f, 1.00f, k);
                 targetSkyBg = Color.Lerp(new Color(0.55f, 0.76f, 0.95f), new Color(0.58f, 0.72f, 0.88f), k);
-                targetAmbientSky = Color.Lerp(new Color(0.52f, 0.58f, 0.68f), new Color(0.46f, 0.48f, 0.54f), k);
-                targetAmbientEquator = Color.Lerp(new Color(0.40f, 0.42f, 0.46f), new Color(0.35f, 0.36f, 0.40f), k);
-                targetAmbientGround = Color.Lerp(new Color(0.22f, 0.20f, 0.18f), new Color(0.19f, 0.18f, 0.17f), k);
-                targetReflectionIntensity = Mathf.Lerp(0.85f, 0.72f, k);
+                targetAmbientSky = Color.Lerp(new Color(0.62f, 0.67f, 0.75f), new Color(0.52f, 0.54f, 0.60f), k);
+                targetAmbientEquator = Color.Lerp(new Color(0.48f, 0.50f, 0.54f), new Color(0.40f, 0.41f, 0.45f), k);
+                targetAmbientGround = Color.Lerp(new Color(0.28f, 0.26f, 0.23f), new Color(0.22f, 0.21f, 0.19f), k);
+                targetReflectionIntensity = Mathf.Lerp(0.92f, 0.78f, k);
             }
             else if (p < 0.72f)
             {
@@ -314,14 +314,15 @@ namespace HealthFiles
         private void UpdateAutomaticExternalLights(float p)
         {
             float dusk = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((p - 0.55f) / 0.22f));
-            float corrInt = Mathf.Lerp(0.40f, 5.2f, dusk);
-            float meetInt = Mathf.Lerp(0.60f, 8.5f, dusk);
+            // Keep corridor & Meeting Room 505 brightly and warmly lit from frame 1 (boost slightly further at dusk)
+            float corrInt = Mathf.Lerp(5.8f, 7.2f, dusk);
+            float meetInt = Mathf.Lerp(9.2f, 11.2f, dusk);
 
             if (corridorLightL != null) corridorLightL.intensity = corrInt;
             if (corridorLightR != null) corridorLightR.intensity = corrInt;
             if (meetingRoomLight != null) meetingRoomLight.intensity = meetInt;
 
-            Color extEmissive = Color.Lerp(new Color(0.16f, 0.16f, 0.14f), new Color(1.00f, 0.94f, 0.80f) * 1.35f, dusk);
+            Color extEmissive = Color.Lerp(new Color(0.96f, 0.94f, 0.88f) * 1.15f, new Color(1.00f, 0.94f, 0.80f) * 1.45f, dusk);
             foreach (Renderer r in extFixtureRenderers)
             {
                 if (r == null || r.sharedMaterial == null) continue;

@@ -103,6 +103,14 @@ namespace HealthFiles
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready)
                 ringNow = HealthFiles.WP4.SofiaCaseController.Instance != null && HealthFiles.WP4.SofiaCaseController.Instance.IsPhoneRinging;
 
+            // Day 0 (Monday Tutorial): ring only for Ferretti's Manual Pop Quiz and Final Call.
+            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsActive)
+            {
+                ringNow = Day0TutorialController.Instance.IsPhoneRinging;
+                blocked = MainMenuOverlay.IsActive ||
+                          (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen);
+            }
+
             if (!ringNow || blocked)
             {
                 transform.localRotation = baseRotation;

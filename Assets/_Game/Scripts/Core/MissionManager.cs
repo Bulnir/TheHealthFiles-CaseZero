@@ -16,6 +16,10 @@ namespace HealthFiles
         public MissionState CurrentState => currentState;
         public int CurrentDay { get; private set; } = 1;
         public bool HasCompletedDay1Commute { get; private set; }
+        public bool LastObjectionAdvancedRound { get; private set; }
+
+        private int alexObjectionRound = 1;
+        private int alexObjectionMistakes;
 
         public event Action<MissionState, string> OnMissionChanged;
         public event Action<string> OnStatusMessage;
@@ -40,7 +44,11 @@ namespace HealthFiles
             }
             Instance = this;
 
-            // Auto-bootstrap modular Case 01 systems so existing scenes work without manual prefab edits
+            // Auto-bootstrap modular Case 01 & shared cross-day systems so existing scenes work without manual prefab edits
+            if (GetComponent<CampaignStateManager>() == null) gameObject.AddComponent<CampaignStateManager>();
+            if (GetComponent<DayBriefingAndTvOverlay>() == null) gameObject.AddComponent<DayBriefingAndTvOverlay>();
+            if (GetComponent<Day0TutorialController>() == null) gameObject.AddComponent<Day0TutorialController>();
+            if (GetComponent<DirectorFerretti3D>() == null) gameObject.AddComponent<DirectorFerretti3D>();
             if (GetComponent<Case01PerformanceOptimizer>() == null) gameObject.AddComponent<Case01PerformanceOptimizer>();
             if (GetComponent<Case01AudioSynth>() == null) gameObject.AddComponent<Case01AudioSynth>();
             if (GetComponent<Case01ShiftManager>() == null) gameObject.AddComponent<Case01ShiftManager>();
@@ -81,6 +89,10 @@ namespace HealthFiles
             // WP4 (Sofia, Case 02): while Sofia's case runs, the desk phone, computer and manual open her steps.
             if (HealthFiles.WP4.SofiaCaseController.Instance != null &&
                 HealthFiles.WP4.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
+
+            // Day 0 (Monday Tutorial): while Day 0 orientation runs, intercept 3D clicks for tour/manual/quiz/File 1.
+            if (Day0TutorialController.Instance != null &&
+                Day0TutorialController.Instance.TryHandleInteractable(interactableId)) return;
 
             switch (interactableId)
             {
@@ -290,7 +302,9 @@ namespace HealthFiles
 
                 case MissionState.Alex_ObjectionCall:
                 {
-                    string prompt = "\"That blog proves VitaPulse is selling everyone's medical records!\"\n\nSelect the right evidence card below to challenge Alex's claim with OBJECTION!";
+                    string prompt = alexObjectionRound == 2
+                        ? "\"Fine, maybe the blog is anonymous — but why would a whistleblower lie? Money has nothing to do with it!\"\n\nPresent the evidence showing who profits from the panic blog (OBJECTION Round 2)!"
+                        : "\"That blog proves VitaPulse is selling everyone's medical records!\"\n\nSelect the right evidence card below to challenge Alex's claim with OBJECTION!";
                     OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092  [OBJECTION!]", "alex", prompt, true);
                     break;
                 }
@@ -327,6 +341,7 @@ namespace HealthFiles
             if (currentState == MissionState.Alex_FindHiddenLetter)
             {
                 EvidenceManager.Instance.AddEvidence("letter_alex");
+                CampaignStateManager.Instance?.CompleteObjective("d1_alex_call");
                 SoundManager.Instance?.Play("evidence_unlock", 0.75f);
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 12);
                 SetState(MissionState.Alex_InspectBlogAndPolicy);
@@ -382,12 +397,26 @@ namespace HealthFiles
             if (currentState == MissionState.Alex_PinPolicyClause)
             {
                 EvidenceManager.Instance.AddEvidence("policy_42");
+                bool hasBanner = EvidenceManager.Instance.HasEvidence("affiliate_link");
+                if (hasBanner)
+                {
+                    EvidenceBoardVisual.Instance?.LinkEvidenceCards("policy_42", "affiliate_link");
+                }
+                CampaignStateManager.Instance?.CompleteObjective("d1_board_pin");
+                if (CampaignStateManager.Instance != null && !CampaignStateManager.Instance.HasNpcOutcome("alex"))
+                {
+                    bool overtime = Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.IsInOvertime;
+                    CampaignStateManager.Instance.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
+                }
+
                 SoundManager.Instance?.Play("evidence_unlock", 0.85f);
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 12);
                 SetState(MissionState.Sofia_Ready);
                 OfficeWorldEnricher.Instance?.SetDoorBeaconActive(true);
                 OnCase01Completed?.Invoke();
-                NotifyStatus("Case 01 Complete! Section 4.2 pinned — Day 1 shift is over. Click the Glass Office Door to head home!");
+                NotifyStatus(hasBanner
+                    ? "Board Pinned! Section 4.2 & NovaSleep SAFE20 ad linked side by side (Open Question: Clickora?) — click the Glass Office Door for Evening TV!"
+                    : "Case 01 Complete! Section 4.2 pinned — Day 1 shift is over. Click the Glass Office Door for Evening TV!");
             }
             else if (currentState == MissionState.FinalBoard_Ready)
             {
@@ -417,10 +446,70 @@ namespace HealthFiles
             }
         }
 
+        public void BeginDay1FromDay0()
+        {
+            CurrentDay = 1;
+            HasCompletedDay1Commute = false;
+            CampaignStateManager.Instance?.SetActiveDay(1);
+            Day1IntroController.Instance?.ForceCompleteForReplayOrDay2();
+            OfficeAtmosphereController.Instance?.SetMorningDaylightImmediate();
+            OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
+
+            if (CameraViewpointController.Instance != null)
+            {
+                CameraViewpointController.Instance.ClearTemporaryOverridePose();
+                CameraViewpointController.Instance.JumpToViewpointImmediate("Desk");
+            }
+
+            var day1Goals = new (string id, string label)[]
+            {
+                ("d1_alex_call",   "Answer Alex Moretti's urgent call & find his hidden letter (Drawer B-02)"),
+                ("d1_audit_shift", "Complete the 3-wave VitaPulse website audit (9 files)"),
+                ("d1_banner",      "Collect the NovaSleep SAFE20 affiliate banner on Alex's blog"),
+                ("d1_objection",   "Answer Alex's objection with verified evidence"),
+                ("d1_board_pin",   "Pin Section 4.2 & NovaSleep SAFE20 ad side by side on the Evidence Board")
+            };
+
+            System.Action startDay1Shift = () =>
+            {
+                SetState(MissionState.Alex_AnswerFirstCall);
+                RingingPhoneEffect.Instance?.TriggerImmediateRing();
+                NotifyStatus("Day 1 Morning Briefing complete! Alex Moretti is calling on your Desk Phone (key 1).");
+            };
+
+            if (DayBriefingAndTvOverlay.Instance != null)
+            {
+                DayBriefingAndTvOverlay.Instance.ShowDayTitleCard(
+                    1,
+                    "Tuesday · Alex: The Hidden Letter",
+                    "DAY 1: ALEX MORETTI",
+                    () =>
+                    {
+                        DayBriefingAndTvOverlay.Instance.ShowMorningBriefing(
+                            1,
+                            "\"IS VITAPULSE SELLING YOUR DATA?\"",
+                            "\"Good morning, Specialist. Overnight, an anonymous exposé claiming VitaPulse sells all medical records went viral across Medora.\n\n" +
+                            "Alex Moretti is about to call Room 504 — he's angry and convinced the rumor is true. Audit all 9 incoming VitaPulse web claims, watch for fake pop-ups (IT's firewall is still thin), and don't miss any hidden ads on Alex's blog.\n\n" +
+                            "Remember: mistakes never end your shift, but they raise the Shared Rumor Meter and push you past 17:00 into overtime.\"",
+                            day1Goals,
+                            startDay1Shift,
+                            "RETURN TO ROOM 504  →");
+                    });
+            }
+            else
+            {
+                CampaignStateManager.Instance?.SetDayObjectives(1, day1Goals);
+                startDay1Shift();
+            }
+        }
+
         public void CompleteDay1CommuteToDay2()
         {
             HasCompletedDay1Commute = true;
             CurrentDay = 2;
+            Day0TutorialController.Instance?.ForceSkipDay0();
+            DayBriefingAndTvOverlay.Instance?.ForceClose();
+            CampaignStateManager.Instance?.SetActiveDay(2);
             Day1IntroController.Instance?.ForceCompleteForReplayOrDay2();
             OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
             OnMissionChanged?.Invoke(currentState, GetObjectiveText(currentState));
@@ -432,12 +521,30 @@ namespace HealthFiles
             PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 6);
         }
 
+        public bool CollectNovaSleepAffiliateBanner()
+        {
+            if (EvidenceManager.Instance == null) return false;
+            bool added = EvidenceManager.Instance.AddEvidence("affiliate_link");
+            CampaignStateManager.Instance?.CompleteObjective("d1_banner");
+            if (added)
+            {
+                SoundManager.Instance?.Play("evidence_unlock", 0.85f);
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 8);
+                Case01DesktopApps.Instance?.AppendCaseNote("BLOG SIDEBAR AD (affiliate_link): Anti-VitaPulse panic blog runs a NovaSleep SAFE20 sponsor banner (Clickora Ad Network).");
+                NotifyStatus("Collected 'affiliate_link': NovaSleep SAFE20 banner on Alex's blog! Pin it next to Section 4.2 later.");
+            }
+            return added;
+        }
+
         public void CompleteAlexBlogInspection()
         {
             if (currentState != MissionState.Alex_InspectBlogAndPolicy)
                 return;
 
+            alexObjectionRound = 1;
+            alexObjectionMistakes = 0;
             EvidenceManager.Instance.AddEvidence("blog_unverified");
+            CampaignStateManager.Instance?.CompleteObjective("d1_audit_shift");
             SoundManager.Instance?.Play("evidence_unlock", 0.85f);
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 15);
             SetState(MissionState.Alex_ObjectionCall);
@@ -450,30 +557,77 @@ namespace HealthFiles
         public bool TrySubmitObjection(string presentedEvidenceId, out string npcResponse, out string adaptiveHint)
         {
             adaptiveHint = string.Empty;
+            LastObjectionAdvancedRound = false;
 
             if (currentState == MissionState.Alex_ObjectionCall)
             {
-                if (presentedEvidenceId == "blog_unverified")
+                if (alexObjectionRound == 1)
                 {
-                    SoundManager.Instance?.Play("objection_sting", 0.9f);
-                    OnObjectionSplash?.Invoke("OBJECTION!");
-                    PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 20);
-                    string conceded = DialogueManager.Instance.GetLine("alex", "correct_answer");
-                    string clue = DialogueManager.Instance.GetLine("alex", "clue");
-                    npcResponse = $"Alex: \"{conceded}\"\n\nAlex: \"{clue}\"";
-                    SetState(MissionState.Alex_PinPolicyClause);
-                    NotifyStatus("OBJECTION succeeded! Now click the Cork Evidence Board (key 6) to pin Section 4.2.");
-                    return true;
+                    if (presentedEvidenceId == "blog_unverified")
+                    {
+                        SoundManager.Instance?.Play("objection_sting", 0.9f);
+                        OnObjectionSplash?.Invoke("OBJECTION!");
+                        PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 20);
+                        string conceded = DialogueManager.Instance.GetLine("alex", "correct_answer", randomize: true, evidenceId: "blog_unverified");
+
+                        if (EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("affiliate_link"))
+                        {
+                            alexObjectionRound = 2;
+                            LastObjectionAdvancedRound = true;
+                            npcResponse = $"Alex: \"{conceded}\"\n\nAlex: \"Wait — even if the blog is anonymous, why would someone make this up? It's not like they're making money off it!\"\n\n(Round 2: Present the NovaSleep SAFE20 ad evidence!)";
+                            NotifyStatus("Round 1 cleared! Now present the NovaSleep SAFE20 affiliate banner to show why the blog runs on panic!");
+                            return false; // Keep call open for Round 2
+                        }
+
+                        string clue = DialogueManager.Instance.GetLine("alex", "clue", randomize: true, evidenceId: "policy_42");
+                        npcResponse = $"Alex: \"{conceded}\"\n\nAlex: \"{clue}\"";
+                        bool overtime = Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.IsInOvertime;
+                        CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
+                        CampaignStateManager.Instance?.CompleteObjective("d1_objection");
+                        SetState(MissionState.Alex_PinPolicyClause);
+                        NotifyStatus("OBJECTION succeeded! Now click the Cork Evidence Board (key 6) to pin Section 4.2.");
+                        return true;
+                    }
+                    else
+                    {
+                        alexObjectionMistakes++;
+                        SoundManager.Instance?.Play("wrong_buzz", 0.75f);
+                        PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 10);
+                        CampaignStateManager.Instance?.AddRumor(6f, "Wrong Alex objection evidence");
+                        npcResponse = $"Alex: \"{DialogueManager.Instance.GetLine("alex", "wrong_answer", randomize: true)}\"";
+                        adaptiveHint = PersonalizationManager.Instance != null
+                            ? PersonalizationManager.Instance.GetAdaptiveHint(DhliDomain.Reliability)
+                            : "Check which card proves the blog has no reliable author or source.";
+                        return false;
+                    }
                 }
-                else
+                else // Round 2: affiliate_link reaction
                 {
-                    SoundManager.Instance?.Play("wrong_buzz", 0.75f);
-                    PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 10);
-                    npcResponse = $"Alex: \"{DialogueManager.Instance.GetLine("alex", "wrong_answer", randomize: true)}\"";
-                    adaptiveHint = PersonalizationManager.Instance != null
-                        ? PersonalizationManager.Instance.GetAdaptiveHint(DhliDomain.Reliability)
-                        : "Check which card proves the blog has no reliable author or source.";
-                    return false;
+                    if (presentedEvidenceId == "affiliate_link")
+                    {
+                        SoundManager.Instance?.Play("objection_sting", 0.9f);
+                        OnObjectionSplash?.Invoke("OBJECTION!");
+                        PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 12);
+                        string reaction = DialogueManager.Instance.GetLine("alex", "reaction_correct", randomize: true, evidenceId: "affiliate_link");
+                        string clue = DialogueManager.Instance.GetLine("alex", "clue", randomize: true, evidenceId: "policy_42");
+                        npcResponse = $"Alex: \"{reaction}\"\n\nAlex: \"{clue}\"";
+                        bool overtime = Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.IsInOvertime;
+                        CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
+                        CampaignStateManager.Instance?.CompleteObjective("d1_objection");
+                        SetState(MissionState.Alex_PinPolicyClause);
+                        NotifyStatus("Both OBJECTIONS succeeded! Click the Cork Evidence Board (key 6) to pin Section 4.2 & NovaSleep SAFE20 side by side.");
+                        return true;
+                    }
+                    else
+                    {
+                        alexObjectionMistakes++;
+                        SoundManager.Instance?.Play("wrong_buzz", 0.75f);
+                        PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 8);
+                        CampaignStateManager.Instance?.AddRumor(5f, "Wrong Alex Round 2 evidence");
+                        npcResponse = $"Alex: \"{DialogueManager.Instance.GetLine("alex", "reaction_wrong", randomize: true)}\"";
+                        adaptiveHint = "Tip: Present the NovaSleep SAFE20 Affiliate Banner you collected from the blog's sidebar!";
+                        return false;
+                    }
                 }
             }
 
@@ -491,6 +645,9 @@ namespace HealthFiles
         {
             CurrentDay = 1;
             HasCompletedDay1Commute = false;
+            Day0TutorialController.Instance?.ForceSkipDay0();
+            DayBriefingAndTvOverlay.Instance?.ForceClose();
+            CampaignStateManager.Instance?.SetActiveDay(1);
             Day1IntroController.Instance?.ForceCompleteForReplayOrDay2();
             OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
             SetState(MissionState.Alex_InspectBlogAndPolicy);

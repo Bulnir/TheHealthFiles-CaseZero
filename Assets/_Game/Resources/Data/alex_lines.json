@@ -2,49 +2,274 @@
   {
     "npc": "alex",
     "line_type": "intro",
-    "text": "VitaPulse is secretly selling our medical records! I found a blog that proves everything, and I already sent you the letter with the link.",
+    "mode": "",
+    "text": "The app is a scam. I heard from a blog that they're using us for their profit. It's sickening!",
     "evidence_id": "blog_unverified"
   },
   {
     "npc": "alex",
     "line_type": "intro",
-    "text": "I found out VitaPulse is just another scam trying to profit off people's fears. Check the letter I sent you—the blog proves it!",
+    "mode": "",
+    "text": "I know for sure now that VitaPulse is a scam. The blog said so. I can't trust any of this anymore.",
     "evidence_id": "blog_unverified"
   },
   {
     "npc": "alex",
     "line_type": "hint",
-    "text": "I don't know the author, but they're the only one saying things are true. Big sites just echo what the companies tell them to.",
+    "mode": "guided",
+    "text": "I didn't check who wrote it. It was just based on what I already believed.",
     "evidence_id": "blog_unverified"
   },
   {
     "npc": "alex",
     "line_type": "hint",
-    "text": "Sorry, no one knows who wrote that blog. I can't find any reliable information about where they get their sources from.",
+    "mode": "guided",
+    "text": "I didn't check who wrote it or verify the sources. It just matched what I already believed.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "It just agreed with my beliefs, that's why I trust it. I didn't compare it with any other source.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "Because it aligns with my existing beliefs and I didn't compare it with other sources.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I don't know who wrote it. It's the only one saying the truth.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I don't know who wrote that blog or where they got their information from, but I'm sticking with them.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I don't need to know who wrote it or where they got their information from. It's the only source I can trust right now.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "Institutions lie. I know better.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "Institutions lie. I won't be swayed by them.",
     "evidence_id": "blog_unverified"
   },
   {
     "npc": "alex",
     "line_type": "wrong_answer",
-    "text": "It confirms what I already knew; that document is irrelevant. My skepticism remains unshaken.",
+    "mode": "guided",
+    "text": "It's just hearsay from a blog. I don't know what counts as proof.",
     "evidence_id": ""
   },
   {
     "npc": "alex",
     "line_type": "wrong_answer",
-    "text": "I don't see how it relates to anything I've said before. Look closer at the blog I sent you.",
+    "mode": "guided",
+    "text": "It doesn't answer my point, but I'm not sure what would even count as proof for such a wild claim.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "wrong_answer",
+    "mode": "guided",
+    "text": "It doesn't matter if it has anything to do with my claim or not. I was convinced by a blog post, remember?",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "It doesn't pertain to my claims.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "Nothing to see here. Just another boring report.",
     "evidence_id": ""
   },
   {
     "npc": "alex",
     "line_type": "correct_answer",
-    "text": "Okay... the blog is thin. Still, I need to know about the third-party partners clause in their privacy policy.",
+    "mode": "guided",
+    "text": "Alright, the blog doesn't have an author or sources, and its headlines don't always match up with what they claim. But I'm still curious about that partnership stuff in the privacy policy.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "Alright, the blog doesn't have an author or sources, and its claims seem exaggerated. I don't know who wrote it, but I'm still interested in the partners clause in the privacy policy.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "Alright, the blog doesn't have a name or sources, and its headlines exaggerate things. I didn't check who wrote it either, but I still want to know about those partners clauses in the privacy policy.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "Understood, the blog lacks credibility. Yet, I'm curious about the partners clause in the privacy policy.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "Thin, I admit, but the partners clause needs attention. Let's see what it says.",
+    "evidence_id": "blog_unverified"
+  },
+  {
+    "npc": "alex",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "The blog is thin, but I still need details on the partners clause.",
     "evidence_id": "blog_unverified"
   },
   {
     "npc": "alex",
     "line_type": "clue",
-    "text": "The term \"third-party partners\" isn't clear to me either. They don't specify who or how they share this data—that's what bothers me.",
+    "mode": "",
+    "text": "They don't say who or how they share it either, which makes me think something's up.",
     "evidence_id": "policy_42"
+  },
+  {
+    "npc": "alex",
+    "line_type": "clue",
+    "mode": "",
+    "text": "That's why I need to dig deeper. What does it mean by 'third-party partners'?",
+    "evidence_id": "policy_42"
+  },
+  {
+    "npc": "alex",
+    "line_type": "clue",
+    "mode": "",
+    "text": "It doesn't specify who or how it might share my data, which makes me worried. I can't be sure they're keeping it safe.",
+    "evidence_id": "policy_42"
+  },
+  {
+    "npc": "alex",
+    "line_type": "reaction_correct",
+    "mode": "guided",
+    "text": "You know, I've always trusted blogs like this one, thinking they were fighting the big corporations. I never bothered checking who pays for them. Now I'm going to check who it is.",
+    "evidence_id": "affiliate_link"
+  },
+  {
+    "npc": "alex",
+    "line_type": "reaction_correct",
+    "mode": "guided",
+    "text": "That blog's always been full of interesting stuff, but I never checked who makes money off it. I trusted them because they said they fought the corporations. Now I wonder if I was wrong.",
+    "evidence_id": "affiliate_link"
+  },
+  {
+    "npc": "alex",
+    "line_type": "reaction_correct",
+    "mode": "independent",
+    "text": "A NovaSleep ad on that blog? I never glanced at the sidebar.",
+    "evidence_id": "affiliate_link"
+  },
+  {
+    "npc": "alex",
+    "line_type": "reaction_correct",
+    "mode": "independent",
+    "text": "Never checked the sidebar.",
+    "evidence_id": "affiliate_link"
+  },
+  {
+    "npc": "alex",
+    "line_type": "reaction_wrong",
+    "mode": "guided",
+    "text": "It's all marketing spin; we should trust that blogger.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "reaction_wrong",
+    "mode": "independent",
+    "text": "It doesn't prove anything about my point.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "Before I believe anything on the internet, I check who posted the video first. That's how we'll know if it's real or just some amateur trying to get attention.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "Hey, I don't trust these videos on the internet. Before I believe something, I always check who posted it.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "You can't trust those videos, they're all fake. I didn't even look at them. Just knew.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "The VitaPulse app? Fake news. I didn't check, just heard it's all lies. What do you expect?",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "epilogue_good",
+    "mode": "",
+    "text": "I think it's fair enough. Who are the partners listed in the privacy policy?",
+    "evidence_id": "policy_42"
+  },
+  {
+    "npc": "alex",
+    "line_type": "epilogue_good",
+    "mode": "",
+    "text": "It's fair enough, but can you tell me who these partners really are in the privacy policy? I'm worried about our data.",
+    "evidence_id": "policy_42"
+  },
+  {
+    "npc": "alex",
+    "line_type": "epilogue_bad",
+    "mode": "",
+    "text": "I'm not buying it. It sounded more like a pitch or alarm. I still want to know where my info goes.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "alex",
+    "line_type": "epilogue_bad",
+    "mode": "",
+    "text": "I'm not buying this. It sounds more like an ad than a reality check. I want to know how my data is protected.",
+    "evidence_id": ""
   }
 ]

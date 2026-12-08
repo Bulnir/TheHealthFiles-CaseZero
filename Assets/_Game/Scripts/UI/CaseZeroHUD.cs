@@ -48,6 +48,10 @@ namespace HealthFiles
         private GameObject hudCanvasObj;
         public GameObject HudCanvasObject => hudCanvasObj;
         private GameObject objectivePillObj;
+        private GameObject rumorMeterPillObj;
+        private Image rumorMeterFillImg;
+        private Text rumorMeterValueText;
+        private Outline rumorMeterBorder;
         private GameObject activeBuffsPillObj;
         private Text activeBuffsText;
         private GameObject topRightBarObj;
@@ -202,6 +206,8 @@ namespace HealthFiles
         private Text bookPageCounterText;
         private Button bookPrevBtn;
         private Button bookNextBtn;
+        private Text bookCloseBtnText;
+        private Action onBookClosedCallback;
         private GameObject stickyNoteObj;
         private Text stickyNoteText;
         private BookSpread[] activeBookSpreads;
@@ -323,13 +329,20 @@ namespace HealthFiles
             {
                 Case01DesktopOS.Instance.OnWorkstationVisibilityChanged += SetWorkstationVisibility;
             }
+            if (CampaignStateManager.Instance != null)
+            {
+                CampaignStateManager.Instance.OnRumorChanged += HandleCampaignRumorChanged;
+                CampaignStateManager.Instance.OnActiveDayChanged += HandleCampaignActiveDayChanged;
+            }
 
             SyncDeskClipboardVisualToLegalPad();
             EnhanceAlexEnvelopeClickability();
             PolishMainMenuOverlay();
             PolishBookshelfVisuals();
 
-            OpenOnboardingModal(fromPause: false);
+            // Spec rule: DHLI self-check now runs once on Day 0 (step 3) via Day0TutorialController, not on startup.
+            RefreshObjectiveDisplay();
+            RefreshRumorMeterPill();
         }
 
         private void Update()
@@ -341,6 +354,8 @@ namespace HealthFiles
                 (Case01HardwarePanel.Instance != null && (Case01HardwarePanel.Instance.IsOpen || Case01HardwarePanel.Instance.IsRebooting)) ||
                 (DayTransitionController.Instance != null && DayTransitionController.Instance.IsPlaying) ||
                 (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
+                (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen) ||
+                (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsModalOpen) ||
                 Case01DesktopOS.LastEscapeConsumedFrame == Time.frameCount)
             {
                 return;
@@ -451,11 +466,17 @@ namespace HealthFiles
             if (OfficeRaycaster.Instance != null) OfficeRaycaster.Instance.OnHoverLabelChanged -= HandleHoverChanged;
             if (SoundManager.Instance != null) SoundManager.Instance.OnAudioSettingsChanged -= RefreshAudioUI;
             if (Case01DesktopOS.Instance != null) Case01DesktopOS.Instance.OnWorkstationVisibilityChanged -= SetWorkstationVisibility;
+            if (CampaignStateManager.Instance != null)
+            {
+                CampaignStateManager.Instance.OnRumorChanged -= HandleCampaignRumorChanged;
+                CampaignStateManager.Instance.OnActiveDayChanged -= HandleCampaignActiveDayChanged;
+            }
         }
 
         private void SetWorkstationVisibility(bool workstationOpen)
         {
             if (objectivePillObj != null) objectivePillObj.SetActive(!workstationOpen);
+            if (rumorMeterPillObj != null && workstationOpen) rumorMeterPillObj.SetActive(false);
             if (activeBuffsPillObj != null && workstationOpen) activeBuffsPillObj.SetActive(false);
             if (topRightBarObj != null) topRightBarObj.SetActive(!workstationOpen);
             if (hoverPill != null && workstationOpen) hoverPill.SetActive(false);
@@ -469,6 +490,7 @@ namespace HealthFiles
             }
             else
             {
+                RefreshRumorMeterPill();
                 RefreshTurnArrows();
             }
         }
@@ -485,10 +507,11 @@ namespace HealthFiles
             SoundManager.Instance?.StopVoice();
         }
 
+        public bool HasAnyModalOpen { get; private set; }
+
         private void SyncModalLock()
         {
-            bool anyOpen =
-                (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
+            bool hudDialogOrDocOpen =
                 (welcomePanel != null && welcomePanel.activeSelf) ||
                 (onboardingPanel != null && onboardingPanel.activeSelf) ||
                 (caseCompletePanel != null && caseCompletePanel.activeSelf) ||
@@ -500,6 +523,21 @@ namespace HealthFiles
                 (clipboardModalPanel != null && clipboardModalPanel.activeSelf) ||
                 (alexLetterModalPanel != null && alexLetterModalPanel.activeSelf);
 
+            HasAnyModalOpen = hudDialogOrDocOpen;
+
+            // Spec rule: Pause the shift clock while any phone call, conversation, manual, or document is open.
+            if (CampaignStateManager.Instance != null)
+            {
+                if (hudDialogOrDocOpen) CampaignStateManager.Instance.PushClockPause("hud_modal");
+                else CampaignStateManager.Instance.PopClockPause("hud_modal");
+            }
+
+            bool anyOpen =
+                hudDialogOrDocOpen ||
+                (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
+                (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen) ||
+                (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsModalOpen);
+
             if (CameraViewpointController.Instance != null)
             {
                 CameraViewpointController.Instance.IsCameraLockedByModal = anyOpen;
@@ -509,6 +547,7 @@ namespace HealthFiles
 
         private void CloseAllModals()
         {
+            bool wasBookOpen = bookModalPanel != null && bookModalPanel.activeSelf;
             interrogationActive = false;
             StopActiveSpeech();
             if (modalBackdrop != null) modalBackdrop.SetActive(false);
@@ -528,6 +567,18 @@ namespace HealthFiles
             if (inventoryDrawer != null) inventoryDrawer.SetActive(false);
             if (dhliDrawer != null) dhliDrawer.SetActive(false);
             SyncModalLock();
+            if (wasBookOpen)
+            {
+                InvokeAndResetBookCloseCallback();
+            }
+        }
+
+        private void InvokeAndResetBookCloseCallback()
+        {
+            if (bookCloseBtnText != null) bookCloseBtnText.text = "Close Book";
+            Action cb = onBookClosedCallback;
+            onBookClosedCallback = null;
+            cb?.Invoke();
         }
 
         private void RefreshActiveBuffsPill()
@@ -744,7 +795,17 @@ namespace HealthFiles
 
         private void HandleMissionChanged(MissionState state, string _)
         {
+            RefreshRumorMeterPill();
             if (objectiveText == null) return;
+            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsActive)
+            {
+                string d0 = Day0TutorialController.Instance.GetActiveObjectiveText();
+                if (!string.IsNullOrEmpty(d0))
+                {
+                    objectiveText.text = $"<color=#FDE047>[DAY 0]</color>  {d0}";
+                    return;
+                }
+            }
             string introObj = Day1IntroController.Instance?.GetActiveIntroObjective();
             if (!string.IsNullOrEmpty(introObj))
             {
@@ -759,8 +820,8 @@ namespace HealthFiles
                 MissionState.Alex_FindHiddenLetter => "<color=#FFD54F>[4/7]</color>  Check Mail Log → Turn Left (◄) to Drawer B-02",
                 MissionState.Alex_InspectBlogAndPolicy => "<color=#FFD54F>[5/7]</color>  Click 3D Monitor → Open HealthBrowser",
                 MissionState.Alex_ObjectionCall => "<color=#FF8A80>[6/7]</color>  Call Alex back & trigger OBJECTION!",
-                MissionState.Alex_PinPolicyClause => "<color=#FFD54F>[7/7]</color>  Turn Left (◄) to Cork Board → Pin Section 4.2",
-                MissionState.Sofia_Ready => "<color=#69F0AE>[CASE 01 ✓]</color>  Answer Sofia (WP4) or inspect DHLI Profile",
+                MissionState.Alex_PinPolicyClause => "<color=#FFD54F>[7/7]</color>  Turn Left (◄) to Cork Board → Pin Section 4.2 & NovaSleep Ad",
+                MissionState.Sofia_Ready => "<color=#69F0AE>[CASE 01 ✓]</color>  Click Glass Office Door for Evening TV / Day 2",
                 _ => MissionManager.GetObjectiveText(state)
             };
         }
@@ -1090,11 +1151,61 @@ namespace HealthFiles
                 phoneFeedbackText.text = "<b>OBJECTION ACCEPTED!</b> Claim challenged with verifiable evidence.";
                 foreach (Transform child in objectionButtonContainer) Destroy(child.gameObject);
             }
+            else if (MissionManager.Instance.LastObjectionAdvancedRound)
+            {
+                interrogationTimer = InterrogationRoundSeconds;
+                StopActiveSpeech();
+                typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, response, "alex"));
+                phoneFeedbackText.color = AccentSage;
+                phoneFeedbackText.text = "<b>ROUND 1 ACCEPTED!</b> Now present the NovaSleep SAFE20 affiliate banner!";
+            }
             else
             {
                 interrogationTimer = Mathf.Max(2f, interrogationTimer - 5f);
                 phoneFeedbackText.color = AccentBurgundy;
                 phoneFeedbackText.text = $"{response} (-5s Patience)\n{hint}";
+            }
+        }
+
+        private void HandleCampaignRumorChanged(float _, float __, string ___)
+        {
+            RefreshRumorMeterPill();
+        }
+
+        private void HandleCampaignActiveDayChanged(int _)
+        {
+            RefreshRumorMeterPill();
+            RefreshObjectiveDisplay();
+        }
+
+        private void RefreshRumorMeterPill()
+        {
+            if (rumorMeterPillObj == null) return;
+            bool wsOpen = Case01DesktopOS.Instance != null && Case01DesktopOS.Instance.IsOpen;
+            var cs = CampaignStateManager.Instance;
+            bool show = !wsOpen && cs != null && cs.IsRumorMeterEnabled;
+            if (rumorMeterPillObj.activeSelf != show) rumorMeterPillObj.SetActive(show);
+            if (!show) return;
+
+            float rm = Mathf.Clamp(cs.RumorMeter, 0f, 100f);
+            int rmInt = Mathf.RoundToInt(rm);
+            Color barCol = rm >= 65f
+                ? new Color(0.86f, 0.28f, 0.28f, 1f)
+                : (rm >= 35f ? new Color(0.92f, 0.72f, 0.24f, 1f) : new Color(0.28f, 0.74f, 0.50f, 1f));
+
+            if (rumorMeterFillImg != null)
+            {
+                rumorMeterFillImg.rectTransform.anchorMax = new Vector2(Mathf.Max(0.03f, rm / 100f), 1f);
+                rumorMeterFillImg.color = barCol;
+            }
+            if (rumorMeterValueText != null)
+            {
+                rumorMeterValueText.text = $"{rmInt}%";
+                rumorMeterValueText.color = barCol;
+            }
+            if (rumorMeterBorder != null)
+            {
+                rumorMeterBorder.effectColor = new Color(barCol.r, barCol.g, barCol.b, 0.55f);
             }
         }
 
@@ -1163,19 +1274,36 @@ namespace HealthFiles
         // === INTERACTIVE TWO-PAGE OPEN BOOK READER (WP2) ===
         private void OpenBookReader(string bookKey)
         {
+            OpenBookReader(bookKey, 0, null, null);
+        }
+
+        public void OpenBookReader(string bookKey, int startSpread = 0, Action onClosed = null, string closeButtonLabel = null)
+        {
+            onBookClosedCallback = null;
             CloseAllModals();
+            onBookClosedCallback = onClosed;
+
+            if (bookCloseBtnText != null)
+            {
+                bookCloseBtnText.text = string.IsNullOrEmpty(closeButtonLabel) ? "Close Book" : closeButtonLabel;
+            }
 
             switch (bookKey)
             {
                 case "manual":
-                    bookTitleBanner.text = "INVESTIGATION MANUAL — DIGITAL HEALTH OFFICE";
+                    bookTitleBanner.text = "MDHA INVESTIGATION MANUAL — FIELD HANDBOOK";
                     bookCoverBorder.color = new Color(0.11f, 0.16f, 0.25f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
-                            leftPage = "<b>CHAPTER 1: THE THREE GOLDEN CHECKS</b>\n\nEvery viral health claim must pass three independent checks before you draw a conclusion:\n\n<b>1. SOURCE</b>\nWho wrote or funded this? Are they an identifiable clinician, institution, or an anonymous blog?",
-                            rightPage = "<b>2. EVIDENCE</b>\nIs there peer-reviewed clinical proof or official documentation—or just emotional testimonials?\n\n<b>3. CONTEXT</b>\nWere dates, disclaimers, or privacy policy wording cut out to exaggerate a headline?",
-                            stickyNote = "Supervisor's Sticky Note:\n'Welcome aboard, rookie! Alex is already calling!\nP.S. Check \"101 Viral Health Myths\" & \"Digital Privacy 101\" right next to me on this bookcase for +5 DHLI & PC Audit tips!'"
+                            leftPage = "<b>CHAPTER 1: RULE #1 — AUTHOR, SOURCE & WHOIS</b>\n\nEvery viral health claim must pass three checks: <b>Source, Evidence & Context</b>.\n\n• Look for a named, verifiable clinician or public health institution.\n• Anonymous blogs or domains registered <b>under 30 days ago</b> are flagged <b>UNVERIFIED</b>.",
+                            rightPage = "<b>RULE #2 — CURRENT DATE & VERSION</b>\n\n• Health guidance and privacy policies evolve — verify the current <b>October 2026</b> edition.\n• Outdated screenshots (e.g. 2022 v1.0 policies) cannot prove current app behavior.\n\n<color=#5C4E3C><i>Ref: WHO Digital Health Literacy Framework & MDHA Field Protocol §1.1–1.2</i></color>",
+                            stickyNote = "Director Ferretti's Note:\n'Welcome aboard! Check \"101 Viral Health Myths\" & \"Digital Privacy 101\" next to me on this bookcase for +5 DHLI & PC Audit tips!'"
+                        },
+                        new BookSpread {
+                            leftPage = "<b>RULE #3 — PAID ADS & DISCLOSURES</b>\n\nFollow the financial incentive behind viral panic blogs and glowing wellness reels.\n\n• Watch for hidden affiliate links, referral banners, or promo codes (<b>VITA20</b>, <b>SAFE20</b>).\n• Clearly labeled <i>#PaidPartner</i> tags can be reviewed in context; undisclosed ads or miracle cures are <b>MISLEADING AD</b>.\n\n<color=#5C4E3C><i>Ref: EU Digital Services Act (DSA) & MDHA Directive §2.4</i></color>",
+                            rightPage = "<b>THE THREE OFFICIAL MDHA AUDIT STAMPS</b>\n\n<b><color=#156B3D>1. VERIFIED</color></b>\nNamed credible author/institution, current 2026 date, official directory match, zero hidden ads.\n\n<b><color=#8A560B>2. UNVERIFIED (NEEDS REVIEW)</color></b>\nAnonymous author, brand-new domain (<30 days), or outdated policy screenshots.\n\n<b><color=#8C1D24>3. MISLEADING AD</color></b>\nUndisclosed paid promotion, hidden promo/affiliate codes, or unproven miracle cure claims.",
+                            stickyNote = ""
                         },
                         new BookSpread {
                             leftPage = "<b>CHAPTER 2: UNDERSTANDING DHLI</b>\n\nDigital Health Literacy isn't just knowing how to use a smartphone.\n\nA person can be 12/12 at searching online yet still struggle to judge whether a health blog is reliable (like Alex) or whether an app's permissions are safe (like Sofia).",
@@ -1240,7 +1368,9 @@ namespace HealthFiles
                     break;
             }
 
-            activeSpreadIndex = 0;
+            activeSpreadIndex = activeBookSpreads != null && activeBookSpreads.Length > 0
+                ? Mathf.Clamp(startSpread, 0, activeBookSpreads.Length - 1)
+                : 0;
             bookModalPanel.SetActive(true);
             AnimateModalPopIn(bookModalPanel);
             SyncModalLock();
@@ -1848,10 +1978,40 @@ namespace HealthFiles
             objectivePillObj = objPill.gameObject;
             AddSubtleBorder(objPill.gameObject, new Color(0.85f, 0.72f, 0.42f, 0.35f));
             objPill.anchorMin = new Vector2(0f, 1f); objPill.anchorMax = new Vector2(0f, 1f); objPill.pivot = new Vector2(0f, 1f);
-            objPill.sizeDelta = new Vector2(560f, 38f); objPill.anchoredPosition = new Vector2(14f, -12f);
+            objPill.sizeDelta = new Vector2(540f, 38f); objPill.anchoredPosition = new Vector2(14f, -12f);
             objectiveText = CreateText(objPill, "ObjText", "Loading...", 14, new Color(1f, 0.93f, 0.55f), TextAnchor.MiddleLeft, false);
             objectiveText.fontStyle = FontStyle.Bold;
             SetFill(objectiveText.GetComponent<RectTransform>(), 14, 4);
+
+            // 1b. Independent Shared Rumor Meter Pill (Days 1-4 only; hidden during Day 0 & while Workstation is open)
+            RectTransform rumorPill = CreatePanel(canvasGo.transform, "RumorMeterPill", new Color(0.08f, 0.10f, 0.14f, 0.90f), raycast: false);
+            rumorMeterPillObj = rumorPill.gameObject;
+            rumorMeterBorder = rumorPill.gameObject.AddComponent<Outline>();
+            rumorMeterBorder.effectColor = new Color(0.28f, 0.74f, 0.50f, 0.55f);
+            rumorMeterBorder.effectDistance = new Vector2(1.5f, -1.5f);
+            rumorPill.anchorMin = new Vector2(0f, 1f); rumorPill.anchorMax = new Vector2(0f, 1f); rumorPill.pivot = new Vector2(0f, 1f);
+            rumorPill.sizeDelta = new Vector2(224f, 38f); rumorPill.anchoredPosition = new Vector2(564f, -12f);
+
+            Text rumorLbl = CreateText(rumorPill, "RumorLbl", "RUMOR", 11, new Color(0.88f, 0.84f, 0.74f, 0.95f), TextAnchor.MiddleLeft, false);
+            rumorLbl.fontStyle = FontStyle.Bold;
+            RectTransform rlRt = rumorLbl.GetComponent<RectTransform>();
+            rlRt.anchorMin = new Vector2(0f, 0f); rlRt.anchorMax = new Vector2(0f, 1f); rlRt.pivot = new Vector2(0f, 0.5f);
+            rlRt.sizeDelta = new Vector2(54f, 0f); rlRt.anchoredPosition = new Vector2(11f, 0f);
+
+            RectTransform rmTrack = CreatePanel(rumorPill, "RumorTrack", new Color(0.18f, 0.21f, 0.26f, 1f), raycast: false, rounded: false);
+            rmTrack.anchorMin = new Vector2(0f, 0.5f); rmTrack.anchorMax = new Vector2(0f, 0.5f); rmTrack.pivot = new Vector2(0f, 0.5f);
+            rmTrack.sizeDelta = new Vector2(102f, 10f); rmTrack.anchoredPosition = new Vector2(66f, 0f);
+            RectTransform rmFill = CreatePanel(rmTrack, "RumorFill", new Color(0.28f, 0.74f, 0.50f, 1f), raycast: false, rounded: false);
+            rmFill.anchorMin = Vector2.zero; rmFill.anchorMax = new Vector2(0.12f, 1f);
+            rmFill.offsetMin = Vector2.zero; rmFill.offsetMax = Vector2.zero;
+            rumorMeterFillImg = rmFill.GetComponent<Image>();
+
+            rumorMeterValueText = CreateText(rumorPill, "RumorVal", "12%", 13, new Color(0.28f, 0.74f, 0.50f, 1f), TextAnchor.MiddleRight, false);
+            rumorMeterValueText.fontStyle = FontStyle.Bold;
+            RectTransform rvRt = rumorMeterValueText.GetComponent<RectTransform>();
+            rvRt.anchorMin = new Vector2(1f, 0f); rvRt.anchorMax = new Vector2(1f, 1f); rvRt.pivot = new Vector2(1f, 0.5f);
+            rvRt.sizeDelta = new Vector2(46f, 0f); rvRt.anchoredPosition = new Vector2(-10f, 0f);
+            rumorMeterPillObj.SetActive(false);
 
             RectTransform buffPill = CreatePanel(canvasGo.transform, "ActiveBuffsPill", new Color(0.08f, 0.14f, 0.20f, 0.88f), raycast: false);
             AddSubtleBorder(buffPill.gameObject, new Color(0.42f, 0.85f, 0.96f, 0.45f));
@@ -2131,9 +2291,11 @@ namespace HealthFiles
                     RefreshBookSpread();
                 }
             }, leatherBtnTxt);
+            bookPrevBtn.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
-            bookPageCounterText = CreateText(navRow.transform, "PageCounter", "Pages 1–2 / 4", 13, new Color(0.96f, 0.88f, 0.64f), TextAnchor.MiddleCenter, false);
+            bookPageCounterText = CreateText(navRow.transform, "PageCounter", "Pages 1–2 / 6", 13, new Color(0.96f, 0.88f, 0.64f), TextAnchor.MiddleCenter, false);
             bookPageCounterText.fontStyle = FontStyle.Bold;
+            bookPageCounterText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0.85f;
 
             bookNextBtn = CreateButton(navRow.transform, "NextPage", "Next Page  ›", leatherBtn, 34f, () =>
             {
@@ -2144,14 +2306,18 @@ namespace HealthFiles
                     RefreshBookSpread();
                 }
             }, leatherBtnTxt);
+            bookNextBtn.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
             Button closeBookBtn = CreateButton(navRow.transform, "CloseBook", "Close Book", AccentBurgundy, 34f, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.6f);
                 bookModalPanel.SetActive(false);
                 SyncModalLock();
+                InvokeAndResetBookCloseCallback();
             }, PaperWhite);
-            closeBookBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            closeBookBtn.GetComponent<LayoutElement>().flexibleWidth = 1.45f;
+            bookCloseBtnText = closeBookBtn.GetComponentInChildren<Text>();
+            bookCloseBtnText.fontStyle = FontStyle.Bold;
 
             bookModalPanel = cover.gameObject;
             bookModalPanel.SetActive(false);
@@ -2729,6 +2895,14 @@ namespace HealthFiles
             welcomePanel.SetActive(false);
         }
 
+        private Action onDay0OnboardingCompleted;
+
+        public void OpenOnboardingModalForDay0(Action onCompleted)
+        {
+            onDay0OnboardingCompleted = onCompleted;
+            OpenOnboardingModal(fromPause: false);
+        }
+
         private void OpenOnboardingModal(bool fromPause)
         {
             returnToPauseAfterOnboarding = fromPause;
@@ -3003,6 +3177,16 @@ namespace HealthFiles
                 if (returnToPauseAfterOnboarding)
                 {
                     OpenPauseMenu();
+                }
+                else if (onDay0OnboardingCompleted != null)
+                {
+                    onboardingPanel.SetActive(false);
+                    if (modalBackdrop != null) modalBackdrop.SetActive(false);
+                    if (onboardingBackdropObj != null) onboardingBackdropObj.SetActive(false);
+                    SyncModalLock();
+                    Action cb = onDay0OnboardingCompleted;
+                    onDay0OnboardingCompleted = null;
+                    cb.Invoke();
                 }
                 else
                 {

@@ -20,15 +20,16 @@ namespace HealthFiles
     }
 
     /// <summary>
-    /// Exact JSON schema produced by WP1's Hugging Face pipeline (alex_lines.json, sofia_lines.json, daniel_lines.json).
+    /// Exact JSON schema produced by WP1's Hugging Face pipeline (alex_lines.json, sofia_lines.json, daniel_lines.json, luca_lines.json, marta_lines.json).
     /// </summary>
     [Serializable]
     public class NpcDialogueLine
     {
-        public string npc;          // "alex", "sofia", "daniel"
-        public string line_type;    // "intro", "hint", "wrong_answer", "correct_answer", "clue"
+        public string npc;          // "alex", "sofia", "daniel", "luca", "marta"
+        public string line_type;    // "intro", "hint", "wrong_answer", "correct_answer", "clue", "reaction_correct", "reaction_wrong", "callback_good", "callback_bad", "epilogue_good", "epilogue_bad", "outcome_a", "outcome_b", "outcome_c", "teachback"
+        public string mode;         // "guided", "independent" or "" (same for everyone)
         public string text;
-        public string evidence_id;  // e.g. "blog_unverified", "policy_42", or ""
+        public string evidence_id;  // e.g. "blog_unverified", "policy_42", "affiliate_link", or ""
     }
 
     public enum DhliDomain

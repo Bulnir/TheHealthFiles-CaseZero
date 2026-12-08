@@ -12,15 +12,22 @@ All cases use the single shared `EvidenceManager.Instance` (no duplicate invento
 
 | ID | Title | Case | Final Board? |
 |---|---|---|---|
-| `manual_guide` | Investigation Manual | Prologue | No (tutorial) |
-| `letter_alex` | Alex's Letter | Alex (WP3) | No (context) |
-| `blog_unverified` | Unverified Blog Claim | Alex (WP3) | No |
-| `policy_42` | VitaPulse Privacy Policy - Section 4.2 | Alex (WP3) | Yes (Connection A) |
-| `promo_agreement` | VitaPulse Promotional Agreement | Sofia (WP4) | Yes (Connection B) |
-| `permissions_corrected` | Privacy Permissions Corrected | Sofia (WP4) | Yes (Connection A) |
-| `hospital_claim` | Viral Video - Hospital Endorsement Claim | Sofia (WP4) | Yes (Connection B) |
-| `clinical_guidance` | Official Clinical Evidence Guidance | Daniel (WP5) | Yes (Connection C) |
-| `screenshot_altered` | Altered Approval Screenshot | Daniel (WP5) | Yes (Connection C) |
+| `manual_guide` | Investigation Manual | Prologue / Day 0 | No (tutorial) |
+| `practice_verified` | Day 0 Practice Audit File | Day 0 (Tutorial) | No (tutorial) |
+| `letter_alex` | Alex's Letter | Day 1 — Alex (WP3) | No (context) |
+| `blog_unverified` | Unverified Blog Claim | Day 1 — Alex (WP3) | No (Day 4 sort) |
+| `affiliate_link` | NovaSleep SAFE20 Affiliate Banner | Day 1 — Alex (WP3) | Yes (Connection D) |
+| `policy_42` | VitaPulse Privacy Policy - Section 4.2 | Day 1 — Alex (WP3) | Yes (Connection A) |
+| `promo_agreement` | VitaPulse Promotional Agreement | Day 2 — Sofia (WP4) | Yes (Connection B) |
+| `fake_engagement` | Fake Engagement Report | Day 2 — Sofia (WP4) | No |
+| `archive_warning_2024` | 2024 MDHA Warning Letter (Drawer C) | Day 2 — Sofia (WP4) | Yes (Connection B) |
+| `search_ads` | Sponsored Search Results (Luca, Caffè Aurora) | Day 2 — Luca | Yes (Connection D) |
+| `permissions_corrected` | Privacy Permissions Corrected | Day 2 — Sofia (WP4) | Yes (Connection A) |
+| `hospital_claim` | Viral Video - Hospital Endorsement Claim | Day 2–3 — Sofia/Daniel | Yes (Connection B) |
+| `portal_verified` | Official Portal Directory & Certificate Check | Day 3 — Daniel (WP5) | No (teach-back) |
+| `clinical_guidance` | Official Clinical Evidence Guidance | Day 3 — Daniel (WP5) | Yes (Connection C) |
+| `screenshot_altered` | Altered Approval Screenshot | Day 3 — Daniel (WP5) | Yes (Connection C) |
+| `forward_chain` | Traced Forward Chain (VP Ambassador #114) | Day 3 — Marta | Yes (Connection D) |
 
 ---
 
@@ -31,6 +38,8 @@ Place curated Hugging Face JSON files directly into:
 - `alex_lines.json`
 - `sofia_lines.json`
 - `daniel_lines.json`
+- `luca_lines.json`
+- `marta_lines.json`
 
 Schema (raw JSON array — read automatically via `JsonArrayHelper`):
 ```json
@@ -38,12 +47,14 @@ Schema (raw JSON array — read automatically via `JsonArrayHelper`):
   {
     "npc": "alex",
     "line_type": "clue",
+    "mode": "guided",
     "text": "The term \"third-party partners\" isn't clear to me either.",
     "evidence_id": "policy_42"
   }
 ]
 ```
-Allowed `line_type`: `intro`, `hint`, `wrong_answer`, `correct_answer`, `clue`.
+Allowed `line_type`: `intro`, `hint`, `wrong_answer`, `correct_answer`, `clue`, `reaction_correct`, `reaction_wrong`, `callback_good`, `callback_bad`, `epilogue_good`, `epilogue_bad`, `outcome_a`, `outcome_b`, `outcome_c`, `teachback`.
+Call `DialogueManager.Instance.GetLine(npc, lineType, randomize, evidenceId)` — DHLI mode (`guided`/`independent`) is picked automatically!
 
 ---
 
@@ -69,8 +80,19 @@ Allowed `line_type`: `intro`, `hint`, `wrong_answer`, `correct_answer`, `clue`.
 EvidenceManager.Instance.AddEvidence("promo_agreement");
 bool hasPolicy = EvidenceManager.Instance.HasEvidence("policy_42");
 
-// Read WP1 LLM persona line:
-string line = DialogueManager.Instance.GetLine("sofia", "intro");
+// Read WP1 LLM persona line (mode-aware + optional evidenceId):
+string line = DialogueManager.Instance.GetLine("sofia", "hint", randomize: true, evidenceId: "fake_engagement");
+
+// Shared Cross-Day Campaign State (Rumor Meter, Callbacks, Clock Pause, Cafe Takeaway Cup, Objectives):
+CampaignStateManager.Instance.AddRumor(8f, "Wrong evidence");
+float rumor = CampaignStateManager.Instance.RumorMeter; // 0-100 across Days 1-4 (OFF on Day 0)
+CampaignStateManager.Instance.PushClockPause("dialogue"); // Pauses shift clock while dialog/doc is open
+CampaignStateManager.Instance.PopClockPause("dialogue");
+CampaignStateManager.Instance.SetNpcOutcome("sofia", good: true);
+string cbType = CampaignStateManager.Instance.GetCallbackLineType("alex"); // "callback_good" or "callback_bad"
+CampaignStateManager.Instance.SetMartaReplyChoice("B"); // "A"=delete, "B"=kind (good), "C"=scold
+CampaignStateManager.Instance.GrantCafeTakeawayCup(); // Day 2+ extra Focus charge
+CampaignStateManager.Instance.CompleteObjective("d1_banner");
 
 // Track DHLI Personalization score, onboarding calibration, rank & adaptive hints:
 PersonalizationManager.Instance.ApplyOnboardingSelfCheck(relLevel, privLevel, navLevel); // 1=Low, 2=Med, 3=High

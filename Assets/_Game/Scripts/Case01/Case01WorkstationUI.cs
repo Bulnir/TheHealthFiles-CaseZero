@@ -132,6 +132,11 @@ namespace HealthFiles
         private Image webTemplateAsideBg;
         private Text webTemplateAsideTitle;
         private Text webTemplateAsideSub;
+        private GameObject novaSleepBannerObj;
+        private Image novaSleepBannerBg;
+        private Text novaSleepBannerTitle;
+        private Text novaSleepBannerBtnText;
+        private Button novaSleepBannerBtn;
         private Text webHeroHeadlineText;
         private Text webHeroSublineText;
         private Text webAuthorText;
@@ -1590,6 +1595,7 @@ namespace HealthFiles
                 webDisclosureText.text = $"WHOIS: <b>{file.whoisAge}</b>{trialTag}";
             }
             if (webFooterText != null) webFooterText.text = file.engagementFooter;
+            RefreshNovaSleepBanner(file);
 
             // 3. Update 4 Interactive Claim Cards with Dual-Outcome States (✓ VERIFIED / ✕ CAUGHT / SELECTED / LENS)
             for (int i = 0; i < leftFieldBtns.Length; i++)
@@ -1896,6 +1902,51 @@ namespace HealthFiles
             if (webTemplateAsideBg != null) webTemplateAsideBg.color = bg;
             if (webTemplateAsideTitle != null) webTemplateAsideTitle.text = title;
             if (webTemplateAsideSub != null) webTemplateAsideSub.text = sub;
+        }
+
+        private void RefreshNovaSleepBanner(AuditFileDef file)
+        {
+            if (novaSleepBannerObj == null) return;
+            bool isAlexBlog = file != null && file.index == 8;
+            novaSleepBannerObj.SetActive(isAlexBlog);
+            if (!isAlexBlog) return;
+
+            bool collected = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("affiliate_link");
+            if (novaSleepBannerBg != null)
+            {
+                novaSleepBannerBg.color = collected
+                    ? new Color(0.86f, 0.97f, 0.90f, 1f)
+                    : new Color(0.99f, 0.95f, 0.78f, 1f);
+            }
+            if (novaSleepBannerTitle != null)
+            {
+                novaSleepBannerTitle.text = collected
+                    ? "<b><color=#15803D>✓ EVIDENCE COLLECTED (affiliate_link)</color></b>\nNovaSleep SAFE20 affiliate ad logged — Clickora Ad Network."
+                    : "<b><color=#92400E>SPONSORED SIDEBAR AD  •  NOVASLEEP SLEEP DROPS</color></b>\n\"Worried about health apps? Use code <b>SAFE20</b> for 20% off — <i>Clickora Partner</i>\"";
+            }
+            if (novaSleepBannerBtnText != null)
+            {
+                novaSleepBannerBtnText.text = collected ? "✓ COLLECTED" : "🔍 COLLECT AD";
+            }
+            if (novaSleepBannerBtn != null)
+            {
+                novaSleepBannerBtn.interactable = !collected;
+            }
+        }
+
+        private void OnNovaSleepBannerClicked()
+        {
+            bool added = MissionManager.Instance != null && MissionManager.Instance.CollectNovaSleepAffiliateBanner();
+            var sm = Case01ShiftManager.Instance;
+            if (sm != null) RefreshNovaSleepBanner(sm.CurrentFile);
+            if (added)
+            {
+                Case01DesktopOS.Instance?.ShowOSToast(
+                    "EVIDENCE COLLECTED — affiliate_link",
+                    "NovaSleep SAFE20 affiliate banner logged (Clickora Ad Network)! Present it to Alex & pin it next to Section 4.2.",
+                    false,
+                    null);
+            }
         }
 
         private void RefreshDockSummary(Case01ShiftManager sm, AuditFileDef file)
@@ -3025,6 +3076,33 @@ namespace HealthFiles
             fwLay.padding = new RectOffset(14, 14, 4, 8); fwLay.spacing = 7;
             fwLay.childControlWidth = true; fwLay.childForceExpandWidth = true;
             fwLay.childControlHeight = true; fwLay.childForceExpandHeight = false;
+
+            // Day 1 Continuity Story Piece: Clickable NovaSleep SAFE20 Affiliate Banner (visible on Alex's Blog File 09)
+            GameObject adRow = new GameObject("NovaSleepAffiliateBanner");
+            adRow.transform.SetParent(fieldsWrap, false);
+            adRow.AddComponent<RectTransform>();
+            LayoutElement adLe = adRow.AddComponent<LayoutElement>();
+            adLe.minHeight = 58f; adLe.preferredHeight = 60f; adLe.flexibleHeight = 0f;
+            novaSleepBannerBg = adRow.AddComponent<Image>();
+            novaSleepBannerBg.sprite = roundedSprite; novaSleepBannerBg.type = Image.Type.Sliced;
+            novaSleepBannerBg.color = new Color(0.99f, 0.95f, 0.78f, 1f);
+            Outline adOl = adRow.AddComponent<Outline>();
+            adOl.effectColor = new Color(0.85f, 0.47f, 0.02f, 0.95f); adOl.effectDistance = new Vector2(1.8f, -1.8f);
+            HorizontalLayoutGroup adLay = adRow.AddComponent<HorizontalLayoutGroup>();
+            adLay.padding = new RectOffset(12, 10, 6, 6); adLay.spacing = 10;
+            adLay.childAlignment = TextAnchor.MiddleLeft;
+            adLay.childControlWidth = true; adLay.childForceExpandWidth = false;
+            adLay.childControlHeight = true; adLay.childForceExpandHeight = true;
+
+            novaSleepBannerTitle = MakeText(adRow.transform, "AdTxt", "", 13, new Color(0.20f, 0.14f, 0.04f, 1f), TextAnchor.MiddleLeft, false);
+            novaSleepBannerTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            novaSleepBannerBtn = MakeButton(adRow.transform, "CollectAdBtn", "🔍 COLLECT AD", new Color(0.85f, 0.47f, 0.02f, 1f), Color.white, 13, OnNovaSleepBannerClicked);
+            LayoutElement adBtnLe = novaSleepBannerBtn.gameObject.AddComponent<LayoutElement>();
+            adBtnLe.minWidth = 148f; adBtnLe.preferredWidth = 152f; adBtnLe.flexibleWidth = 0f;
+            novaSleepBannerBtnText = novaSleepBannerBtn.GetComponentInChildren<Text>();
+            novaSleepBannerObj = adRow;
+            novaSleepBannerObj.SetActive(false);
 
             for (int i = 0; i < leftFieldBtns.Length; i++)
             {

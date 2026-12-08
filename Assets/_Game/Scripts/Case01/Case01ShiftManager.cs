@@ -35,7 +35,9 @@ namespace HealthFiles
         public int Citations { get; private set; }
         public float ShiftElapsedSeconds { get; private set; }
         public float ShiftTotalSeconds { get; private set; } = 540f;
-        public float OneInGameHourSeconds => ShiftTotalSeconds / 9f;
+        public float OneInGameHourSeconds => ShiftTotalSeconds / 8f;
+        public bool IsInOvertime { get; private set; }
+        public bool IsClockPaused => CampaignStateManager.Instance != null && CampaignStateManager.Instance.IsClockPaused;
         public float PopupIntervalSeconds { get; private set; } = 18f;
         public bool ShowGuidedTabHints { get; private set; }
 
@@ -129,11 +131,12 @@ namespace HealthFiles
         {
             get
             {
-                // Maps 0.0 -> 1.0 smoothly onto 09:00 -> 18:00 (9 office hours = 540 minutes)
-                int totalMins = Mathf.Clamp(Mathf.FloorToInt(NormalizedShiftProgress * 540f), 0, 540);
+                // Maps 0.0 -> 1.0 smoothly onto 09:00 -> 17:00 (8 office hours = 480 minutes), then continues into Overtime
+                float rawRatio = ShiftTotalSeconds > 0.01f ? (ShiftElapsedSeconds / ShiftTotalSeconds) : 0f;
+                int totalMins = Mathf.Clamp(Mathf.FloorToInt(rawRatio * 480f), 0, 779);
                 int hour = 9 + (totalMins / 60);
                 int min = totalMins % 60;
-                return $"{hour:00}:{min:00}";
+                return IsInOvertime ? $"{hour:00}:{min:00} OT" : $"{hour:00}:{min:00}";
             }
         }
 
@@ -198,10 +201,13 @@ namespace HealthFiles
 
             if (!IsShiftRunning) return;
 
+            // Spec rule: Shift clock pauses whenever a conversation, phone call, briefing, or document is open.
+            if (IsClockPaused) return;
+
             float mult = IsInfected ? 2.0f : (IsFocusActive ? 0.4f : (IsClearSightActive ? 0.85f : 1.0f));
             ShiftElapsedSeconds += Time.deltaTime * mult;
 
-            if (TimeRemainingSeconds <= 60f && TimeRemainingSeconds > 0f)
+            if (!IsInOvertime && TimeRemainingSeconds <= 60f && TimeRemainingSeconds > 0f)
             {
                 urgentTickAccumulator += Time.deltaTime;
                 if (urgentTickAccumulator >= 1.0f)
@@ -211,10 +217,14 @@ namespace HealthFiles
                 }
             }
 
-            if (ShiftElapsedSeconds >= ShiftTotalSeconds)
+            if (!IsInOvertime && ShiftElapsedSeconds >= ShiftTotalSeconds)
             {
-                ShiftElapsedSeconds = ShiftTotalSeconds;
-                TriggerShiftFail("18:00 SHIFT ENDED — Backlogged VitaPulse rumors went viral! Retry Wave.");
+                // Spec rule: Running past 17:00 triggers Overtime (+Rumor Meter), NOT game over.
+                IsInOvertime = true;
+                CampaignStateManager.Instance?.AddRumor(12f, "Overtime past 17:00");
+                SoundManager.Instance?.Play("wrong_buzz", 0.55f);
+                MissionManager.Instance?.NotifyStatus("17:00 PASSED — OVERTIME! Shift continues, but overtime raises the Rumor Meter (+12%).");
+                OnShiftStateChanged?.Invoke();
             }
         }
 
@@ -267,6 +277,7 @@ namespace HealthFiles
             Citations = 0;
             TotalCitationsIssued = 0;
             ShiftElapsedSeconds = 0f;
+            IsInOvertime = false;
             waveCheckpointElapsed = 0f;
             waveCheckpointFileIndex = 0;
             IsInfected = false;
@@ -515,6 +526,7 @@ namespace HealthFiles
 
                 if (CurrentFileIndex == 5)
                 {
+                    CampaignStateManager.Instance?.AddRumor(-2f, "Accurate audit");
                     Phase = ShiftPhase.WaitingSupervisorCall2;
                     Case01ThreatController.Instance?.ClearPopupsOnly();
                     feedback = $"WAVE 2 COMPLETE ✓ (+{dhliBonus} DHLI{bonusTag})  Urgent Supervisor call on your desk phone!";
@@ -524,6 +536,7 @@ namespace HealthFiles
 
                 if (CurrentFileIndex >= Case01AuditData.Files.Length - 1)
                 {
+                    CampaignStateManager.Instance?.AddRumor(-3f, "Completed Case 01 audit queue");
                     Phase = ShiftPhase.ShiftCompleted;
                     Case01ThreatController.Instance?.ClearAllThreats();
                     feedback = $"ALL 9 FILES AUDITED! (+{dhliBonus} DHLI{bonusTag})  Step back and confront Alex on the Desk Phone!";
@@ -533,6 +546,7 @@ namespace HealthFiles
                     return true;
                 }
 
+                CampaignStateManager.Instance?.AddRumor(-2f, "Accurate audit");
                 CurrentFileIndex++;
                 feedback = $"[{FormatVerdict(verdict)}] ACCEPTED ✓ (+{dhliBonus} DHLI{bonusTag}{streakTag}) — Loading {CurrentFile.code}...";
                 Case01DesktopApps.Instance?.OnShiftBeat(CurrentFileIndex, CurrentWave);
@@ -548,17 +562,12 @@ namespace HealthFiles
                 Citations++;
                 TotalCitationsIssued++;
                 PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 8);
+                CampaignStateManager.Instance?.AddRumor(8f, "Wrong audit citation");
                 Case01AudioSynth.Instance?.PlayCitationPrint();
                 OnCitationIssued?.Invoke(Citations, MaxCitations, file.citationReason);
 
-                if (Citations >= MaxCitations)
-                {
-                    TriggerShiftFail("3 CITATIONS ISSUED — Shift Suspended for Protocol Violations.");
-                    feedback = "CITATION #3/3 — SHIFT SUSPENDED!";
-                    return false;
-                }
-
-                feedback = $"CITATION {Citations}/{MaxCitations}: {file.citationReason}";
+                // Spec rule: Mistakes never end the game — wrong citation raises Rumor Meter & lets player retry.
+                feedback = $"CITATION #{Citations} (+8% Rumor Meter — Retry): {file.citationReason}";
                 OnShiftStateChanged?.Invoke();
                 return false;
             }
@@ -602,8 +611,9 @@ namespace HealthFiles
                 if (newlyInfected)
                 {
                     shiftElapsedAtInfectionStart = ShiftElapsedSeconds;
-                    // Falling for a trap hurts Privacy DHLI so self-infection cannot be farmed
+                    // Falling for a trap hurts Privacy DHLI & raises shared Rumor Meter
                     PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 6);
+                    CampaignStateManager.Instance?.AddRumor(6f, "Workstation security breach");
                 }
             }
             else
@@ -910,9 +920,9 @@ namespace HealthFiles
 
         public string ComputeGrade()
         {
-            if (TotalCitationsIssued == 0 && TimeRemainingSeconds >= 60f) return "S";
-            if (TotalCitationsIssued <= 1) return "A";
-            if (TotalCitationsIssued <= 2) return "B";
+            if (TotalCitationsIssued == 0 && !IsInOvertime && TimeRemainingSeconds >= 45f) return "S";
+            if (TotalCitationsIssued <= 1 && !IsInOvertime) return "A";
+            if (TotalCitationsIssued <= 3) return "B";
             return "C";
         }
 

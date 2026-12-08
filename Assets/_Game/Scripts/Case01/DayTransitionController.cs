@@ -87,16 +87,52 @@ namespace HealthFiles
             }
             fadeGroup.alpha = 1f;
 
-            // Populate net Day 1 Summary Card
-            PopulateSummaryCard();
-            summaryCardObj.SetActive(true);
-
-            while (!proceedClicked && !replayClicked)
+            // Day 1 Continuity Story Piece: Show Evening Report (Expected vs Done) + Hallway TV Teaser ("#VitaPulseSavedMe is trending")
+            if (DayBriefingAndTvOverlay.Instance != null)
             {
-                yield return null;
-            }
+                var sm = Case01ShiftManager.Instance;
+                var pm = PersonalizationManager.Instance;
+                string clockTxt = sm != null ? sm.ShiftClockFormatted : "17:00";
+                bool overtime = sm != null && sm.IsInOvertime;
+                string grade = sm != null ? sm.ComputeGrade() : "A";
+                string expectedDone = CampaignStateManager.Instance != null
+                    ? CampaignStateManager.Instance.BuildEveningReportRichText(1, clockTxt, overtime)
+                    : "<b>DAY 1 EVENING REPORT</b>";
+                string shiftExtra = sm != null
+                    ? $"\nShift Grade: <b>{grade}</b>  •  Files: {sm.FilesAuditedCount}/9  •  Citations: {sm.Citations}  •  Breaches Purged: {sm.MalwarePurgedCount}"
+                    : "";
+                string dhliLine = pm != null
+                    ? $"\nDHLI ({pm.GetAssignedModeLabel()}): Rel <b>{pm.reliabilityScore}</b> · Priv <b>{pm.privacyScore}</b> · Nav <b>{pm.navigationScore}</b>"
+                    : "";
 
-            summaryCardObj.SetActive(false);
+                bool choiceMade = false;
+                DayBriefingAndTvOverlay.Instance.ShowHallwayTvTeaser(
+                    1,
+                    expectedDone + shiftExtra + dhliLine,
+                    "MEDORA SOCIAL WATCH",
+                    "\"#VitaPulseSavedMe is trending\"",
+                    "A glossy influencer reel praising VitaPulse just passed 2 million views tonight as citizens flood the comments...\n\nTomorrow (Day 2 · Wednesday): Sofia Romano & Caffè Aurora.",
+                    "CONTINUE TO DAY 2 (SOFIA)  →",
+                    () => { proceedClicked = true; choiceMade = true; },
+                    "REPLAY DAY 1 SHIFT",
+                    () => { replayClicked = true; choiceMade = true; });
+
+                while (!choiceMade)
+                {
+                    yield return null;
+                }
+            }
+            else
+            {
+                // Fallback to legacy summary card if overlay is absent
+                PopulateSummaryCard();
+                summaryCardObj.SetActive(true);
+                while (!proceedClicked && !replayClicked)
+                {
+                    yield return null;
+                }
+                summaryCardObj.SetActive(false);
+            }
 
             if (replayClicked)
             {

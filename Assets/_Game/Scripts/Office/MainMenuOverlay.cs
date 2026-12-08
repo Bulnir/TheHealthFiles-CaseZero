@@ -171,6 +171,12 @@ namespace HealthFiles
                 CameraViewpointController.Instance.ClearTemporaryOverridePose();
                 CameraViewpointController.Instance.MoveToViewpoint("Desk");
             }
+
+            if (Day0TutorialController.Instance != null &&
+                (MissionManager.Instance == null || MissionManager.Instance.CurrentState < MissionState.Sofia_Ready))
+            {
+                Day0TutorialController.Instance.BeginDay0();
+            }
         }
 
         private void ApplyGraphicsTier(int tier)

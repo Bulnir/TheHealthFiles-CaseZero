@@ -67,7 +67,7 @@ namespace HealthFiles
             if (!IsIntroComplete)
             {
                 Case01ShiftManager.Instance?.SetInitialPoweredOffState();
-                OfficePropInteractions.Instance?.SetDeskLampOn(false, playSound: false);
+                OfficePropInteractions.Instance?.SetDeskLampOn(true, playSound: false);
                 WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.PoweredOff, 0f, "", "", 1f);
                 Case01HardwarePanel.Instance?.RefreshAll();
                 CaseZeroHUD.Instance?.RefreshObjectiveDisplay();

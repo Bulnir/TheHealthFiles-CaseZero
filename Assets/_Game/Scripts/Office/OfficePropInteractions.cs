@@ -115,10 +115,7 @@ namespace HealthFiles
             GameObject jugObj = GameObject.Find("Jug_WaterInside");
             if (jugObj != null) waterBubbleAnchor = jugObj.transform;
 
-            if (Day1IntroController.Instance != null && !Day1IntroController.Instance.IsIntroComplete)
-            {
-                SetDeskLampOn(false, playSound: false);
-            }
+            SetDeskLampOn(true, playSound: false);
 
             InteractableObject.OnAnyObjectClicked += HandlePropClicked;
         }

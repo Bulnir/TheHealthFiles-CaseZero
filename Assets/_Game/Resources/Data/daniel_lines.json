@@ -2,31 +2,204 @@
   {
     "npc": "daniel",
     "line_type": "intro",
-    "text": "I've been trying to verify VitaPulse's medical claims through the hospital website, but I found two different portal links and got lost.",
+    "mode": "",
+    "text": "I'm looking into VitaPulse's medical claims on an official health portal, but I keep getting mixed results from different links. It seems confusing.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "intro",
+    "mode": "",
+    "text": "I was trying to verify VitaPulse's medical claims using an official health portal, but encountered confusion and multiple conflicting links.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I looked at both addresses just to see if there was anything obvious that could help me decide which one is correct. I didn't dig into checking it against any official directory or website.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I looked at both URLs just by their appearance. There isn't enough proof that either is officially recognized.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I only went to Appointments and Messages. I didn't look into Health Resources there.",
     "evidence_id": "clinical_guidance"
   },
   {
     "npc": "daniel",
     "line_type": "hint",
-    "text": "I printed the link list and sent a screenshot claiming official approval. Could you check which link is the verified official portal?",
+    "mode": "guided",
+    "text": "I checked Appointments and Messages. That was it. I didn't look anywhere else.",
+    "evidence_id": "clinical_guidance"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "The two addresses seem very similar; it's hard for me to distinguish between them.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "Both addresses seem very similar, so I'm uncertain which one is legitimate.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "The menus here seem confusing and I can't locate the correct page.",
+    "evidence_id": "clinical_guidance"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I'm having trouble finding it; the menus are confusing.",
+    "evidence_id": "clinical_guidance"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I couldn't find the right page in the menus.",
     "evidence_id": "clinical_guidance"
   },
   {
     "npc": "daniel",
     "line_type": "wrong_answer",
-    "text": "That doesn't match the portal guidance I was trying to check. Let's compare the screenshot word by word.",
+    "mode": "guided",
+    "text": "Nope, no connection there. What official document should I look for?",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "wrong_answer",
+    "mode": "guided",
+    "text": "Oh, that definitely doesn't address the approval claim either. Could you point me to an official document that might have this information?",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "It is unrelated to the claim.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "It doesn't pertain to the claim.",
     "evidence_id": ""
   },
   {
     "npc": "daniel",
     "line_type": "correct_answer",
-    "text": "So the screenshot removed the date and added approval wording that isn't in the official portal! Thank you for walking me through it.",
+    "mode": "guided",
+    "text": "The approval wording isn't in the official text, and I didn't check the date or context of that screenshot.",
+    "evidence_id": "screenshot_altered"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "I didn't look closely enough. The approval wording wasn't there on the official page, and I didn't check for dates or contexts.",
+    "evidence_id": "screenshot_altered"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "The screenshot shows additional approval language compared to the official text.",
+    "evidence_id": "screenshot_altered"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "The screenshot shows the approval wording isn't present in the official text.",
     "evidence_id": "screenshot_altered"
   },
   {
     "npc": "daniel",
     "line_type": "clue",
-    "text": "Now I feel much more confident navigating the verified health portal. You have all the official guidance for your final report.",
+    "mode": "",
+    "text": "The guidance does not show that VitaPulse has any official approval or proven clinical performance.",
     "evidence_id": "clinical_guidance"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "clue",
+    "mode": "",
+    "text": "The official guidance on the portal states that clinical claims require scientific evidence. It does not indicate that VitaPulse has received official approval or demonstrated proven clinical performance.",
+    "evidence_id": "clinical_guidance"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "teachback",
+    "mode": "guided",
+    "text": "Alright, I'll start with the official directory, then look at the exact address and the padlock, and finally check the date and wording.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "teachback",
+    "mode": "guided",
+    "text": "Alright, I'll follow these steps: first, start from the official directory; then, check the exact address and the padlock; finally, check the date and wording. I used to click anything I found before checking.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "teachback",
+    "mode": "independent",
+    "text": "Directory, then exact address and padlock, then date and wording.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "teachback",
+    "mode": "independent",
+    "text": "Directory, exact address, padlock; date, wording. I'll print that to understand better.",
+    "evidence_id": "portal_verified"
+  },
+  {
+    "npc": "daniel",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "The three checks for official portals now work for me. I used them myself on another page.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "The three checks for official portals worked great this week. I tried them on a page I've never seen before.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "Not everything worked out today. I'm still a bit lost on the official portals. Just wanted to let you know I'll keep trying and go over the report slowly. Thanks for understanding.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "daniel",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "I feel lost on official portals. I'm going to keep trying and read the report again slowly.",
+    "evidence_id": ""
   }
 ]

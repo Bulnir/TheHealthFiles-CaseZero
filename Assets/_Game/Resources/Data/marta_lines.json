@@ -1,0 +1,163 @@
+[
+  {
+    "npc": "marta",
+    "line_type": "intro",
+    "mode": "",
+    "text": "I just forwarded that message about San Rocco hospital confirming VitaPulse finds heart disease. I hope it helps someone!",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "intro",
+    "mode": "",
+    "text": "San Rocco hospital confirmed the VitaPulse app spotlights heart disease. I already sent it to everyone in the family group.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "Sometimes, I think about what I might have missed when I forward those health messages. If it helps one person, isn't it worth it?",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "Yeah, I forwarded it because if it helps one person, it's worth it. But I should have double-checked where it came from first.",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I forwarded that message because if it helps one person, it's worth it.",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I passed it along so it might help someone.",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "wrong_answer",
+    "mode": "guided",
+    "text": "Cousin Maria sent it. I know you were worried, but it’s all good.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "wrong_answer",
+    "mode": "guided",
+    "text": "Ah, that message about the investigation... I trust it, but it came from my cousin, so it must be true.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "The message is from my cousin, and it's fine.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "wrong_answer",
+    "mode": "independent",
+    "text": "Cousin sent it. It's fine.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "I didn't expect to see this from VP Ambassador #114. I should have checked who sent it first.",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "I thought the message was from my doctor or hospital. I should have double-checked.",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "The message came from VP Ambassador #114, not the hospital.",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "I didn't expect that message to start from VP Ambassador #114.",
+    "evidence_id": "forward_chain"
+  },
+  {
+    "npc": "marta",
+    "line_type": "outcome_a",
+    "mode": "",
+    "text": "I'll delete it, but my family will still think it's true.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "outcome_a",
+    "mode": "",
+    "text": "I understand. I'll delete it quietly, but my family will still believe in it. It makes me feel a bit sad.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "outcome_b",
+    "mode": "",
+    "text": "I wrote a kind reply in the family group. The hospital guidance link helped two of my relatives, so I'm glad I shared it.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "outcome_b",
+    "mode": "",
+    "text": "I wrote something in the group chat about the hospital guidance link. Two of my relatives really appreciated it.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "outcome_c",
+    "mode": "",
+    "text": "That was a bit harsh, wasn't it? I'm just trying to help.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "outcome_c",
+    "mode": "",
+    "text": "I don't feel like I'm being taken seriously right now. Maybe you didn't mean it that way. I'll just go home now.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "A relative of mine wanted to know how to check a message before sharing it. I showed them, and they said it was very helpful. Thank you for being so kind to me!",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "I showed my relative how to check the message before sharing it. Thank you for being so kind to me.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "marta",
+    "line_type": "clue",
+    "mode": "",
+    "text": "So it started with someone called VP Ambassador, not the hospital. I never looked at who sent it first.",
+    "evidence_id": "forward_chain"
+  }
+]

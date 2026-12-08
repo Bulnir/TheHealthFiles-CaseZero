@@ -134,27 +134,6 @@
   },
   {
     "npc": "sofia",
-    "line_type": "correct_answer",
-    "mode": "guided",
-    "text": "Yeah, she was definitely sponsored. But honestly, I don't even bother checking if they're real influencers or not. It's all about getting views!",
-    "evidence_id": "promo_agreement"
-  },
-  {
-    "npc": "sofia",
-    "line_type": "correct_answer",
-    "mode": "independent",
-    "text": "It was sponsored. I didn't look at it.",
-    "evidence_id": "promo_agreement"
-  },
-  {
-    "npc": "sofia",
-    "line_type": "correct_answer",
-    "mode": "independent",
-    "text": "It was sponsored. I didn't check that one either.",
-    "evidence_id": "promo_agreement"
-  },
-  {
-    "npc": "sofia",
     "line_type": "clue",
     "mode": "",
     "text": "Oh wow, that hospital logo! Did they really endorse this? It looks too good to be true.",
@@ -166,5 +145,187 @@
     "mode": "",
     "text": "Oh wow, is that even real? A hospital endorsement on such an app? I can't believe it!",
     "evidence_id": "hospital_claim"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "I thought if something got millions of views and thousands of comments, it had to be true. Let me check how real they are.",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "guided",
+    "text": "You know, sometimes I think all those views and comments on that video must be legit because of all the likes and shares. But I never took the time to verify if those numbers really represent actual people.",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "Everyone's watching, so it must be good!",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "hint",
+    "mode": "independent",
+    "text": "I'm so glad it's popular! It means so many people think it's right.",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "Wow, I didn't realize there were so many bots. I should've double-checked.",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "Wow, I never checked if all those comments were real people before posting. I need to be more careful next time!",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "I understand there might be bots involved, so let me review those comments before I share them.",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "I didn't realize all those comments under the video were bots.",
+    "evidence_id": "fake_engagement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "I tapped Allow All because I wanted to save time. I'll check if my settings are safe before installing any more apps.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "guided",
+    "text": "I tapped Allow All because it saves time. Now I'll check my settings to revoke the permission. Next time, I'll be more careful with apps.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "I understand now. I only tapped Allow All to save time. Next time, I'll stick to my usual settings.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "I thought Allow All was just saving time.",
+    "evidence_id": "permissions_corrected"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "reaction_correct",
+    "mode": "guided",
+    "text": "Wow, I didn't realize they were paying her to promote these posts. It's so sneaky!",
+    "evidence_id": "archive_warning_2024"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "reaction_correct",
+    "mode": "guided",
+    "text": "Wow, I didn't realize she was so active behind the scenes. What an eye-opener!",
+    "evidence_id": "archive_warning_2024"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "reaction_correct",
+    "mode": "independent",
+    "text": "I didn't know she got a warning; I thought she was just popular.",
+    "evidence_id": "archive_warning_2024"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "reaction_correct",
+    "mode": "independent",
+    "text": "I didn't realize she'd been warned about those hidden paid posts.",
+    "evidence_id": "archive_warning_2024"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "Alright, let's do this. I'm just turning off the mic and contacts for the app. Muted the influencer too.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "callback_good",
+    "mode": "",
+    "text": "I turned off the app's microphone and contacts, muted the influencer.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "Hold on, I just realized my mistake. Sharing that hospital screenshot wasn't the best idea. I should have been more careful.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "callback_bad",
+    "mode": "",
+    "text": "I feel silly admitting I shared the screenshot. I should have double-checked.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "epilogue_good",
+    "mode": "",
+    "text": "Great! I posted it and got twelve genuine likes - much better than all those fake ones.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "epilogue_good",
+    "mode": "",
+    "text": "Got twelve nice likes, though. Real people who actually read and appreciate my posts.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "epilogue_bad",
+    "mode": "",
+    "text": "Got it. I'll read it later, but I'm still sharing the auditor's report because I want to look good.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "epilogue_bad",
+    "mode": "",
+    "text": "Sorry, I knew it wouldn't be perfect, but I thought sharing first and reading later would make up for it.",
+    "evidence_id": ""
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "I guess I overlooked that Giulia got paid for her video, huh?",
+    "evidence_id": "promo_agreement"
+  },
+  {
+    "npc": "sofia",
+    "line_type": "correct_answer",
+    "mode": "independent",
+    "text": "I didn't see it - I guess you're right, I should have checked.",
+    "evidence_id": "promo_agreement"
   }
 ]
