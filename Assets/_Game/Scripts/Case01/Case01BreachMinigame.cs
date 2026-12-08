@@ -181,11 +181,11 @@ namespace HealthFiles
                     int blocked = sm != null ? sm.MalwareBlockedCount : 0;
                     int purged = sm != null ? sm.MalwarePurgedCount : 0;
                     bool lanOn = sm == null || sm.IsLanConnected;
-                    string lanStr = lanOn ? "<color=#1B6B4D><b>ONLINE (ETH0)</b></color>" : "<color=#C87F14><b>AIR-GAPPED (OFFLINE)</b></color>";
+                    string lanStr = lanOn ? "<color=#34D399><b>ONLINE (ETH0)</b></color>" : "<color=#FBBF24><b>AIR-GAPPED (OFFLINE)</b></color>";
                     cleanTelemetryText.text =
-                        $"<b>FIREWALL STATUS:</b> <color=#1B6B4D><b>OPERATIONAL</b></color>   •   <b>LINK:</b> {lanStr}   •   " +
-                        $"Blocked: <b>{blocked}</b>   •   Purged: <b>{purged}</b>\n" +
-                        "<color=#525660><i>Watch IT Chat for signed Ticket # & SHA hashes to install Defender Modules below!</i></color>";
+                        "<size=19><b>No current threats</b></size>   <color=#34D399><b>● PROTECTED</b></color>\n" +
+                        $"<b>Network Link:</b> {lanStr}   •   <b>Blocked:</b> {blocked}   •   <b>Purged:</b> {purged}\n" +
+                        "<color=#94A3B8><i>Watch DHIO Chat for signed IT Ticket # & SHA hashes to activate Defender Modules below.</i></color>";
                 }
                 RefreshModuleCard(modAdShieldBg, modAdShieldText, "Ad-Shield Filter v2.4", "35% slower pop-ups + hover trap alerts", sm != null && sm.HasAdShieldModule, "#IT-409");
                 RefreshModuleCard(modWhoisBg, modWhoisText, "WHOIS Auto-Lens v1.2", "Displays live Domain Age in Browser URL bar", sm != null && sm.HasWhoisLensModule, "#IT-512");
@@ -204,9 +204,15 @@ namespace HealthFiles
         private static void RefreshModuleCard(Image bg, Text txt, string title, string desc, bool installed, string ticket)
         {
             if (bg == null || txt == null) return;
-            bg.color = installed ? new Color(0.11f, 0.28f, 0.22f, 1f) : new Color(0.15f, 0.18f, 0.24f, 1f);
-            string badge = installed ? "<color=#6EE7B7><b>[ACTIVE]</b></color>" : $"<color=#FCD34D>[PENDING {ticket}]</color>";
-            txt.text = $"<b>{title}</b>\n{badge}\n<color=#CBD5E1>{desc}</color>";
+            bg.color = installed ? new Color(0.08f, 0.22f, 0.18f, 1f) : new Color(0.13f, 0.16f, 0.22f, 1f);
+            Transform bar = bg.transform.Find("AccentBar");
+            if (bar != null)
+            {
+                Image barImg = bar.GetComponent<Image>();
+                if (barImg != null) barImg.color = installed ? new Color(0.18f, 0.78f, 0.54f, 1f) : new Color(0.92f, 0.68f, 0.20f, 1f);
+            }
+            string badge = installed ? "<color=#6EE7B7><b>✓ ACTIVE</b></color>" : $"<color=#FCD34D>▪ PENDING {ticket}</color>";
+            txt.text = $"<size=16><b>{title}</b></size>\n{badge}\n<color=#CBD5E1>{desc}</color>";
         }
 
         private void GenerateSolvableMatrix()
@@ -507,31 +513,85 @@ namespace HealthFiles
 
         private void BuildCleanDashboard(Transform parent)
         {
-            RectTransform p = MakePanel(parent, "DefenderClean", Case01Palette.GlassDark, false, true);
-            SetFill(p, 0f, 0f);
+            // Windows 11 Security-inspired two-pane shell: Left Nav Rail | Main Security Dashboard
+            RectTransform root = MakePanel(parent, "DefenderClean", new Color(0.09f, 0.11f, 0.15f, 1f), false, true);
+            SetFill(root, 0f, 0f);
+            HorizontalLayoutGroup rootLay = root.gameObject.AddComponent<HorizontalLayoutGroup>();
+            rootLay.padding = new RectOffset(0, 0, 0, 0); rootLay.spacing = 0;
+            rootLay.childControlWidth = true; rootLay.childForceExpandWidth = false;
+            rootLay.childControlHeight = true; rootLay.childForceExpandHeight = true;
+
+            // Left Windows Security Navigation Rail
+            RectTransform navRail = MakePanel(root, "SecurityNavRail", new Color(0.06f, 0.08f, 0.12f, 1f), false, false);
+            LayoutElement navLe = navRail.gameObject.AddComponent<LayoutElement>();
+            navLe.minWidth = 236f; navLe.preferredWidth = 236f; navLe.flexibleWidth = 0f;
+            VerticalLayoutGroup navLay = navRail.gameObject.AddComponent<VerticalLayoutGroup>();
+            navLay.padding = new RectOffset(16, 16, 20, 20); navLay.spacing = 8;
+            navLay.childControlWidth = true; navLay.childForceExpandWidth = true;
+            navLay.childControlHeight = false; navLay.childForceExpandHeight = false;
+
+            Text navBrand = MakeText(navRail, "NavBrand", "<color=#38BDF8><b>◈  HEALTHOS SECURITY</b></color>\n<size=11><color=#64748B>MDHA Endpoint Protection</color></size>", 14, Color.white, TextAnchor.MiddleLeft, false);
+            navBrand.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 46f);
+
+            AddSecurityNavItem(navRail, "●  Security at a glance", true);
+            AddSecurityNavItem(navRail, "✓  Virus & threat protection", false);
+            AddSecurityNavItem(navRail, "✓  ETH0 Firewall & network", false);
+            AddSecurityNavItem(navRail, "▪  IT Module Rack (3)", false);
+            AddSecurityNavItem(navRail, "▪  Live Telemetry Log", false);
+
+            // Right Main Security Content
+            RectTransform p = MakePanel(root, "SecurityMain", new Color(0.09f, 0.11f, 0.15f, 1f), false, false);
+            LayoutElement pLe = p.gameObject.AddComponent<LayoutElement>();
+            pLe.flexibleWidth = 1f; pLe.minWidth = 0f; pLe.preferredWidth = 0f;
             VerticalLayoutGroup vLay = p.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(32, 32, 22, 20); vLay.spacing = 12;
+            vLay.padding = new RectOffset(28, 28, 22, 20); vLay.spacing = 14;
             vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
             vLay.childControlHeight = true; vLay.childForceExpandHeight = false;
 
-            Text hdr = MakeText(p, "Hdr", "HEALTHOS DEFENDER — ENDPOINT PROTECTION & MODULE RACK", Case01Palette.FontHeading, new Color(0.45f, 0.95f, 0.72f), TextAnchor.MiddleLeft, true);
+            Text hdr = MakeText(p, "Hdr", "Virus & threat protection", 22, Color.white, TextAnchor.MiddleLeft, true);
             LayoutElement hdrLe = hdr.gameObject.AddComponent<LayoutElement>();
-            hdrLe.preferredHeight = 36f; hdrLe.minHeight = 32f; hdrLe.flexibleHeight = 0f;
+            hdrLe.preferredHeight = 32f; hdrLe.minHeight = 28f; hdrLe.flexibleHeight = 0f;
 
-            RectTransform statusCard = MakePanel(p, "StatusCard", Case01Palette.GlassElevated, false, true);
+            // Hero Status Card (Windows Security Shield + Telemetry + Quick Scan button)
+            RectTransform statusCard = MakePanel(p, "StatusCard", new Color(0.12f, 0.15f, 0.21f, 1f), false, true);
             LayoutElement scLe = statusCard.gameObject.AddComponent<LayoutElement>();
-            scLe.preferredHeight = 86f; scLe.minHeight = 76f; scLe.flexibleHeight = 0f;
+            scLe.preferredHeight = 104f; scLe.minHeight = 96f; scLe.flexibleHeight = 0f;
             Outline ol = statusCard.gameObject.AddComponent<Outline>();
-            ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
-            cleanTelemetryText = MakeText(statusCard, "TelTxt", "", Case01Palette.FontBody, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
-            SetFill(cleanTelemetryText.GetComponent<RectTransform>(), 20f, 8f);
+            ol.effectColor = new Color(0.18f, 0.72f, 0.50f, 0.45f); ol.effectDistance = new Vector2(1.5f, -1.5f);
+            HorizontalLayoutGroup scLay = statusCard.gameObject.AddComponent<HorizontalLayoutGroup>();
+            scLay.padding = new RectOffset(18, 18, 14, 14); scLay.spacing = 16;
+            scLay.childControlWidth = true; scLay.childForceExpandWidth = false;
+            scLay.childControlHeight = true; scLay.childForceExpandHeight = true;
+            scLay.childAlignment = TextAnchor.MiddleLeft;
+
+            RectTransform shieldBadge = MakePanel(statusCard, "ShieldBadge", new Color(0.09f, 0.48f, 0.34f, 1f), false, true);
+            LayoutElement sbLe = shieldBadge.gameObject.AddComponent<LayoutElement>();
+            sbLe.minWidth = 64f; sbLe.preferredWidth = 64f; sbLe.flexibleWidth = 0f;
+            Text shieldGlyph = MakeText(shieldBadge, "Glyph", "✓", 32, Color.white, TextAnchor.MiddleCenter, true);
+            SetFill(shieldGlyph.GetComponent<RectTransform>(), 0f, 0f);
+
+            cleanTelemetryText = MakeText(statusCard, "TelTxt", "", 14, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
+            LayoutElement telLe = cleanTelemetryText.gameObject.AddComponent<LayoutElement>();
+            telLe.flexibleWidth = 1f; telLe.minWidth = 0f; telLe.preferredWidth = 0f;
+
+            Button scanBtn = MakeButton(statusCard, "QuickScanBtn", "Quick scan", new Color(0.00f, 0.40f, 0.75f, 1f), Color.white, 15, () =>
+            {
+                Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
+                AddThreatLog("Manual quick scan completed: 0 active daemons in memory.");
+            });
+            LayoutElement scanLe = scanBtn.gameObject.AddComponent<LayoutElement>();
+            scanLe.minWidth = 152f; scanLe.preferredWidth = 152f; scanLe.flexibleWidth = 0f;
+
+            Text modHdr = MakeText(p, "ModHdr", "INSTALLED DEFENDER MODULES  (VERIFIED VIA DHIO IT CHAT)", 12, new Color(0.60f, 0.68f, 0.78f), TextAnchor.MiddleLeft, true);
+            LayoutElement mhLe = modHdr.gameObject.AddComponent<LayoutElement>();
+            mhLe.preferredHeight = 20f; mhLe.minHeight = 18f; mhLe.flexibleHeight = 0f;
 
             // 3-Module Rack
             GameObject modRow = new GameObject("ModuleRack");
             modRow.transform.SetParent(p, false);
             modRow.AddComponent<RectTransform>();
             LayoutElement mrLe = modRow.AddComponent<LayoutElement>();
-            mrLe.preferredHeight = 128f; mrLe.minHeight = 112f; mrLe.flexibleHeight = 0f;
+            mrLe.preferredHeight = 132f; mrLe.minHeight = 116f; mrLe.flexibleHeight = 0f;
             HorizontalLayoutGroup mLay = modRow.AddComponent<HorizontalLayoutGroup>();
             mLay.spacing = 14; mLay.childControlWidth = true; mLay.childForceExpandWidth = true; mLay.childControlHeight = true; mLay.childForceExpandHeight = true;
 
@@ -539,45 +599,49 @@ namespace HealthFiles
             BuildModuleCard(modRow.transform, "WhoisLens", out modWhoisBg, out modWhoisText);
             BuildModuleCard(modRow.transform, "CertGuard", out modCertGuardBg, out modCertGuardText);
 
-            GameObject scanRow = new GameObject("ScanRow");
-            scanRow.transform.SetParent(p, false);
-            scanRow.AddComponent<RectTransform>();
-            LayoutElement srLe = scanRow.AddComponent<LayoutElement>();
-            srLe.preferredHeight = 46f; srLe.minHeight = 42f; srLe.flexibleHeight = 0f;
-            HorizontalLayoutGroup srLay = scanRow.AddComponent<HorizontalLayoutGroup>();
-            srLay.childControlWidth = false; srLay.childForceExpandWidth = false; srLay.childControlHeight = true; srLay.childForceExpandHeight = true;
-
-            Button scanBtn = MakeButton(scanRow.transform, "QuickScanBtn", "Run Quick Endpoint Scan", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, () =>
-            {
-                Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
-                AddThreatLog("Manual quick scan completed: 0 active daemons in memory.");
-            });
-            scanBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 46f);
-
-            Text logHdr = MakeText(p, "LogHdr", "RECENT SECURITY EVENT LOG", Case01Palette.FontCaption, Case01Palette.TextMuted, TextAnchor.MiddleLeft, true);
+            Text logHdr = MakeText(p, "LogHdr", "REAL-TIME SECURITY TELEMETRY & PROTECTION HISTORY", 12, new Color(0.60f, 0.68f, 0.78f), TextAnchor.MiddleLeft, true);
             LayoutElement lhLe = logHdr.gameObject.AddComponent<LayoutElement>();
-            lhLe.preferredHeight = 24f; lhLe.minHeight = 20f; lhLe.flexibleHeight = 0f;
+            lhLe.preferredHeight = 20f; lhLe.minHeight = 18f; lhLe.flexibleHeight = 0f;
 
-            RectTransform logBox = MakePanel(p, "LogBox", new Color(0.05f, 0.08f, 0.12f, 1f), false, true);
+            RectTransform logBox = MakePanel(p, "LogBox", new Color(0.05f, 0.07f, 0.11f, 1f), false, true);
             LayoutElement lbLe = logBox.gameObject.AddComponent<LayoutElement>();
             lbLe.flexibleHeight = 1f; lbLe.minHeight = 140f; lbLe.preferredHeight = 0f;
             Outline lOl = logBox.gameObject.AddComponent<Outline>();
             lOl.effectColor = Case01Palette.GlassBorder; lOl.effectDistance = new Vector2(1.5f, -1.5f);
-            cleanLogText = MakeText(logBox, "LogTxt", "", Case01Palette.FontBody, new Color(0.78f, 0.90f, 0.85f), TextAnchor.UpperLeft, false);
+            cleanLogText = MakeText(logBox, "LogTxt", "", 14, new Color(0.76f, 0.92f, 0.86f), TextAnchor.UpperLeft, false);
             if (monoFont != null) cleanLogText.font = monoFont;
-            SetFill(cleanLogText.GetComponent<RectTransform>(), 20f, 16f);
+            SetFill(cleanLogText.GetComponent<RectTransform>(), 18f, 14f);
 
-            cleanPanel = p.gameObject;
+            cleanPanel = root.gameObject;
+        }
+
+        private void AddSecurityNavItem(Transform parent, string label, bool active)
+        {
+            RectTransform item = MakePanel(parent, "NavItem", active ? new Color(0.14f, 0.22f, 0.34f, 1f) : new Color(0f, 0f, 0f, 0f), false, true);
+            item.sizeDelta = new Vector2(0f, 36f);
+            if (active)
+            {
+                RectTransform pip = MakePanel(item, "Pip", new Color(0.22f, 0.74f, 0.97f, 1f), false, false);
+                pip.anchorMin = new Vector2(0f, 0.2f); pip.anchorMax = new Vector2(0f, 0.8f);
+                pip.offsetMin = new Vector2(2f, 0f); pip.offsetMax = new Vector2(5f, 0f);
+            }
+            Text t = MakeText(item, "Lbl", label, 13, active ? Color.white : new Color(0.68f, 0.74f, 0.82f), TextAnchor.MiddleLeft, active);
+            SetFill(t.GetComponent<RectTransform>(), 14f, 2f);
         }
 
         private void BuildModuleCard(Transform parent, string name, out Image bg, out Text txt)
         {
-            RectTransform rt = MakePanel(parent, "Mod_" + name, new Color(0.15f, 0.18f, 0.24f, 1f), false, true);
+            RectTransform rt = MakePanel(parent, "Mod_" + name, new Color(0.13f, 0.16f, 0.22f, 1f), false, true);
             Outline ol = rt.gameObject.AddComponent<Outline>();
             ol.effectColor = Case01Palette.GlassBorder; ol.effectDistance = new Vector2(1.5f, -1.5f);
             bg = rt.GetComponent<Image>();
-            txt = MakeText(rt, "Txt", "", 15, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
-            SetFill(txt.GetComponent<RectTransform>(), 16f, 10f);
+
+            RectTransform bar = MakePanel(rt, "AccentBar", new Color(0.92f, 0.68f, 0.20f, 1f), false, false);
+            bar.anchorMin = new Vector2(0f, 1f); bar.anchorMax = new Vector2(1f, 1f);
+            bar.offsetMin = new Vector2(0f, -4f); bar.offsetMax = Vector2.zero;
+
+            txt = MakeText(rt, "Txt", "", 14, Case01Palette.TextLight, TextAnchor.MiddleLeft, false);
+            SetFill(txt.GetComponent<RectTransform>(), 16f, 12f);
         }
 
         private void BuildBreachProtocolPanel(Transform parent)

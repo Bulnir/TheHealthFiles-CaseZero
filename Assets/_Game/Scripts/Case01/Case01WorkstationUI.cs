@@ -554,18 +554,18 @@ namespace HealthFiles
                 bool waitNews = Day1IntroController.Instance != null && Day1IntroController.Instance.IsWaitingForMorningNews;
                 AddSpeedDialCard(
                     gridGo.transform,
-                    waitNews ? "🔴  HealthWire Daily (BREAKING)" : "📰  HealthWire Daily",
+                    waitNews ? "●  HealthWire Daily (BREAKING)" : "▪  HealthWire Daily",
                     waitNews ? "Viral app 'VitaPulse' hits 2.1M downloads overnight — read morning report!" : "Breaking VitaPulse coverage & European digital health news",
                     "https://news.healthwire.europa.eu",
                     waitNews ? new Color(0.72f, 0.16f, 0.20f, 1f) : new Color(0.14f, 0.45f, 0.72f, 1f),
                     () => NavigateTo(BrowserViewMode.NewsFeed));
-                AddSpeedDialCard(gridGo.transform, "🏥  VitaPulse Official Portal", "Search official FAQ, Privacy Policy v4.2 & user data controls", "https://vitapulse.com/faq", new Color(0.08f, 0.52f, 0.42f, 1f), () => RunSearch("vitapulse official faq"));
-                AddSpeedDialCard(gridGo.transform, "🏛  EU Digital Health Registry", "Verify registered wellness apps & active compliance audits", "https://health.europa.eu/vitapulse", new Color(0.24f, 0.36f, 0.68f, 1f), () => RunSearch("health europa vitapulse directory"));
-                AddSpeedDialCard(gridGo.transform, "📄  VitaPulse Privacy Policy v4.2", "Open full official PDF document in DHIO Document Reader", "Local DHIO Archive  •  PDF", new Color(0.68f, 0.22f, 0.26f, 1f), () => Case01DesktopOS.Instance?.OpenApp("policy"));
+                AddSpeedDialCard(gridGo.transform, "✚  VitaPulse Official Portal", "Search official FAQ, Privacy Policy v4.2 & user data controls", "https://vitapulse.com/faq", new Color(0.08f, 0.52f, 0.42f, 1f), () => RunSearch("vitapulse official faq"));
+                AddSpeedDialCard(gridGo.transform, "◈  EU Digital Health Registry", "Verify registered wellness apps & active compliance audits", "https://health.europa.eu/vitapulse", new Color(0.24f, 0.36f, 0.68f, 1f), () => RunSearch("health europa vitapulse directory"));
+                AddSpeedDialCard(gridGo.transform, "▤  VitaPulse Privacy Policy v4.2", "Open full official PDF document in DHIO Document Reader", "Local DHIO Archive  •  PDF", new Color(0.68f, 0.22f, 0.26f, 1f), () => Case01DesktopOS.Instance?.OpenApp("policy"));
 
                 if (!preShift && sm != null)
                 {
-                    AddSpeedDialCard(searchResultsParent, $"🎯  Search Active Audit Ticket ({sm.CurrentFile.code})", $"Find \"{sm.CurrentFile.searchQueryHint}\" on HealthFind now", "Click to run live search", new Color(0.14f, 0.38f, 0.76f, 1f), () => RunSearch(sm.CurrentFile.searchQueryHint));
+                    AddSpeedDialCard(searchResultsParent, $"▸  Search Active Audit Ticket ({sm.CurrentFile.code})", $"Find \"{sm.CurrentFile.searchQueryHint}\" on HealthFind now", "Click to run live search", new Color(0.14f, 0.38f, 0.76f, 1f), () => RunSearch(sm.CurrentFile.searchQueryHint));
                 }
 
                 if (searchResultsScrollRect != null)
@@ -1058,7 +1058,7 @@ namespace HealthFiles
             if (stampRewardObj != null && stampRewardRect != null && stampRewardText != null)
             {
                 string bonusStr = fullAuditBonus ? "   •   ★ FULL AUDIT BONUS!" : "";
-                string streakStr = streak >= 2 ? $"   •   🔥 {streak}x STREAK" : "";
+                string streakStr = streak >= 2 ? $"   •   ★ {streak}x STREAK" : "";
                 stampRewardText.text = $"+{dhliAwarded} RELIABILITY DHLI{bonusStr}{streakStr}";
                 stampRewardObj.SetActive(true);
                 yield return Case01Palette.ScalePop(stampRewardRect, 0.72f, 1f, 0.20f, Case01Palette.OutBack);
@@ -1328,7 +1328,7 @@ namespace HealthFiles
                 {
                     navCol = new Color(0.28f, 0.14f, 0.20f, 1f);
                     heroCol = new Color(0.97f, 0.93f, 0.94f, 1f);
-                    brandName = "📰  Independent Health Watch";
+                    brandName = "▪  Independent Health Watch";
                     navLinks = "Latest    ·    Investigations    ·    Opinion    ·    Community";
                     catTag = "PUBLIC HEALTH ARTICLE  •  WEB PREVIEW";
                     sideTitle = "SOURCE & DOMAIN INFO";
@@ -1582,7 +1582,7 @@ namespace HealthFiles
                     webSslChipBg.color = file.isSecureHttps
                         ? new Color(0.86f, 0.93f, 0.96f, 1f)
                         : new Color(0.99f, 0.90f, 0.88f, 1f);
-                    webSslChipText.text = file.isSecureHttps ? "🔒 Inspect TLS Cert" : "🔓 Unsecured HTTP · Check";
+                    webSslChipText.text = file.isSecureHttps ? "[TLS] Inspect Cert" : "[!] Unsecured HTTP · Check";
                     webSslChipText.color = file.isSecureHttps ? new Color(0.10f, 0.30f, 0.44f, 1f) : new Color(0.72f, 0.15f, 0.15f, 1f);
                 }
             }
@@ -1672,15 +1672,15 @@ namespace HealthFiles
                     {
                         leftFieldProofSublines[i].gameObject.SetActive(true);
                         leftFieldProofSublines[i].color = new Color(0.62f, 0.38f, 0.04f, 1f);
-                        leftFieldProofSublines[i].text = "🔗 Selected — click the matching record in the RIGHT Binder";
+                        leftFieldProofSublines[i].text = "→ Selected — click the matching record in the RIGHT Binder";
                     }
                 }
                 else
                 {
                     leftFieldBadges[i].text = f.badge;
                     leftFieldBadgeBgs[i].color = f.IsCheckable
-                        ? new Color(0.16f, 0.24f, 0.34f, 1f)
-                        : new Color(0.42f, 0.47f, 0.54f, 1f);
+                        ? new Color(0.388f, 0.122f, 0.173f, 1f) // Warm Merlot Wine (#631F2C)
+                        : new Color(0.46f, 0.41f, 0.40f, 1f);
                     leftFieldBgs[i].color = lensHighlight
                         ? new Color(0.99f, 0.97f, 0.89f, 1f)
                         : Case01Palette.WebSurface;
@@ -1688,7 +1688,7 @@ namespace HealthFiles
                     {
                         leftFieldAccentBars[i].color = lensHighlight
                             ? Case01Palette.HighlightGold
-                            : (f.IsCheckable ? new Color(0.68f, 0.74f, 0.82f, 1f) : new Color(0.82f, 0.85f, 0.89f, 1f));
+                            : (f.IsCheckable ? new Color(0.72f, 0.52f, 0.52f, 1f) : new Color(0.82f, 0.78f, 0.75f, 1f));
                     }
                     if (leftFieldOutlines[i] != null)
                     {
@@ -1724,7 +1724,7 @@ namespace HealthFiles
             {
                 inspectToggleBg.color = inspectMode ? Case01Palette.HighlightGold : new Color(0.18f, 0.23f, 0.31f, 1f);
                 inspectToggleText.color = inspectMode ? Case01Palette.InkPrimary : Case01Palette.TextLight;
-                inspectToggleText.text = inspectMode ? "🔍 LENS ON [Space]" : "🔍 LENS [Space]";
+                inspectToggleText.text = inspectMode ? "● LENS ON [Space]" : "○ LENS [Space]";
             }
 
             RefreshDockSummary(sm, file);
@@ -1840,7 +1840,7 @@ namespace HealthFiles
             {
                 bool showStreak = sm.CleanAuditStreak >= 2;
                 streakPillObj.SetActive(showStreak);
-                if (showStreak) streakPillText.text = $"🔥 {sm.CleanAuditStreak}x STREAK";
+                if (showStreak) streakPillText.text = $"★ {sm.CleanAuditStreak}x STREAK";
             }
 
             for (int s = 0; s < strikeDots.Length; s++)
@@ -1858,7 +1858,7 @@ namespace HealthFiles
             {
                 case "portal":
                     webHeroBg.color = new Color(0.93f, 0.97f, 0.99f, 1f);
-                    SetWebRibbon(true, new Color(0.07f, 0.36f, 0.52f, 1f), "🏛  OFFICIAL DIRECTORY  ›  COMPLIANCE RECORD");
+                    SetWebRibbon(true, new Color(0.07f, 0.36f, 0.52f, 1f), "◈  OFFICIAL DIRECTORY  ›  COMPLIANCE RECORD");
                     SetTemplateAside(false, Color.clear, "", "");
                     break;
                 case "social":
@@ -1878,12 +1878,12 @@ namespace HealthFiles
                     webHeroBg.color = new Color(0.99f, 0.96f, 0.91f, 1f);
                     bool isMirror = (file.categoryTag ?? "").Contains("MIRROR");
                     SetWebRibbon(true, new Color(0.72f, 0.36f, 0.06f, 1f),
-                        isMirror ? "⚠  EXTERNAL FAST MIRROR  •  URGENT DOWNLOAD" : "🔥  HOT FORUM THREAD  •  FLASH COUNTDOWN");
+                        isMirror ? "⚠  EXTERNAL FAST MIRROR  •  URGENT DOWNLOAD" : "★  HOT FORUM THREAD  •  FLASH COUNTDOWN");
                     SetTemplateAside(true, new Color(0.22f, 0.14f, 0.06f, 1f), isMirror ? "⬇ APK" : "▲ 19K", isMirror ? "MIRROR" : "UPVOTES");
                     break;
                 default: // brief
                     webHeroBg.color = new Color(0.93f, 0.98f, 0.96f, 1f);
-                    SetWebRibbon(true, new Color(0.09f, 0.42f, 0.32f, 1f), "🔬  INDEPENDENT TECHNICAL BRIEF  •  PEER REVIEWED");
+                    SetWebRibbon(true, new Color(0.09f, 0.42f, 0.32f, 1f), "✦  INDEPENDENT TECHNICAL BRIEF  •  PEER REVIEWED");
                     SetTemplateAside(false, Color.clear, "", "");
                     break;
             }
@@ -1926,7 +1926,7 @@ namespace HealthFiles
             }
             if (novaSleepBannerBtnText != null)
             {
-                novaSleepBannerBtnText.text = collected ? "✓ COLLECTED" : "🔍 COLLECT AD";
+                novaSleepBannerBtnText.text = collected ? "✓ COLLECTED" : "+ COLLECT AD";
             }
             if (novaSleepBannerBtn != null)
             {
@@ -1989,11 +1989,11 @@ namespace HealthFiles
         {
             switch (tpl)
             {
-                case "portal": return "🏛";
+                case "portal": return "EU";
                 case "social": return "▶";
-                case "blog":   return "📰";
-                case "forum":  return "💬";
-                default:       return "🔬";
+                case "blog":   return "NW";
+                case "forum":  return "FM";
+                default:       return "DX";
             }
         }
 
@@ -2023,13 +2023,13 @@ namespace HealthFiles
                 {
                     binderLinkBannerBg.color = new Color(0.95f, 0.78f, 0.32f, 1f);
                     binderLinkBannerText.color = Case01Palette.InkPrimary;
-                    binderLinkBannerText.text = $"🔗 LINKING [{curFile.fields[selectedLeftFieldIdx].badge}]  →  Click matching official record below!";
+                    binderLinkBannerText.text = $"→ LINKING [{curFile.fields[selectedLeftFieldIdx].badge}]  →  Click matching official record below!";
                 }
                 else if (selectedRefEntry != null)
                 {
-                    binderLinkBannerBg.color = new Color(0.18f, 0.44f, 0.76f, 1f);
-                    binderLinkBannerText.color = Color.white;
-                    binderLinkBannerText.text = $"🔗 [{selectedRefEntry.badge}] SELECTED  ←  Click a claim on the LEFT site!";
+                    binderLinkBannerBg.color = new Color(0.388f, 0.122f, 0.173f, 1f);
+                    binderLinkBannerText.color = new Color(0.98f, 0.96f, 0.92f, 1f);
+                    binderLinkBannerText.text = $"← [{selectedRefEntry.badge}] SELECTED  ←  Click a claim on the LEFT site!";
                 }
                 else
                 {
@@ -2060,9 +2060,11 @@ namespace HealthFiles
                 }
 
                 refTabBgs[t].color = active
-                    ? Case01Palette.ManilaBinder
-                    : (hasGuidedMatch ? new Color(0.95f, 0.80f, 0.42f, 0.94f) : new Color(0.22f, 0.21f, 0.19f, 1f));
-                refTabTexts[t].color = (active || hasGuidedMatch) ? Case01Palette.InkPrimary : new Color(0.84f, 0.80f, 0.72f);
+                    ? new Color(0.388f, 0.122f, 0.173f, 1f) // Active tab: Warm Merlot Wine (#631F2C)
+                    : (hasGuidedMatch ? new Color(0.95f, 0.80f, 0.42f, 0.96f) : new Color(0.84f, 0.78f, 0.69f, 1f));
+                refTabTexts[t].color = active
+                    ? new Color(0.98f, 0.96f, 0.92f, 1f)
+                    : (hasGuidedMatch ? Case01Palette.InkPrimary : new Color(0.26f, 0.18f, 0.20f, 1f));
             }
 
             refTabTexts[0].text = wave >= 2 ? $"[1] RULES (1-{wave * 2})" : "[1] RULES (1-2)";
@@ -2106,14 +2108,14 @@ namespace HealthFiles
                 card.transform.SetParent(refCardsParent, false);
                 card.AddComponent<RectTransform>();
                 LayoutElement cardLe = card.AddComponent<LayoutElement>();
-                cardLe.minHeight = 96f; cardLe.preferredHeight = 102f; cardLe.flexibleHeight = 0f;
+                cardLe.minHeight = 108f; cardLe.preferredHeight = 114f; cardLe.flexibleHeight = 0f;
 
                 Image bg = card.AddComponent<Image>();
                 bg.sprite = roundedSprite; bg.type = Image.Type.Sliced;
                 if (isSelectedAnchor) bg.color = new Color(1f, 0.94f, 0.74f, 0.99f);
                 else if (refutedOnCurrent) bg.color = new Color(0.99f, 0.91f, 0.91f, 0.98f);
                 else if (confirmedOnCurrent) bg.color = new Color(0.89f, 0.97f, 0.92f, 0.98f);
-                else bg.color = new Color(0.98f, 0.96f, 0.91f, 0.97f);
+                else bg.color = new Color(0.985f, 0.968f, 0.935f, 0.99f);
 
                 Outline ol = card.AddComponent<Outline>();
                 if (isSelectedAnchor) ol.effectColor = Case01Palette.WarningOchre;
@@ -2139,11 +2141,11 @@ namespace HealthFiles
                 else if (confirmedOnCurrent) statusTag = "  <color=#1B6B4D>[✓ CONFIRMED]</color>";
                 string newBadge = (entry.minWaveUnlocked == wave && wave >= 2) ? "  <color=#B82028>[NEW]</color>" : "";
 
-                Text badgeTxt = MakeText(card.transform, "Badge", $"<b>{entry.badge}</b>{newBadge}{statusTag}", 13, Case01Palette.AlertCrimson, TextAnchor.MiddleLeft, true);
-                badgeTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 20f);
+                Text badgeTxt = MakeText(card.transform, "Badge", $"<b>{entry.badge}</b>{newBadge}{statusTag}", 13, new Color(0.388f, 0.122f, 0.173f, 1f), TextAnchor.MiddleLeft, true);
+                badgeTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
 
-                Text bodyTxt = MakeText(card.transform, "Body", entry.text, 14, Case01Palette.InkPrimary, TextAnchor.UpperLeft, false);
-                bodyTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 60f);
+                Text bodyTxt = MakeText(card.transform, "Body", entry.text, 15, new Color(0.11f, 0.08f, 0.09f, 1f), TextAnchor.UpperLeft, false);
+                bodyTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 68f);
 
                 refCardBtns.Add(btn);
             }
@@ -2270,10 +2272,10 @@ namespace HealthFiles
             bmLay.childControlHeight = true; bmLay.childForceExpandHeight = true;
 
             AddBookmarkChip(bmBar, "★  HealthFind Home",   148f, GoHome);
-            AddBookmarkChip(bmBar, "📰  HealthWire Daily", 156f, () => NavigateTo(BrowserViewMode.NewsFeed));
-            AddBookmarkChip(bmBar, "🔍  VitaPulse Search", 152f, () => RunSearch("vitapulse"));
-            AddBookmarkChip(bmBar, "📄  Policy v4.2 PDF",  148f, () => Case01DesktopOS.Instance?.OpenApp("policy"));
-            AddBookmarkChip(bmBar, "🛡  DHIO Defender",    140f, () => Case01DesktopOS.Instance?.OpenApp("defender"));
+            AddBookmarkChip(bmBar, "▪  HealthWire Daily", 156f, () => NavigateTo(BrowserViewMode.NewsFeed));
+            AddBookmarkChip(bmBar, "▸  VitaPulse Search", 152f, () => RunSearch("vitapulse"));
+            AddBookmarkChip(bmBar, "▤  Policy v4.2 PDF",  148f, () => Case01DesktopOS.Instance?.OpenApp("policy"));
+            AddBookmarkChip(bmBar, "◈  DHIO Defender",    140f, () => Case01DesktopOS.Instance?.OpenApp("defender"));
 
             // 3. Responsive Viewport (fills 100% of remaining window height at ANY resolution/aspect ratio!)
             RectTransform viewport = MakePanel(root.transform, "BrowserViewport", Case01Palette.GlassDark, false, true);
@@ -2456,7 +2458,7 @@ namespace HealthFiles
             searchInputField.onValueChanged.AddListener(OnSearchInputChanged);
             searchInputField.onEndEdit.AddListener(val => { if (!string.IsNullOrEmpty(val)) RunSearch(val); });
 
-            Button searchGoBtn = MakeButton(searchRow.transform, "SearchGo", "🔍  Search", Case01Palette.WebBlue, Color.white, 16, () => RunSearch(searchInputField.text));
+            Button searchGoBtn = MakeButton(searchRow.transform, "SearchGo", "Search  →", Case01Palette.WebBlue, Color.white, 16, () => RunSearch(searchInputField.text));
             LayoutElement sgLe = searchGoBtn.gameObject.AddComponent<LayoutElement>();
             sgLe.minWidth = 150f; sgLe.preferredWidth = 150f; sgLe.flexibleWidth = 0f;
 
@@ -2734,10 +2736,10 @@ namespace HealthFiles
             arLay.spacing = 14; arLay.childControlWidth = false; arLay.childForceExpandWidth = false;
             arLay.childControlHeight = true; arLay.childForceExpandHeight = true;
 
-            Button goSearch = MakeButton(actRow.transform, "GoSearchBtn", "🔍  Investigate on HealthFind  →", Case01Palette.WebBlue, Color.white, 15, () => RunSearch("vitapulse"));
+            Button goSearch = MakeButton(actRow.transform, "GoSearchBtn", "Investigate on HealthFind  →", Case01Palette.WebBlue, Color.white, 15, () => RunSearch("vitapulse"));
             goSearch.GetComponent<RectTransform>().sizeDelta = new Vector2(290f, 46f);
 
-            Button goPolicy = MakeButton(actRow.transform, "GoPolicyBtn", "📄  Read Privacy Policy v4.2", new Color(0.14f, 0.42f, 0.36f, 1f), Color.white, 15, () => Case01DesktopOS.Instance?.OpenApp("policy"));
+            Button goPolicy = MakeButton(actRow.transform, "GoPolicyBtn", "Read Privacy Policy v4.2", new Color(0.14f, 0.42f, 0.36f, 1f), Color.white, 15, () => Case01DesktopOS.Instance?.OpenApp("policy"));
             goPolicy.GetComponent<RectTransform>().sizeDelta = new Vector2(260f, 46f);
 
             // Right Column: Most Read + Fact-Check Sidebar
@@ -2884,7 +2886,7 @@ namespace HealthFiles
             RectTransform streakPill = MakePanel(strip, "StreakPill", new Color(0.56f, 0.30f, 0.06f, 1f), false, true);
             LayoutElement stLe = streakPill.gameObject.AddComponent<LayoutElement>();
             stLe.minWidth = 104f; stLe.preferredWidth = 104f; stLe.flexibleWidth = 0f;
-            streakPillText = MakeText(streakPill, "Txt", "🔥 2x STREAK", 11, Case01Palette.HighlightGold, TextAnchor.MiddleCenter, true);
+            streakPillText = MakeText(streakPill, "Txt", "★ 2x STREAK", 11, Case01Palette.HighlightGold, TextAnchor.MiddleCenter, true);
             SetFill(streakPillText.GetComponent<RectTransform>(), 4f, 0f);
             streakPillObj = streakPill.gameObject;
             streakPillObj.SetActive(false);
@@ -2935,7 +2937,7 @@ namespace HealthFiles
             hLay.spacing = 14; hLay.childControlWidth = false; hLay.childForceExpandWidth = false;
             hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
 
-            Button browseBtn = MakeButton(btnRow.transform, "PreBrowse", "🔍  Open HealthFind Search", Case01Palette.WebBlue, Color.white, 15, () => NavigateTo(BrowserViewMode.SearchHome));
+            Button browseBtn = MakeButton(btnRow.transform, "PreBrowse", "Open HealthFind Search  →", Case01Palette.WebBlue, Color.white, 15, () => NavigateTo(BrowserViewMode.SearchHome));
             browseBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(280f, 50f);
 
             Button backBtn = MakeButton(btnRow.transform, "PreBack", "Step Back to Office Desk", Case01Palette.VerifiedPine, Color.white, 15, () => CloseToOffice(true));
@@ -2977,7 +2979,7 @@ namespace HealthFiles
             mhLay.padding = new RectOffset(14, 16, 4, 4); mhLay.spacing = 8;
             mhLay.childControlWidth = true; mhLay.childForceExpandWidth = false; mhLay.childControlHeight = true; mhLay.childForceExpandHeight = true;
 
-            webMastheadIconText = MakeText(webMastheadBg, "Icon", "🏛", 18, Color.white, TextAnchor.MiddleCenter, true);
+            webMastheadIconText = MakeText(webMastheadBg, "Icon", "EU", 15, Color.white, TextAnchor.MiddleCenter, true);
             LayoutElement miLe = webMastheadIconText.gameObject.AddComponent<LayoutElement>();
             miLe.minWidth = 26f; miLe.preferredWidth = 26f; miLe.flexibleWidth = 0f;
 
@@ -3060,7 +3062,7 @@ namespace HealthFiles
             metaLay.spacing = 10; metaLay.childControlWidth = true; metaLay.childForceExpandWidth = false;
             metaLay.childControlHeight = true; metaLay.childForceExpandHeight = true;
 
-            webSslChipBtn = MakeButton(metaBar.transform, "WebSslChip", "🔒 Inspect TLS Cert", new Color(0.86f, 0.93f, 0.96f, 1f), new Color(0.10f, 0.30f, 0.44f, 1f), 12, ToggleSslPopover);
+            webSslChipBtn = MakeButton(metaBar.transform, "WebSslChip", "[TLS] Inspect Cert", new Color(0.86f, 0.93f, 0.96f, 1f), new Color(0.10f, 0.30f, 0.44f, 1f), 12, ToggleSslPopover);
             LayoutElement sslLe = webSslChipBtn.gameObject.AddComponent<LayoutElement>();
             sslLe.minWidth = 178f; sslLe.preferredWidth = 186f; sslLe.flexibleWidth = 0f;
             webSslChipBg = webSslChipBtn.GetComponent<Image>();
@@ -3097,7 +3099,7 @@ namespace HealthFiles
             novaSleepBannerTitle = MakeText(adRow.transform, "AdTxt", "", 13, new Color(0.20f, 0.14f, 0.04f, 1f), TextAnchor.MiddleLeft, false);
             novaSleepBannerTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            novaSleepBannerBtn = MakeButton(adRow.transform, "CollectAdBtn", "🔍 COLLECT AD", new Color(0.85f, 0.47f, 0.02f, 1f), Color.white, 13, OnNovaSleepBannerClicked);
+            novaSleepBannerBtn = MakeButton(adRow.transform, "CollectAdBtn", "+ COLLECT AD", new Color(0.85f, 0.47f, 0.02f, 1f), Color.white, 13, OnNovaSleepBannerClicked);
             LayoutElement adBtnLe = novaSleepBannerBtn.gameObject.AddComponent<LayoutElement>();
             adBtnLe.minWidth = 148f; adBtnLe.preferredWidth = 152f; adBtnLe.flexibleWidth = 0f;
             novaSleepBannerBtnText = novaSleepBannerBtn.GetComponentInChildren<Text>();
@@ -3130,13 +3132,13 @@ namespace HealthFiles
                 rLay.childControlHeight = true; rLay.childForceExpandHeight = false;
 
                 // Left 6px Vertical Status Accent Bar
-                RectTransform accentBar = MakePanel(row.transform, "AccentBar", new Color(0.68f, 0.74f, 0.82f, 1f), false, false);
+                RectTransform accentBar = MakePanel(row.transform, "AccentBar", new Color(0.72f, 0.52f, 0.52f, 1f), false, false);
                 LayoutElement acLe = accentBar.gameObject.AddComponent<LayoutElement>();
                 acLe.minWidth = 6f; acLe.preferredWidth = 6f; acLe.flexibleWidth = 0f;
                 acLe.minHeight = 84f; acLe.preferredHeight = 88f; acLe.flexibleHeight = 1f;
 
                 // Category / Resolution Badge Pill
-                RectTransform badgeRt = MakePanel(row.transform, "Badge", new Color(0.16f, 0.22f, 0.30f, 1f), false, true);
+                RectTransform badgeRt = MakePanel(row.transform, "Badge", new Color(0.388f, 0.122f, 0.173f, 1f), false, true);
                 LayoutElement bLe = badgeRt.gameObject.AddComponent<LayoutElement>();
                 bLe.minWidth = 116f; bLe.preferredWidth = 116f; bLe.flexibleWidth = 0f;
                 bLe.minHeight = 34f; bLe.preferredHeight = 34f; bLe.flexibleHeight = 0f;
@@ -3156,7 +3158,7 @@ namespace HealthFiles
                 tcLay.childControlWidth = true; tcLay.childForceExpandWidth = true;
                 tcLay.childControlHeight = true; tcLay.childForceExpandHeight = false;
 
-                Text valTxt = MakeText(textCol.transform, "Val", "", 16, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
+                Text valTxt = MakeText(textCol.transform, "Val", "", 17, new Color(0.11f, 0.08f, 0.09f, 1f), TextAnchor.MiddleLeft, false);
                 LayoutElement vLe = valTxt.gameObject.AddComponent<LayoutElement>();
                 vLe.minHeight = 40f; vLe.preferredHeight = 46f; vLe.flexibleHeight = 1f;
 
@@ -3239,7 +3241,7 @@ namespace HealthFiles
             rLayRoot.childControlWidth = true; rLayRoot.childForceExpandWidth = true;
             rLayRoot.childControlHeight = true; rLayRoot.childForceExpandHeight = false;
 
-            Text binderHdr = MakeText(rightBinder, "BinderHdr", "📂  DHIO OFFICIAL REFERENCE BINDER  (KEYS 1 · 2 · 3)", 13, Case01Palette.InkSecondary, TextAnchor.MiddleLeft, true);
+            Text binderHdr = MakeText(rightBinder, "BinderHdr", "▤  DHIO OFFICIAL REFERENCE BINDER  (KEYS 1 · 2 · 3)", 13, Case01Palette.InkSecondary, TextAnchor.MiddleLeft, true);
             LayoutElement bhLe = binderHdr.gameObject.AddComponent<LayoutElement>();
             bhLe.preferredHeight = 18f; bhLe.minHeight = 18f; bhLe.flexibleHeight = 0f;
 
@@ -3381,7 +3383,7 @@ namespace HealthFiles
             hLay.childControlWidth = true; hLay.childForceExpandWidth = false;
             hLay.childControlHeight = true; hLay.childForceExpandHeight = true;
 
-            inspectToggleBtn = MakeButton(actRow.transform, "InspectBtn", "🔍 LENS [Space]", new Color(0.18f, 0.23f, 0.31f, 1f), Case01Palette.TextLight, 14, ToggleInspectMode);
+            inspectToggleBtn = MakeButton(actRow.transform, "InspectBtn", "○ LENS [Space]", new Color(0.18f, 0.23f, 0.31f, 1f), Case01Palette.TextLight, 14, ToggleInspectMode);
             LayoutElement itLe = inspectToggleBtn.gameObject.AddComponent<LayoutElement>();
             itLe.minWidth = 172f; itLe.preferredWidth = 176f; itLe.flexibleWidth = 0f;
             inspectToggleBg = inspectToggleBtn.GetComponent<Image>();

@@ -86,6 +86,7 @@ namespace HealthFiles
 
             SetupAcrossMeetingDoor();
             MeasureConferenceTableAndArrangeChairs();
+            PolishMeetingRoom505Visuals();
             BuildDirectorFerrettiModel();
         }
 
@@ -505,10 +506,10 @@ namespace HealthFiles
             root.transform.rotation = Quaternion.Euler(0f, 180f, 0f); // Local +Z faces player across table
             characterRoot = root.transform;
 
-            // Matte editorial PBR materials (LOW smoothness so ZERO plastic/balloon shine!)
-            Material matBlazer     = MakeMat(new Color(0.19f, 0.20f, 0.23f), 0.08f, 0.02f); // charcoal tailored wool
+            // Matte editorial PBR materials (original tailored charcoal blazer + warm ivory blouse)
+            Material matBlazer     = MakeMat(new Color(0.19f, 0.20f, 0.23f), 0.08f, 0.02f); // original tailored charcoal wool
             Material matLapel      = MakeMat(new Color(0.14f, 0.15f, 0.18f), 0.10f, 0.02f);
-            Material matBlouse     = MakeMat(new Color(0.89f, 0.86f, 0.81f), 0.06f, 0.00f); // warm matte ivory (never blown out!)
+            Material matBlouse     = MakeMat(new Color(0.91f, 0.88f, 0.83f), 0.06f, 0.00f); // warm matte ivory blouse
             Material matTrousers   = MakeMat(new Color(0.16f, 0.17f, 0.20f), 0.08f, 0.02f);
             Material matSkin       = MakeMat(new Color(0.84f, 0.69f, 0.58f), 0.09f, 0.00f); // warm matte Mediterranean skin
             Material matTitanium   = MakeMat(new Color(0.34f, 0.36f, 0.40f), 0.68f, 0.82f); // crisp slim gunmetal-titanium glasses
@@ -552,28 +553,24 @@ namespace HealthFiles
             torsoGo.transform.localRotation = Quaternion.Euler(3.5f, 0f, 0f);
             torsoPivot = torsoGo.transform;
 
-            // Single seamless architectural blazer torso with clean tapered waist & natural sloped executive shoulders
+            // Original tailored charcoal blazer + crisp V-neck ivory blouse + clean lapels (zero z-fighting)
             Mesh blazerMesh = BuildTailoredBlazerTorsoMesh();
             CreateMeshPart(torsoPivot, "TailoredBlazer", blazerMesh, Vector3.zero, Quaternion.identity, matBlazer);
 
-            // Flush V-neck ivory blouse inset (conforms right inside the jacket opening!)
-            Mesh blouseMesh = BuildBlouseVInsetMesh();
-            CreateMeshPart(torsoPivot, "IvoryBlouseFront", blouseMesh, new Vector3(0f, 0f, 0.002f), Quaternion.identity, matBlouse);
+            Mesh blouseMesh = BuildOriginalCleanBlouseVMesh();
+            CreateMeshPart(torsoPivot, "IvoryBlouseFront", blouseMesh, Vector3.zero, Quaternion.identity, matBlouse);
 
-            // Clean slim open shirt collar blades framing the neck (exact supervisor.png neckline!)
-            Mesh collarL = BuildSlimFlatWedge(0.044f, 0.058f, 0.008f);
-            CreateMeshPart(torsoPivot, "ShirtCollarL", collarL, new Vector3(-0.042f, 0.442f, 0.054f), Quaternion.Euler(14f,  26f, -18f), matBlouse);
-            CreateMeshPart(torsoPivot, "ShirtCollarR", collarL, new Vector3( 0.042f, 0.442f, 0.054f), Quaternion.Euler(14f, -26f,  18f), matBlouse);
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "ShirtCollarBack", new Vector3(0f, 0.448f, 0.002f), new Vector3(0.106f, 0.020f, 0.098f), Quaternion.identity, matBlouse);
+            Mesh collarL = BuildSlimFlatWedge(0.036f, 0.056f, 0.008f);
+            CreateMeshPart(torsoPivot, "ShirtCollarL", collarL, new Vector3(-0.044f, 0.448f, 0.058f), Quaternion.Euler(10f,  24f, -15f), matBlouse);
+            CreateMeshPart(torsoPivot, "ShirtCollarR", collarL, new Vector3( 0.044f, 0.448f, 0.058f), Quaternion.Euler(10f, -24f,  15f), matBlouse);
+            CreatePart(torsoPivot, PrimitiveType.Cylinder, "ShirtCollarBack", new Vector3(0f, 0.452f, 0.004f), new Vector3(0.104f, 0.020f, 0.096f), Quaternion.identity, matBlouse);
 
-            // Flush tailored notched blazer lapels lying neatly along the V-opening
-            Mesh lapelMesh = BuildSlimFlatWedge(0.042f, 0.205f, 0.009f);
-            CreateMeshPart(torsoPivot, "LapelL", lapelMesh, new Vector3(-0.064f, 0.340f, 0.098f), Quaternion.Euler(6f,  18f, -17f), matLapel);
-            CreateMeshPart(torsoPivot, "LapelR", lapelMesh, new Vector3( 0.064f, 0.340f, 0.098f), Quaternion.Euler(6f, -18f,  17f), matLapel);
+            Mesh lapelMesh = BuildSlimFlatWedge(0.040f, 0.215f, 0.008f);
+            CreateMeshPart(torsoPivot, "LapelL", lapelMesh, new Vector3(-0.058f, 0.342f, 0.123f), Quaternion.Euler(-11f,  20f, -16f), matLapel);
+            CreateMeshPart(torsoPivot, "LapelR", lapelMesh, new Vector3( 0.058f, 0.342f, 0.123f), Quaternion.Euler(-11f, -20f,  16f), matLapel);
 
-            // Delicate MDHA Director Lapel Pin on her left lapel
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinRim",  new Vector3(0.072f, 0.365f, 0.108f), new Vector3(0.015f, 0.003f, 0.015f), Quaternion.Euler(90f, 0f, 0f), matGold);
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinCore", new Vector3(0.072f, 0.365f, 0.110f), new Vector3(0.009f, 0.003f, 0.009f), Quaternion.Euler(90f, 0f, 0f), matBurgundy);
+            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinRim",  new Vector3(0.068f, 0.368f, 0.130f), new Vector3(0.014f, 0.003f, 0.014f), Quaternion.Euler(78f, 0f, 0f), matGold);
+            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinCore", new Vector3(0.068f, 0.368f, 0.132f), new Vector3(0.008f, 0.003f, 0.008f), Quaternion.Euler(78f, 0f, 0f), matBurgundy);
 
             // === 3. SLIM TAILORED ARMS & HANDS (ZERO BULKY BICEPS!) ===
             Mesh upperArmMesh = BuildLoftedTubeMesh(0.255f, 0.044f, 0.036f, 16);
@@ -607,25 +604,41 @@ namespace HealthFiles
             Mesh headMesh = BuildSculptedHeadMesh();
             CreateMeshPart(headPivot, "SculptedHead", headMesh, Vector3.zero, Quaternion.identity, headFaceMaterial);
 
-            // Ultra-slim brushed titanium rectangular glasses (exact supervisor.png silhouette!)
+            // Delicate sculpted 3D nose (gives real facial depth & natural lighting instead of a flat oval!)
+            Mesh noseMesh = BuildSculptedNoseMesh();
+            CreateMeshPart(headPivot, "SculptedNose", noseMesh, new Vector3(0f, -0.008f, 0.080f), Quaternion.identity, matSkin);
+
+            // Subtle natural ears softly tucked behind the bob
+            CreatePart(headPivot, PrimitiveType.Sphere, "EarL", new Vector3(-0.077f, 0.002f, -0.006f), new Vector3(0.018f, 0.042f, 0.024f), Quaternion.Euler(0f, -12f, 8f), matSkin);
+            CreatePart(headPivot, PrimitiveType.Sphere, "EarR", new Vector3( 0.077f, 0.002f, -0.006f), new Vector3(0.018f, 0.042f, 0.024f), Quaternion.Euler(0f,  12f, -8f), matSkin);
+
+            // Ultra-slim brushed titanium wire glasses (clean wire frame only, no cloudy lens glare)
             BuildSlimTitaniumGlasses(headPivot, matTitanium, matLens);
 
-            // Custom sculpted sleek shoulder-length side-parted chestnut bob hair shell (ZERO lumpy spheres!)
+            // Single-piece smooth shoulder-length women's bob (covers crown cleanly above head y=0.110, natural hairline, smooth sides!)
             Mesh bobHairMesh = BuildSleekBobHairMesh();
             CreateMeshPart(headPivot, "SleekChestnutBob", bobHairMesh, Vector3.zero, Quaternion.identity, matHair);
 
-            // === 5. CONFERENCE TABLE PROPS & SOFT BALANCED KEY LIGHT ===
+            // === 5. CONFERENCE TABLE PROPS & SOFT BALANCED STUDIO LIGHTING ===
             BuildConferenceTableProps(extParent, matGold, matBurgundy);
 
-            GameObject keyGo = new GameObject("FerrettiMeetingKeyLight");
-            keyGo.transform.SetParent(characterRoot, false);
-            keyGo.transform.localPosition = new Vector3(-0.42f, 1.92f, 1.15f);
-            Light keyLight = keyGo.AddComponent<Light>();
-            keyLight.type = LightType.Point;
-            keyLight.color = new Color(1.00f, 0.95f, 0.88f);
-            keyLight.intensity = 1.05f; // Balanced — never blows out face or blouse!
-            keyLight.range = 4.0f;
-            keyLight.shadows = LightShadows.None;
+            // Soft, balanced natural lighting (never blows out skin highlights!)
+            AddStudioLight(characterRoot, "FerrettiKeyLight",  new Vector3(-0.55f, 1.56f, 1.45f), new Color(1.00f, 0.96f, 0.91f), 0.56f, 4.2f);
+            AddStudioLight(characterRoot, "FerrettiFillLight", new Vector3( 0.65f, 1.38f, 1.38f), new Color(0.95f, 0.96f, 1.00f), 0.30f, 4.0f);
+            AddStudioLight(characterRoot, "FerrettiRimLight",  new Vector3( 0.05f, 1.80f, -0.52f), new Color(1.00f, 0.94f, 0.84f), 0.38f, 3.2f);
+        }
+
+        private static void AddStudioLight(Transform parent, string name, Vector3 localPos, Color col, float intensity, float range)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            Light l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = col;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
         }
 
         private static Transform CreateLegLimb(Transform parent, string name, float xOffset, Mesh thighMesh, Mesh calfMesh, Material matTrousers, Material matShoe, out Transform kneePivotOut)
@@ -670,24 +683,23 @@ namespace HealthFiles
         {
             Transform gRoot = new GameObject("TitaniumGlasses").transform;
             gRoot.SetParent(head, false);
-            gRoot.localPosition = new Vector3(0f, 0.015f, 0.089f);
+            gRoot.localPosition = new Vector3(0f, 0.015f, 0.091f);
 
-            const float rimT  = 0.0024f;
-            const float lensW = 0.039f;
-            const float lensH = 0.023f;
+            const float rimT  = 0.0017f;
+            const float lensW = 0.042f;
+            const float lensH = 0.025f;
 
+            // Ultra-fine wire frames ONLY (no cloudy/glaring lens cubes obstructing her expressive eyes!)
             foreach (float sign in new[] { -1f, 1f })
             {
-                float cx = sign * 0.031f;
-                // Sleek rectangular wire rims matching supervisor.png (thin top & bottom wire, crisp edges)
+                float cx = sign * 0.030f;
                 CreatePart(gRoot, PrimitiveType.Cube, $"RimTop_{sign}", new Vector3(cx,  lensH * 0.5f, 0f), new Vector3(lensW, rimT, rimT), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"RimBot_{sign}", new Vector3(cx, -lensH * 0.5f, 0f), new Vector3(lensW * 0.92f, rimT * 0.72f, rimT * 0.72f), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"RimOut_{sign}", new Vector3(cx + sign * (lensW * 0.5f), 0f, 0f), new Vector3(rimT, lensH, rimT), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"RimIn_{sign}",  new Vector3(cx - sign * (lensW * 0.5f), 0f, 0f), new Vector3(rimT, lensH * 0.88f, rimT), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"Lens_{sign}",   new Vector3(cx, 0f, 0f), new Vector3(lensW - rimT, lensH - rimT, 0.0012f), Quaternion.identity, matLens);
-                CreatePart(gRoot, PrimitiveType.Cube, $"Temple_{sign}", new Vector3(sign * 0.062f, 0.003f, -0.050f), new Vector3(0.0022f, 0.0024f, 0.102f), Quaternion.Euler(0f, sign * 11f, 0f), matMetal);
+                CreatePart(gRoot, PrimitiveType.Cube, $"RimBot_{sign}", new Vector3(cx, -lensH * 0.5f, 0f), new Vector3(lensW * 0.86f, rimT * 0.52f, rimT * 0.52f), Quaternion.identity, matMetal);
+                CreatePart(gRoot, PrimitiveType.Cube, $"RimOut_{sign}", new Vector3(cx + sign * (lensW * 0.5f), 0f, 0f), new Vector3(rimT, lensH * 0.90f, rimT), Quaternion.identity, matMetal);
+                CreatePart(gRoot, PrimitiveType.Cube, $"RimIn_{sign}",  new Vector3(cx - sign * (lensW * 0.5f), 0f, 0f), new Vector3(rimT * 0.80f, lensH * 0.78f, rimT), Quaternion.identity, matMetal);
+                CreatePart(gRoot, PrimitiveType.Cube, $"Temple_{sign}", new Vector3(sign * 0.062f, 0.003f, -0.050f), new Vector3(0.0016f, 0.0018f, 0.104f), Quaternion.Euler(0f, sign * 11f, 0f), matMetal);
             }
-            CreatePart(gRoot, PrimitiveType.Cube, "NoseBridgeBar", new Vector3(0f, 0.004f, 0.001f), new Vector3(0.023f, rimT, rimT), Quaternion.identity, matMetal);
+            CreatePart(gRoot, PrimitiveType.Cube, "NoseBridgeBar", new Vector3(0f, 0.005f, 0.002f), new Vector3(0.020f, rimT, rimT), Quaternion.identity, matMetal);
         }
 
         private static void BuildExecutiveChair(Transform parent, Vector3 worldPos, float seatY, Material matLeather, Material matWalnut, Material matChrome)
@@ -755,27 +767,154 @@ namespace HealthFiles
             return BuildLoftedEllipticalMesh("TailoredBlazerMesh", rings, 24, capBottom: true, capTop: true);
         }
 
-        private static Mesh BuildBlouseVInsetMesh()
+        private static Mesh BuildOriginalCleanBlouseVMesh()
         {
-            // Clean V-shaped ivory blouse front nestled flush inside the charcoal blazer
             Mesh m = new Mesh { name = "BlouseVInsetMesh" };
             Vector3[] verts =
             {
-                new Vector3( 0.000f, 0.185f, 0.104f), // bottom V tip
-                new Vector3(-0.056f, 0.330f, 0.112f), // mid-left
-                new Vector3( 0.056f, 0.330f, 0.112f), // mid-right
-                new Vector3(-0.068f, 0.435f, 0.074f), // top-left collar
-                new Vector3( 0.068f, 0.435f, 0.074f), // top-right collar
-                new Vector3( 0.000f, 0.440f, 0.080f)  // top-center neck V
+                new Vector3( 0.000f, 0.215f, 0.120f),
+                new Vector3(-0.044f, 0.310f, 0.126f),
+                new Vector3( 0.000f, 0.310f, 0.129f),
+                new Vector3( 0.044f, 0.310f, 0.126f),
+                new Vector3(-0.056f, 0.385f, 0.107f),
+                new Vector3( 0.000f, 0.385f, 0.111f),
+                new Vector3( 0.056f, 0.385f, 0.107f),
+                new Vector3(-0.052f, 0.448f, 0.066f),
+                new Vector3( 0.000f, 0.444f, 0.072f),
+                new Vector3( 0.052f, 0.448f, 0.066f)
             };
             int[] tris =
             {
-                0, 2, 1,
-                1, 2, 5,
-                1, 5, 3,
-                2, 4, 5
+                0, 2, 1,   0, 3, 2,
+                1, 2, 5,   1, 5, 4,
+                2, 3, 6,   2, 6, 5,
+                4, 5, 8,   4, 8, 7,
+                5, 6, 9,   5, 9, 8
             };
             m.vertices = verts;
+            m.triangles = tris;
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static Mesh BuildOpenBlackJacketShellMesh()
+        {
+            // Clean open-front black tailored jacket shell wrapping +0.009m outside the white round-neck blouse,
+            // leaving a crisp vertical open front (+/- 24 deg) so the white blouse shows cleanly from collarbone to waist!
+            const int segs = 32;
+            (float y, float rx, float rz, float zOff)[] rings =
+            {
+                (-0.04f, 0.159f, 0.113f,  0.000f),
+                ( 0.04f, 0.145f, 0.104f,  0.000f),
+                ( 0.13f, 0.137f, 0.099f,  0.002f),
+                ( 0.23f, 0.157f, 0.115f,  0.008f),
+                ( 0.31f, 0.171f, 0.121f,  0.010f),
+                ( 0.38f, 0.188f, 0.107f,  0.004f),
+                ( 0.422f,0.134f, 0.087f,  0.002f)
+            };
+
+            int rowCount = rings.Length;
+            Vector3[] verts = new Vector3[rowCount * (segs + 1)];
+            Vector2[] uvs   = new Vector2[rowCount * (segs + 1)];
+
+            // Angle 0 = BACK (-Z), +/-PI = FRONT (+Z); leave +/-0.44 rad (~25 deg) open at the front center!
+            float maxSpan = Mathf.PI - 0.44f;
+            for (int r = 0; r < rowCount; r++)
+            {
+                float v = (float)r / (rowCount - 1);
+                for (int s = 0; s <= segs; s++)
+                {
+                    float u = (float)s / segs;
+                    float angFromBack = Mathf.Lerp(-maxSpan, maxSpan, u);
+                    float px = Mathf.Sin(angFromBack) * rings[r].rx;
+                    float pz = -Mathf.Cos(angFromBack) * rings[r].rz + rings[r].zOff;
+                    int idx = r * (segs + 1) + s;
+                    verts[idx] = new Vector3(px, rings[r].y, pz);
+                    uvs[idx]   = new Vector2(u, v);
+                }
+            }
+
+            int[] tris = new int[(rowCount - 1) * segs * 12];
+            int ti = 0;
+            for (int r = 0; r < rowCount - 1; r++)
+            {
+                for (int s = 0; s < segs; s++)
+                {
+                    int a = r * (segs + 1) + s;
+                    int b = a + 1;
+                    int c = a + (segs + 1);
+                    int d = c + 1;
+                    // Outer + inner faces so open jacket edge looks clean and solid
+                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = c;
+                    tris[ti++] = b; tris[ti++] = d; tris[ti++] = c;
+                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
+                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
+                }
+            }
+
+            Mesh m = new Mesh { name = "OpenBlackJacketShell" };
+            m.vertices = verts;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static Mesh BuildBlouseVInsetMesh()
+        {
+            // Clean modern round-neck (crew-neck) ivory knit front smoothly proud of the tailored blazer (zero pointy collar!)
+            const int cols = 10;
+            const int rows = 7;
+            Vector3[] verts = new Vector3[(rows + 1) * (cols + 1)];
+            Vector2[] uvs   = new Vector2[(rows + 1) * (cols + 1)];
+
+            // Blazer front Z profile at each Y (plus +0.006m clearance so it never z-fights)
+            for (int r = 0; r <= rows; r++)
+            {
+                float rv = (float)r / rows; // 0 = bottom (y=0.19), 1 = round crew neckline (y=0.415)
+                float baseY = Mathf.Lerp(0.185f, 0.422f, rv);
+                float halfW = Mathf.Lerp(0.040f, 0.064f, Mathf.Sin(rv * Mathf.PI * 0.65f));
+                float frontZ;
+                if (baseY <= 0.31f) frontZ = Mathf.Lerp(0.114f, 0.128f, Mathf.InverseLerp(0.185f, 0.31f, baseY));
+                else                frontZ = Mathf.Lerp(0.128f, 0.088f, Mathf.InverseLerp(0.31f, 0.422f, baseY));
+
+                for (int c = 0; c <= cols; c++)
+                {
+                    float cu = (float)c / cols; // 0..1 left to right
+                    float nx = (cu - 0.5f) * 2f; // -1..+1
+                    float px = nx * halfW;
+                    // Smooth curved crew-neck scoop along the top edge (dip softly in center, rise slightly at sides)
+                    float y = baseY - (rv > 0.7f ? (1f - nx * nx) * 0.022f * ((rv - 0.7f) / 0.3f) : 0f);
+                    // Curve around chest contour cleanly
+                    float pz = frontZ - (nx * nx) * 0.014f;
+
+                    int idx = r * (cols + 1) + c;
+                    verts[idx] = new Vector3(px, y, pz);
+                    uvs[idx]   = new Vector2(cu, rv);
+                }
+            }
+
+            int[] tris = new int[rows * cols * 6];
+            int ti = 0;
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    int a = r * (cols + 1) + c;
+                    int b = a + 1;
+                    int c2 = a + (cols + 1);
+                    int d = c2 + 1;
+                    // Front-facing (+Z) winding so the crew-neck ivory top renders crisply on the chest!
+                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = c2;
+                    tris[ti++] = b; tris[ti++] = d; tris[ti++] = c2;
+                }
+            }
+
+            Mesh m = new Mesh { name = "CrewNeckBlouseMesh" };
+            m.vertices = verts;
+            m.uv = uvs;
             m.triangles = tris;
             m.RecalculateNormals();
             m.RecalculateBounds();
@@ -862,30 +1001,73 @@ namespace HealthFiles
             return m;
         }
 
+        private static Mesh BuildSculptedNoseMesh()
+        {
+            // Delicate, natural 3D female nose: slender bridge tapering smoothly into a soft rounded tip & subtle nostrils
+            (float y, float rx, float rz, float zOff)[] rings =
+            {
+                (-0.020f, 0.009f, 0.006f, 0.002f), // subtle underside base
+                (-0.014f, 0.013f, 0.012f, 0.006f), // soft nostrils / wings
+                (-0.008f, 0.010f, 0.015f, 0.009f), // delicate rounded tip
+                ( 0.004f, 0.007f, 0.010f, 0.005f), // slender mid-bridge
+                ( 0.018f, 0.006f, 0.006f, 0.001f)  // upper bridge blend between eyes
+            };
+            return BuildLoftedEllipticalMesh("SculptedNose", rings, 14, capBottom: true, capTop: true);
+        }
+
+        private static void BuildSmoothVolumetricBobHair(Transform head, Material matHair)
+        {
+            Transform hRoot = new GameObject("CleanStraightHair").transform;
+            hRoot.SetParent(head, false);
+
+            // 1. Flat, sleek, low-profile crown cap (no tall dome!)
+            CreatePart(hRoot, PrimitiveType.Sphere, "HairCrown",
+                new Vector3(0f, 0.022f, -0.012f), new Vector3(0.166f, 0.144f, 0.178f), Quaternion.Euler(-4f, 0f, 0f), matHair);
+
+            // 2. Dead-straight vertical hair panels framing left & right cleanly down to collarbone
+            Mesh straightSide = BuildLoftedEllipticalMesh("StraightSideHair", new[]
+            {
+                (-0.145f, 0.014f, 0.042f,  0.000f),
+                (-0.080f, 0.015f, 0.050f,  0.000f),
+                (-0.010f, 0.016f, 0.052f,  0.000f),
+                ( 0.026f, 0.012f, 0.040f, -0.004f)
+            }, 18, capBottom: true, capTop: true);
+
+            CreateMeshPart(hRoot, "HairSideL", straightSide, new Vector3(-0.072f, 0.004f, -0.010f), Quaternion.identity, matHair);
+            CreateMeshPart(hRoot, "HairSideR", straightSide, new Vector3( 0.072f, 0.004f, -0.010f), Quaternion.identity, matHair);
+
+            // 3. Clean straight back hair curtain seamlessly connecting behind the head & neck
+            Mesh straightBack = BuildLoftedEllipticalMesh("StraightBackHair", new[]
+            {
+                (-0.140f, 0.072f, 0.036f, -0.002f),
+                (-0.070f, 0.078f, 0.044f, -0.004f),
+                ( 0.005f, 0.080f, 0.046f, -0.002f),
+                ( 0.048f, 0.072f, 0.040f,  0.000f)
+            }, 18, capBottom: true, capTop: true);
+            CreateMeshPart(hRoot, "HairBack", straightBack, new Vector3(0f, 0.006f, -0.044f), Quaternion.identity, matHair);
+        }
+
         private static Mesh BuildSleekBobHairMesh()
         {
-            // Sleek, tailored side-parted shoulder-length bob hair shell (exact silhouette of supervisor.png — ZERO sausage lumps!)
-            // Covers crown, back, and smoothly curved side curtains curving inward cleanly at chin/collarbone level!
-            const int segs = 36;
-            const int rows = 14;
+            // Ultra-smooth, naturally rounded shoulder-length bob hair (clean arched forehead hairline — ZERO jagged notches!)
+            const int segs = 48;
+            const int rows = 16;
             float[] ys =
             {
-                -0.145f, -0.120f, -0.090f, -0.058f, -0.025f, 0.008f,
-                 0.038f,  0.064f,  0.086f,  0.104f,  0.118f, 0.125f, 0.126f, 0.124f
+                -0.148f, -0.125f, -0.098f, -0.068f, -0.036f, -0.002f,
+                 0.030f,  0.058f,  0.080f,  0.098f,  0.112f,  0.122f, 0.128f, 0.131f, 0.131f, 0.129f
             };
             float[] rxs =
             {
-                0.084f, 0.096f, 0.103f, 0.105f, 0.104f, 0.102f,
-                0.099f, 0.094f, 0.084f, 0.068f, 0.044f, 0.022f, 0.008f, 0.002f
+                0.092f, 0.105f, 0.111f, 0.112f, 0.110f, 0.107f,
+                0.103f, 0.098f, 0.090f, 0.078f, 0.060f, 0.040f, 0.022f, 0.010f, 0.004f, 0.001f
             };
             float[] rzs =
             {
-                0.088f, 0.098f, 0.104f, 0.106f, 0.106f, 0.106f,
-                0.105f, 0.102f, 0.094f, 0.078f, 0.052f, 0.026f, 0.010f, 0.002f
+                0.092f, 0.103f, 0.108f, 0.109f, 0.108f, 0.107f,
+                0.105f, 0.102f, 0.096f, 0.084f, 0.066f, 0.044f, 0.024f, 0.011f, 0.005f, 0.001f
             };
 
-            // Build double-sided smooth bob shell by wrapping angle around the BACK & SIDES, leaving the face opening cleanly framed!
-            // Angle 0 = BACK (-Z), +/-PI = FRONT (+Z).
             int vertCount = rows * (segs + 1);
             Vector3[] verts = new Vector3[vertCount];
             Vector2[] uvs   = new Vector2[vertCount];
@@ -897,42 +1079,38 @@ namespace HealthFiles
                 float rz = rzs[r];
                 float v = (float)r / (rows - 1);
 
-                // Face opening narrows at forehead (side-part sweep!) and opens gracefully around cheeks/chin
+                // Clean graceful oval face opening (smooth hairline arch across upper forehead, framing cheeks softly)
                 float faceHalfGapRad;
-                if (y >= 0.082f)      faceHalfGapRad = 0.0f;  // full crown coverage on top
-                else if (y >= 0.056f) faceHalfGapRad = Mathf.Lerp(0.72f, 0.0f, (y - 0.056f) / 0.026f); // forehead hairline
-                else if (y >= -0.05f) faceHalfGapRad = 0.86f; // clean framing beside glasses & cheeks
-                else                  faceHalfGapRad = Mathf.Lerp(0.68f, 0.86f, (y + 0.145f) / 0.095f); // curves gently inward at chin tips!
+                if (y >= 0.092f)      faceHalfGapRad = 0.0f;
+                else if (y >= 0.054f) faceHalfGapRad = Mathf.Lerp(0.92f, 0.0f, Mathf.SmoothStep(0f, 1f, (y - 0.054f) / 0.038f));
+                else if (y >= -0.06f) faceHalfGapRad = 0.96f;
+                else                  faceHalfGapRad = Mathf.Lerp(0.78f, 0.96f, Mathf.SmoothStep(0f, 1f, (y + 0.148f) / 0.088f));
 
-                float maxSpan = Mathf.PI - faceHalfGapRad; // angular span on each side from back (-Z)
+                float maxSpan = Mathf.PI - faceHalfGapRad;
 
                 for (int s = 0; s <= segs; s++)
                 {
                     float u = (float)s / segs;
-                    // Asymmetric subtle side-part offset near forehead (matching supervisor.png!)
-                    float partShift = (y > 0.02f && y < 0.09f) ? 0.10f * Mathf.Sin(Mathf.InverseLerp(0.02f, 0.09f, y) * Mathf.PI) : 0f;
-                    float angFromBack = Mathf.Lerp(-maxSpan, maxSpan, u) + partShift;
+                    float angFromBack = Mathf.Lerp(-maxSpan, maxSpan, u);
 
                     float sinA = Mathf.Sin(angFromBack);
                     float cosA = Mathf.Cos(angFromBack);
 
-                    // Subtle soft bevel taper on the bottom bob edge so it hugs inward neatly
                     float px = sinA * rx;
-                    float pz = -cosA * rz - 0.006f;
+                    float pz = -cosA * rz - 0.003f;
 
-                    // Keep front hair tips slightly forward past ears so bob frames face nicely
-                    if (y < 0.04f && Mathf.Abs(angFromBack) > 1.3f)
+                    // Front side locks drape gracefully forward beside cheekbones
+                    if (y < 0.04f && Mathf.Abs(angFromBack) > 1.30f)
                     {
-                        pz += 0.012f;
+                        pz += 0.011f * Mathf.SmoothStep(1.30f, 2.0f, Mathf.Abs(angFromBack));
                     }
 
                     int idx = r * (segs + 1) + s;
                     verts[idx] = new Vector3(px, y, pz);
-                    uvs[idx]   = new Vector2(u * 2f, v);
+                    uvs[idx]   = new Vector2(u * 2.0f, v);
                 }
             }
 
-            // Two-sided triangles so inner underside of bob hair tips never looks hollow!
             int quadCount = (rows - 1) * segs;
             int[] tris = new int[quadCount * 12];
             int ti = 0;
@@ -944,16 +1122,71 @@ namespace HealthFiles
                     int b = a + 1;
                     int c = a + (segs + 1);
                     int d = c + 1;
-                    // Outer face
                     tris[ti++] = a; tris[ti++] = b; tris[ti++] = c;
                     tris[ti++] = b; tris[ti++] = d; tris[ti++] = c;
-                    // Inner face
                     tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
                     tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
                 }
             }
 
             Mesh m = new Mesh { name = "SleekBobHairMesh" };
+            m.vertices = verts;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static Mesh BuildSweptSideFringeMesh()
+        {
+            // Smooth side-swept chestnut fringe curving softly across the upper-left forehead like supervisor.png
+            const int cols = 14;
+            const int rows = 5;
+            Vector3[] verts = new Vector3[(rows + 1) * (cols + 1)];
+            Vector2[] uvs   = new Vector2[(rows + 1) * (cols + 1)];
+
+            for (int r = 0; r <= rows; r++)
+            {
+                float rv = (float)r / rows; // 0 = lower edge, 1 = crown blend
+                for (int c = 0; c <= cols; c++)
+                {
+                    float cu = (float)c / cols; // 0 = left temple, 1 = right part
+                    float ang = Mathf.Lerp(-1.12f, 0.32f, cu); // sweeps from left temple across forehead to right-of-center part
+                    float yLow = Mathf.Lerp(0.036f, 0.086f, Mathf.SmoothStep(0f, 1f, cu));
+                    float yHigh = 0.118f - 0.018f * (1f - cu);
+                    float y = Mathf.Lerp(yLow, yHigh, rv);
+
+                    float radX = Mathf.Lerp(0.096f, 0.072f, rv * rv);
+                    float radZ = Mathf.Lerp(0.095f, 0.078f, rv * rv);
+
+                    float px = Mathf.Sin(ang) * radX;
+                    float pz = Mathf.Cos(ang) * radZ + 0.002f;
+
+                    int idx = r * (cols + 1) + c;
+                    verts[idx] = new Vector3(px, y, pz);
+                    uvs[idx]   = new Vector2(cu * 1.4f, rv);
+                }
+            }
+
+            int[] tris = new int[rows * cols * 12];
+            int ti = 0;
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    int a = r * (cols + 1) + c;
+                    int b = a + 1;
+                    int c2 = a + (cols + 1);
+                    int d = c2 + 1;
+                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = c2;
+                    tris[ti++] = b; tris[ti++] = d; tris[ti++] = c2;
+                    tris[ti++] = a; tris[ti++] = c2; tris[ti++] = b;
+                    tris[ti++] = b; tris[ti++] = c2; tris[ti++] = d;
+                }
+            }
+
+            Mesh m = new Mesh { name = "SweptSideFringe" };
             m.vertices = verts;
             m.uv = uvs;
             m.triangles = tris;
@@ -1106,25 +1339,26 @@ namespace HealthFiles
             Texture2D tex = new Texture2D(W, H, TextureFormat.RGBA32, mipChain: false);
             tex.wrapMode = TextureWrapMode.Clamp;
 
-            Color skinBase   = new Color(0.845f, 0.695f, 0.585f, 1f);
-            Color skinWarm   = new Color(0.790f, 0.615f, 0.510f, 1f);
-            Color skinLight  = new Color(0.890f, 0.755f, 0.645f, 1f);
-            Color cheekBlush = new Color(0.835f, 0.595f, 0.525f, 1f);
-            Color browCol    = new Color(0.18f,  0.12f,  0.09f,  1f);
-            Color lashCol    = new Color(0.12f,  0.09f,  0.08f,  1f);
-            Color scleraCol  = new Color(0.95f,  0.93f,  0.90f,  1f);
-            Color irisOuter  = new Color(0.24f,  0.19f,  0.11f,  1f);
-            Color irisInner  = new Color(0.42f,  0.34f,  0.18f,  1f);
+            // Warm, natural Mediterranean editorial skin tones matching supervisor.png (zero muddy grey chin!)
+            Color skinBase   = new Color(0.875f, 0.725f, 0.615f, 1f);
+            Color skinWarm   = new Color(0.795f, 0.620f, 0.515f, 1f);
+            Color skinLight  = new Color(0.935f, 0.810f, 0.705f, 1f);
+            Color cheekBlush = new Color(0.860f, 0.600f, 0.530f, 1f);
+            Color hairlineCol= new Color(0.26f,  0.17f,  0.12f,  1f);
+            Color browCol    = new Color(0.21f,  0.13f,  0.09f,  1f);
+            Color lashCol    = new Color(0.11f,  0.08f,  0.07f,  1f);
+            Color lidCrease  = new Color(0.68f,  0.50f,  0.41f,  1f);
+            Color scleraCol  = new Color(0.96f,  0.94f,  0.92f,  1f);
+            Color irisOuter  = new Color(0.22f,  0.22f,  0.12f,  1f); // olive-hazel limbal ring
+            Color irisInner  = new Color(0.46f,  0.40f,  0.21f,  1f); // warm hazel-green iris (supervisor.png!)
             Color pupilCol   = new Color(0.06f,  0.05f,  0.05f,  1f);
-            Color lipCol     = new Color(0.67f,  0.40f,  0.39f,  1f);
-            Color lipDark    = new Color(0.46f,  0.24f,  0.25f,  1f);
+            Color lipCol     = new Color(0.74f,  0.39f,  0.38f,  1f);
+            Color lipDark    = new Color(0.48f,  0.22f,  0.24f,  1f);
+            Color lipGloss   = new Color(0.88f,  0.60f,  0.57f,  1f);
             Color mouthInt   = new Color(0.24f,  0.11f,  0.12f,  1f);
 
             Color[] px = new Color[W * H];
 
-            // Note on SculptedHeadMesh UVs:
-            // u = 0.50 is dead-center (+Z); +/-0.075 is ~+/-27 deg (eye center); +/-0.14 is cheek/temple
-            // v = InverseLerp(-0.096, 0.110, y) -> chin=0.05, mouth=0.22, noseTip=0.39, eyes=0.535, brows=0.64, forehead=0.75
             for (int y = 0; y < H; y++)
             {
                 float v = (float)y / (H - 1);
@@ -1134,54 +1368,65 @@ namespace HealthFiles
                     float du = u - 0.5f;
                     float adu = Mathf.Abs(du);
 
-                    // 1. Subtle editorial skin tone modeling (soft temple/jaw shading + warm cheek blush + gentle nose highlight)
+                    // 1. Soft studio portrait skin modeling (warm forehead/cheek highlight, subtle temple shade, clean warm chin!)
                     Color c = skinBase;
-                    float sideShade = Mathf.SmoothStep(0.11f, 0.24f, adu);
-                    c = Color.Lerp(c, skinWarm, sideShade * 0.42f);
+                    float sideShade = Mathf.SmoothStep(0.12f, 0.25f, adu);
+                    c = Color.Lerp(c, skinWarm, sideShade * 0.34f);
 
-                    float chinShade = Mathf.SmoothStep(0.16f, 0.02f, v);
-                    c = Color.Lerp(c, skinWarm, chinShade * 0.35f);
+                    // Soft bright highlight on center forehead, cheekbones & chin tip (gives lifelike dimensionality)
+                    float foreheadLit = Mathf.Exp(-Mathf.Pow(adu / 0.068f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.72f) / 0.08f, 2f));
+                    c = Color.Lerp(c, skinLight, foreheadLit * 0.32f);
+                    float chinLit = Mathf.Exp(-Mathf.Pow(adu / 0.036f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.11f) / 0.05f, 2f));
+                    c = Color.Lerp(c, skinLight, chinLit * 0.28f);
 
-                    // Soft flush cheek blush (completely painted, ZERO bulging spheres!)
-                    float cheekDist = Mathf.Sqrt(Mathf.Pow((adu - 0.088f) / 0.044f, 2f) + Mathf.Pow((v - 0.405f) / 0.065f, 2f));
-                    if (cheekDist < 1f) c = Color.Lerp(c, cheekBlush, (1f - cheekDist * cheekDist) * 0.34f);
+                    // Soft rose-peach cheek warmth
+                    float cheekDist = Mathf.Sqrt(Mathf.Pow((adu - 0.086f) / 0.048f, 2f) + Mathf.Pow((v - 0.405f) / 0.068f, 2f));
+                    if (cheekDist < 1f) c = Color.Lerp(c, cheekBlush, (1f - cheekDist * cheekDist) * 0.36f);
 
-                    // Delicate nose bridge highlight & subtle underside shadow
-                    float noseBridge = Mathf.Exp(-Mathf.Pow(adu / 0.014f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.47f) / 0.075f, 2f));
-                    c = Color.Lerp(c, skinLight, noseBridge * 0.35f);
-                    float noseUnder = Mathf.Exp(-Mathf.Pow(adu / 0.022f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.355f) / 0.018f, 2f));
-                    c = Color.Lerp(c, skinWarm, noseUnder * 0.55f);
+                    // Delicate nose bridge highlight & subtle tip warmth (clean, zero muddy grey blob!)
+                    float noseBridge = Mathf.Exp(-Mathf.Pow(adu / 0.012f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.468f) / 0.075f, 2f));
+                    c = Color.Lerp(c, skinLight, noseBridge * 0.36f);
+                    float noseUnder = Mathf.Exp(-Mathf.Pow(adu / 0.018f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.372f) / 0.011f, 2f));
+                    c = Color.Lerp(c, skinWarm, noseUnder * 0.28f);
+                    float nostril = Mathf.Exp(-Mathf.Pow((adu - 0.014f) / 0.005f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.376f) / 0.007f, 2f));
+                    c = Color.Lerp(c, lidCrease, nostril * 0.32f);
 
-                    // Subtle nasolabial softness & under-eye warmth
-                    float underEye = Mathf.Exp(-Mathf.Pow((adu - 0.064f) / 0.028f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.485f) / 0.016f, 2f));
-                    c = Color.Lerp(c, skinWarm, underEye * 0.28f);
+                    // Subtle natural under-eye softness
+                    float underEye = Mathf.Exp(-Mathf.Pow((adu - 0.056f) / 0.026f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.490f) / 0.014f, 2f));
+                    c = Color.Lerp(c, skinWarm, underEye * 0.16f);
 
-                    // 2. Neatly arched dark espresso eyebrows (exact supervisor.png arch!)
-                    float browArchY = 0.635f + 0.018f * Mathf.Sin(Mathf.Clamp01((adu - 0.025f) / 0.078f) * Mathf.PI);
-                    if (adu >= 0.024f && adu <= 0.106f)
+                    // 2. Soft graceful dark-chestnut eyebrows (friendly, warm, balanced height)
+                    float browArchY = 0.625f + 0.022f * Mathf.Sin(Mathf.Clamp01((adu - 0.018f) / 0.080f) * Mathf.PI);
+                    if (adu >= 0.018f && adu <= 0.102f)
                     {
-                        float browThick = Mathf.Lerp(0.011f, 0.0055f, Mathf.InverseLerp(0.024f, 0.106f, adu));
+                        float browThick = Mathf.Lerp(0.0125f, 0.0052f, Mathf.InverseLerp(0.018f, 0.102f, adu));
                         float bd = Mathf.Abs(v - browArchY) / browThick;
                         if (bd < 1f)
                         {
-                            float alpha = Mathf.SmoothStep(1f, 0.2f, bd) * 0.88f;
+                            float alpha = Mathf.SmoothStep(1f, 0.18f, bd) * 0.92f;
                             c = Color.Lerp(c, browCol, alpha);
                         }
                     }
 
-                    // 3. Expressive almond hazel-brown eyes (centered at adu = 0.063, v = 0.538)
-                    float ex = (adu - 0.063f) / 0.032f; // -1..+1 horizontally across eye
-                    float ey = (v - 0.538f) / 0.022f;   // -1..+1 vertically across eye
-                    if (Mathf.Abs(ex) < 1.15f && Mathf.Abs(ey) < 1.35f)
+                    // 3. Clear, warm, expressive almond hazel eyes (crisp & readable without glasses!)
+                    float ex = (adu - 0.055f) / 0.038f;
+                    float ey = (v - 0.540f) / 0.030f;
+                    if (Mathf.Abs(ex) < 1.25f && Mathf.Abs(ey) < 1.85f)
                     {
+                        float creaseY = 0.586f + 0.009f * (1f - ex * ex);
+                        float creaseD = Mathf.Abs(v - creaseY) / 0.006f;
+                        if (Mathf.Abs(ex) < 1.05f && creaseD < 1f)
+                        {
+                            c = Color.Lerp(c, lidCrease, (1f - creaseD) * 0.40f);
+                        }
+
                         if (eyesClosed)
                         {
-                            // Graceful curved closed lash line during blink
                             float lidCurve = -0.18f * (1f - ex * ex);
                             float ld = Mathf.Abs(ey - lidCurve);
                             if (Mathf.Abs(ex) <= 1.0f && ld < 0.24f)
                             {
-                                c = Color.Lerp(c, lashCol, Mathf.SmoothStep(0.24f, 0.04f, ld) * 0.90f);
+                                c = Color.Lerp(c, lashCol, Mathf.SmoothStep(0.24f, 0.04f, ld) * 0.92f);
                             }
                         }
                         else
@@ -1189,58 +1434,62 @@ namespace HealthFiles
                             float almondH = Mathf.Sqrt(Mathf.Max(0f, 1f - ex * ex));
                             if (Mathf.Abs(ey) < almondH)
                             {
-                                // Inside almond eye opening: warm sclera + hazel iris + pupil + glint
-                                float irDist = Mathf.Sqrt(Mathf.Pow((adu - 0.062f) / 0.0145f, 2f) + Mathf.Pow((v - 0.538f) / 0.0205f, 2f));
+                                float irDist = Mathf.Sqrt(Mathf.Pow((adu - 0.055f) / 0.0205f, 2f) + Mathf.Pow((v - 0.540f) / 0.0275f, 2f));
                                 Color eyeCol = scleraCol;
                                 if (irDist < 1f)
                                 {
-                                    eyeCol = Color.Lerp(irisInner, irisOuter, Mathf.SmoothStep(0.35f, 1.0f, irDist));
-                                    if (irDist < 0.46f) eyeCol = pupilCol;
-                                    // Crisp upper-right catchlight glint
-                                    float glintD = Mathf.Sqrt(Mathf.Pow((adu - 0.058f) / 0.0042f, 2f) + Mathf.Pow((v - 0.546f) / 0.0058f, 2f));
-                                    if (glintD < 1f) eyeCol = Color.Lerp(eyeCol, Color.white, 1f - glintD);
+                                    eyeCol = Color.Lerp(irisInner, irisOuter, Mathf.SmoothStep(0.32f, 1.0f, irDist));
+                                    if (irDist < 0.44f) eyeCol = pupilCol;
+                                    float glint1 = Mathf.Sqrt(Mathf.Pow((adu - 0.049f) / 0.0060f, 2f) + Mathf.Pow((v - 0.551f) / 0.0082f, 2f));
+                                    if (glint1 < 1f) eyeCol = Color.Lerp(eyeCol, Color.white, 1f - glint1);
+                                    float glint2 = Mathf.Sqrt(Mathf.Pow((adu - 0.061f) / 0.0032f, 2f) + Mathf.Pow((v - 0.531f) / 0.0042f, 2f));
+                                    if (glint2 < 1f) eyeCol = Color.Lerp(eyeCol, Color.white, (1f - glint2) * 0.60f);
                                 }
-                                // Soft upper eyelid shadow on sclera
-                                float topShadow = Mathf.SmoothStep(0.45f, 1.0f, ey / Mathf.Max(0.1f, almondH));
-                                eyeCol = Color.Lerp(eyeCol, skinWarm * 0.72f, topShadow * 0.35f);
+                                float topShadow = Mathf.SmoothStep(0.46f, 1.0f, ey / Mathf.Max(0.1f, almondH));
+                                eyeCol = Color.Lerp(eyeCol, skinWarm * 0.72f, topShadow * 0.26f);
                                 c = eyeCol;
                             }
-                            // Crisp upper dark lash line
                             float upperLashDist = Mathf.Abs(ey - almondH);
-                            if (Mathf.Abs(ex) <= 1.04f && upperLashDist < 0.24f && ey >= -0.05f)
+                            if (Mathf.Abs(ex) <= 1.08f && upperLashDist < 0.26f && ey >= -0.05f)
                             {
-                                c = Color.Lerp(c, lashCol, Mathf.SmoothStep(0.24f, 0.03f, upperLashDist) * 0.92f);
+                                c = Color.Lerp(c, lashCol, Mathf.SmoothStep(0.26f, 0.03f, upperLashDist) * 0.95f);
+                            }
+                            float lowerLashDist = Mathf.Abs(ey + almondH);
+                            if (Mathf.Abs(ex) <= 0.92f && lowerLashDist < 0.14f && ey <= 0.05f)
+                            {
+                                c = Color.Lerp(c, lidCrease, Mathf.SmoothStep(0.14f, 0.02f, lowerLashDist) * 0.34f);
                             }
                         }
                     }
 
-                    // 4. Composed natural rose-berry smile (painted flush — ZERO sausage lips!)
-                    if (adu < 0.068f && v > 0.17f && v < 0.29f)
+                    // 4. Warm, welcoming confident smile (clearly readable, natural soft rosewood lips)
+                    if (adu < 0.078f && v > 0.165f && v < 0.305f)
                     {
-                        float mx = adu / 0.056f;
-                        float smileCurve = 0.228f + 0.007f * mx * mx; // gentle warm upturn at corners
+                        float mx = adu / 0.064f;
+                        float smileCurve = 0.228f + 0.017f * mx * mx;
                         if (mx <= 1.0f)
                         {
                             float lipWidthY = (1f - mx * mx);
-                            float upperEdge = smileCurve + 0.014f * lipWidthY * (1f - 0.22f * Mathf.Exp(-Mathf.Pow(mx / 0.25f, 2f)));
-                            float lowerEdge = smileCurve - (mouthOpen ? 0.024f : 0.016f) * lipWidthY;
+                            float upperEdge = smileCurve + 0.017f * lipWidthY * (1f - 0.16f * Mathf.Exp(-Mathf.Pow(mx / 0.22f, 2f)));
+                            float lowerEdge = smileCurve - (mouthOpen ? 0.028f : 0.022f) * lipWidthY;
 
                             if (v <= upperEdge && v >= lowerEdge)
                             {
-                                float edgeSoft = Mathf.Min(upperEdge - v, v - lowerEdge) / 0.004f;
-                                Color lCol = Color.Lerp(lipCol, lipDark, Mathf.Clamp01((v - smileCurve) * 40f + 0.5f) * 0.22f);
+                                float edgeSoft = Mathf.Min(upperEdge - v, v - lowerEdge) / 0.005f;
+                                Color lCol = Color.Lerp(lipCol, lipDark, Mathf.Clamp01((v - smileCurve) * 32f + 0.42f) * 0.22f);
+                                float gloss = Mathf.Exp(-Mathf.Pow(mx / 0.44f, 2f)) * Mathf.Exp(-Mathf.Pow((v - (smileCurve - 0.008f)) / 0.006f, 2f));
+                                lCol = Color.Lerp(lCol, lipGloss, gloss * 0.50f);
                                 c = Color.Lerp(c, lCol, Mathf.Clamp01(edgeSoft));
 
-                                // Mouth center line or subtle open-mouth talk oval
                                 if (mouthOpen)
                                 {
-                                    float openDist = Mathf.Sqrt(Mathf.Pow(mx / 0.62f, 2f) + Mathf.Pow((v - (smileCurve - 0.004f)) / 0.0095f, 2f));
+                                    float openDist = Mathf.Sqrt(Mathf.Pow(mx / 0.60f, 2f) + Mathf.Pow((v - (smileCurve - 0.004f)) / 0.010f, 2f));
                                     if (openDist < 1f) c = Color.Lerp(c, mouthInt, Mathf.SmoothStep(1f, 0.35f, openDist));
                                 }
                                 else
                                 {
                                     float lineD = Mathf.Abs(v - smileCurve);
-                                    if (lineD < 0.0032f) c = Color.Lerp(c, lipDark, (1f - lineD / 0.0032f) * 0.65f);
+                                    if (lineD < 0.0032f) c = Color.Lerp(c, lipDark, (1f - lineD / 0.0032f) * 0.62f);
                                 }
                             }
                         }
@@ -1257,35 +1506,387 @@ namespace HealthFiles
 
         private static Texture2D CreateChestnutHairTexture()
         {
-            const int W = 256;
-            const int H = 256;
+            const int W = 512;
+            const int H = 512;
             Texture2D tex = new Texture2D(W, H, TextureFormat.RGBA32, mipChain: false);
             tex.wrapMode = TextureWrapMode.Repeat;
 
-            Color darkEsp = new Color(0.155f, 0.100f, 0.070f, 1f);
-            Color midChes = new Color(0.235f, 0.155f, 0.105f, 1f);
-            Color warmLit = new Color(0.310f, 0.205f, 0.140f, 1f);
+            // Soft silky chestnut-espresso palette matching supervisor.png (smooth, low-noise, zero blotchiness!)
+            Color darkEsp = new Color(0.185f, 0.125f, 0.092f, 1f);
+            Color midChes = new Color(0.255f, 0.175f, 0.128f, 1f);
+            Color warmLit = new Color(0.345f, 0.242f, 0.178f, 1f);
 
             Color[] px = new Color[W * H];
             for (int y = 0; y < H; y++)
             {
                 float v = (float)y / (H - 1);
-                // Soft natural sheen band across upper mid-lengths (like real brushed hair in supervisor.png!)
-                float sheen = Mathf.Exp(-Mathf.Pow((v - 0.68f) / 0.15f, 2f));
+                float sheen1 = Mathf.Exp(-Mathf.Pow((v - 0.72f) / 0.16f, 2f));
                 for (int x = 0; x < W; x++)
                 {
                     float u = (float)x / (W - 1);
-                    float strand = Mathf.Sin(u * 110f + Mathf.Sin(v * 8f) * 1.4f) * 0.5f + 0.5f;
-                    float fine   = Mathf.Sin(u * 290f + v * 12f) * 0.5f + 0.5f;
+                    float strand = Mathf.Sin(u * 120f) * 0.5f + 0.5f;
+                    float fine   = Mathf.Sin(u * 260f + v * 6f) * 0.5f + 0.5f;
                     float blend  = strand * 0.65f + fine * 0.35f;
 
-                    Color c = Color.Lerp(darkEsp, midChes, blend);
-                    c = Color.Lerp(c, warmLit, sheen * blend * 0.55f);
-                    // Slightly deeper richness near ends
-                    c *= Mathf.Lerp(0.84f, 1.0f, Mathf.SmoothStep(0f, 0.35f, v));
+                    Color c = Color.Lerp(darkEsp, midChes, blend * 0.65f + 0.2f);
+                    c = Color.Lerp(c, warmLit, sheen1 * (0.35f + 0.35f * blend) * 0.45f);
+                    c *= Mathf.Lerp(0.88f, 1.00f, Mathf.SmoothStep(0f, 0.35f, v));
                     c.a = 1f;
                     px[y * W + x] = c;
                 }
+            }
+
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        // =========================================================================
+        // MEETING ROOM 505 VISUAL POLISH (DARK-GLASS DASHBOARD + CALM EXECUTIVE ROOM)
+        // =========================================================================
+
+        private static void PolishMeetingRoom505Visuals()
+        {
+            // 1. Transform the back wall display into a panoramic architectural monochrome World Map wall mural!
+            foreach (string hideName in new[] { "Across_Bar1", "Across_Bar2", "Across_Bar3", "Across_Bar4", "Across_ScreenAccent", "Across_ScreenTitle" })
+            {
+                GameObject h = GameObject.Find(hideName);
+                if (h != null) h.SetActive(false);
+            }
+
+            GameObject frameObj = GameObject.Find("Across_ScreenFrame");
+            if (frameObj != null)
+            {
+                frameObj.transform.localScale = new Vector3(3.48f, 1.48f, 0.045f);
+                Renderer fr = frameObj.GetComponent<Renderer>();
+                if (fr != null) fr.sharedMaterial = MakeMat(new Color(0.36f, 0.29f, 0.23f), 0.20f, 0.12f); // warm architectural walnut-bronze frame
+            }
+
+            GameObject faceObj = GameObject.Find("Across_ScreenFace");
+            if (faceObj != null)
+            {
+                faceObj.transform.localScale = new Vector3(3.38f, 1.38f, 0.02f);
+                Renderer sr = faceObj.GetComponent<Renderer>();
+                if (sr != null)
+                {
+                    Texture2D mapTex = Resources.Load<Texture2D>("Textures/meeting_world_map");
+                    bool usingAssetMap = mapTex != null;
+                    if (mapTex == null) mapTex = CreateBriefingDashboardTexture();
+
+                    Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Universal Render Pipeline/Lit");
+                    Material screenMat = new Material(unlit);
+                    screenMat.mainTexture = mapTex;
+                    if (screenMat.HasProperty("_BaseMap")) screenMat.SetTexture("_BaseMap", mapTex);
+                    if (screenMat.HasProperty("_BaseColor")) screenMat.SetColor("_BaseColor", Color.white);
+                    // Unity's Cube -Z face flips U and V when viewed from -Z -> flip (-1, -1) for upright, un-mirrored PNG!
+                    if (usingAssetMap)
+                    {
+                        if (screenMat.HasProperty("_BaseMap"))
+                        {
+                            screenMat.SetTextureScale("_BaseMap", new Vector2(-1f, -1f));
+                            screenMat.SetTextureOffset("_BaseMap", new Vector2(1f, 1f));
+                        }
+                        screenMat.mainTextureScale = new Vector2(-1f, -1f);
+                        screenMat.mainTextureOffset = new Vector2(1f, 1f);
+                    }
+                    sr.sharedMaterial = screenMat;
+                }
+            }
+
+            // 2. Sleek warm charcoal-graphite fabric chairs (distinct from both the warm walnut dialogue bar AND the pale ivory world map!)
+            Material calmChairMat = MakeMat(new Color(0.27f, 0.28f, 0.30f), 0.14f, 0.03f);
+            Material darkLegMat   = MakeMat(new Color(0.18f, 0.18f, 0.19f), 0.30f, 0.35f);
+            foreach (string chName in new[] { "Across_Chair1", "Across_Chair2", "Across_Chair3", "Across_Chair4" })
+            {
+                GameObject ch = GameObject.Find(chName);
+                if (ch == null) continue;
+                foreach (Renderer r in ch.GetComponentsInChildren<Renderer>(true))
+                {
+                    bool isMetalLeg = r.name.IndexOf("leg", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                      r.name.IndexOf("base", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                      r.name.IndexOf("wheel", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                      r.name.IndexOf("metal", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    Material[] mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++) mats[i] = isMetalLeg ? darkLegMat : calmChairMat;
+                    r.sharedMaterials = mats;
+                }
+            }
+
+            // 3. Keep the real sculpted 3D office plant (Across_Plant) & assign exact per-slot materials:
+            //    slot 0 = warm matte ivory ceramic pot, slot 1 = rich dark soil/stems, slot 2 = lush natural ficus green leaves!
+            GameObject realPlant = GameObject.Find("Across_Plant");
+            if (realPlant != null)
+            {
+                realPlant.SetActive(true);
+                Material matPot    = MakeMat(new Color(0.83f, 0.78f, 0.71f), 0.22f, 0.02f); // warm matte ivory-stone ceramic
+                Material matSoil   = MakeMat(new Color(0.24f, 0.18f, 0.14f), 0.08f, 0.00f); // rich dark espresso soil/wood
+                Material matLeaves = MakeMat(new Color(0.19f, 0.36f, 0.21f), 0.18f, 0.00f); // lush botanical ficus green
+                foreach (Renderer r in realPlant.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material[] mats = r.sharedMaterials;
+                    if (mats.Length >= 3)
+                    {
+                        mats[0] = matPot;
+                        mats[1] = matSoil;
+                        mats[2] = matLeaves;
+                    }
+                    else
+                    {
+                        for (int i = 0; i < mats.Length; i++) mats[i] = i == 0 ? matPot : matLeaves;
+                    }
+                    r.sharedMaterials = mats;
+                }
+            }
+        }
+
+        private static void BuildDesignerOfficePlant(Transform parent, Vector3 worldPos)
+        {
+            GameObject root = new GameObject("DesignerOliveTree_505");
+            if (parent != null) root.transform.SetParent(parent, false);
+            root.transform.position = worldPos;
+
+            Material matCeramic = MakeMat(new Color(0.84f, 0.79f, 0.72f), 0.24f, 0.02f); // warm matte ivory-stone ceramic pot
+            Material matRim     = MakeMat(new Color(0.72f, 0.56f, 0.44f), 0.18f, 0.02f); // warm terracotta accent rim
+            Material matSoil    = MakeMat(new Color(0.22f, 0.17f, 0.13f), 0.05f, 0.00f); // rich dark soil
+            Material matBark    = MakeMat(new Color(0.36f, 0.27f, 0.20f), 0.12f, 0.00f); // warm olive-wood trunk
+            Material matLeaf1   = MakeMat(new Color(0.28f, 0.42f, 0.29f), 0.18f, 0.00f); // deep olive sage leaf
+            Material matLeaf2   = MakeMat(new Color(0.40f, 0.52f, 0.36f), 0.20f, 0.00f); // soft sunlit eucalyptus leaf
+
+            // Open-topped modern ceramic pot + terracotta rim + cleanly recessed dark soil (ZERO top z-fighting!)
+            Mesh potMesh = BuildLoftedEllipticalMesh("CeramicPot", new[]
+            {
+                (0.00f, 0.16f, 0.16f, 0f),
+                (0.18f, 0.22f, 0.22f, 0f),
+                (0.43f, 0.24f, 0.24f, 0f)
+            }, 24, capBottom: true, capTop: false);
+            CreateMeshPart(root.transform, "CeramicPot", potMesh, Vector3.zero, Quaternion.identity, matCeramic);
+            CreatePart(root.transform, PrimitiveType.Cylinder, "PotTerracottaBand", new Vector3(0f, 0.42f, 0f), new Vector3(0.49f, 0.022f, 0.49f), Quaternion.identity, matRim);
+            CreatePart(root.transform, PrimitiveType.Cylinder, "PotSoil", new Vector3(0f, 0.395f, 0f), new Vector3(0.43f, 0.025f, 0.43f), Quaternion.identity, matSoil);
+
+            // Graceful natural wooden trunk + 3 organic branches
+            CreatePart(root.transform, PrimitiveType.Cylinder, "MainTrunk", new Vector3(0f, 0.84f, 0f), new Vector3(0.044f, 0.46f, 0.044f), Quaternion.Euler(3f, 0f, -3f), matBark);
+            CreatePart(root.transform, PrimitiveType.Cylinder, "BranchA",   new Vector3(-0.09f, 1.22f,  0.04f), new Vector3(0.022f, 0.22f, 0.022f), Quaternion.Euler(12f, 0f,  26f), matBark);
+            CreatePart(root.transform, PrimitiveType.Cylinder, "BranchB",   new Vector3( 0.10f, 1.26f, -0.04f), new Vector3(0.022f, 0.24f, 0.022f), Quaternion.Euler(-10f, 0f, -24f), matBark);
+            CreatePart(root.transform, PrimitiveType.Cylinder, "BranchC",   new Vector3( 0.01f, 1.34f,  0.05f), new Vector3(0.018f, 0.20f, 0.018f), Quaternion.Euler(14f, 0f,   6f), matBark);
+
+            // Slender architectural botanical leaf blades (flattened olive/ficus fronds — ZERO balloon spheres!)
+            Vector3[] branchTips =
+            {
+                new Vector3(-0.18f, 1.38f,  0.08f),
+                new Vector3( 0.19f, 1.44f, -0.06f),
+                new Vector3( 0.02f, 1.52f,  0.09f),
+                new Vector3(-0.04f, 1.46f, -0.10f)
+            };
+            int leafIdx = 0;
+            for (int b = 0; b < branchTips.Length; b++)
+            {
+                Vector3 tip = branchTips[b];
+                for (int k = 0; k < 7; k++)
+                {
+                    float ang = (k / 7f) * Mathf.PI * 2f + b * 0.7f;
+                    float pitch = 24f + (k % 3) * 16f;
+                    float rad = 0.09f + (k % 2) * 0.05f;
+                    Vector3 offset = new Vector3(Mathf.Cos(ang) * rad, 0.03f * (k % 3) - 0.03f, Mathf.Sin(ang) * rad);
+                    Quaternion rot = Quaternion.Euler(pitch, -ang * Mathf.Rad2Deg + 90f, (k % 2 == 0 ? 12f : -12f));
+                    Vector3 leafScale = new Vector3(0.075f, 0.012f, 0.19f + (k % 2) * 0.04f);
+                    CreatePart(root.transform, PrimitiveType.Sphere, $"Leaf_{leafIdx++}", tip + offset, leafScale, rot, (leafIdx % 2 == 0) ? matLeaf2 : matLeaf1);
+                }
+            }
+        }
+
+        private static Texture2D CreateBriefingDashboardTexture()
+        {
+            const int W = 1024;
+            const int H = 512;
+            Texture2D tex = new Texture2D(W, H, TextureFormat.RGBA32, mipChain: false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            // Soft, warm editorial ivory-parchment board matching the cozy daylight office & parchment UI!
+            Color bgTop      = new Color(0.945f, 0.925f, 0.885f, 1f); // warm soft cream
+            Color bgBot      = new Color(0.905f, 0.880f, 0.835f, 1f); // gentle sand gradient
+            Color cardBg     = new Color(0.972f, 0.960f, 0.935f, 1f); // crisp warm ivory card
+            Color cardBorder = new Color(0.78f,  0.74f,  0.67f,  1f); // soft warm stone border
+            Color gridCol    = new Color(0.86f,  0.83f,  0.77f,  1f);
+            Color sageTeal   = new Color(0.28f,  0.52f,  0.52f,  1f); // calm muted sage-teal
+            Color slateBlue  = new Color(0.32f,  0.48f,  0.62f,  1f); // soft dusty slate blue
+            Color warmOchre  = new Color(0.76f,  0.58f,  0.32f,  1f); // warm honey ochre
+            Color softTaupe  = new Color(0.46f,  0.43f,  0.39f,  1f);
+            Color deepLine   = new Color(0.24f,  0.38f,  0.48f,  1f);
+
+            Color[] px = new Color[W * H];
+
+            // 1. Warm airy editorial background
+            for (int y = 0; y < H; y++)
+            {
+                float ty = (float)y / (H - 1);
+                Color rowCol = Color.Lerp(bgBot, bgTop, ty);
+                for (int x = 0; x < W; x++) px[y * W + x] = rowCol;
+            }
+
+            // NOTE: Unity's Cube -Z face maps v=0 to TOP and v=1 to BOTTOM when viewed from -Z -> flip Y when writing!
+            void SetPx(int x, int yUp, Color col, float alpha = 1f)
+            {
+                if (x < 0 || x >= W || yUp < 0 || yUp >= H) return;
+                int yTex = (H - 1) - yUp; // upright on Cube -Z face!
+                int idx = yTex * W + x;
+                px[idx] = alpha >= 0.999f ? col : Color.Lerp(px[idx], col, alpha);
+            }
+
+            void FillRect(int x0, int y0, int x1, int y1, Color col, float alpha = 1f)
+            {
+                int ax0 = Mathf.Clamp(x0, 0, W - 1), ax1 = Mathf.Clamp(x1, 0, W - 1);
+                int ay0 = Mathf.Clamp(y0, 0, H - 1), ay1 = Mathf.Clamp(y1, 0, H - 1);
+                for (int y = ay0; y <= ay1; y++)
+                    for (int x = ax0; x <= ax1; x++)
+                        SetPx(x, y, col, alpha);
+            }
+
+            void DrawCard(int x0, int y0, int x1, int y1)
+            {
+                FillRect(x0, y0, x1, y1, cardBg, 0.96f);
+                FillRect(x0, y1 - 1, x1, y1, cardBorder);
+                FillRect(x0, y0, x1, y0 + 1, cardBorder);
+                FillRect(x0, y0, x0 + 1, y1, cardBorder);
+                FillRect(x1 - 1, y0, x1, y1, cardBorder);
+            }
+
+            void DrawCircle(float cx, float cy, float r, Color col, float alpha = 1f)
+            {
+                int x0 = Mathf.Max(0, Mathf.FloorToInt(cx - r - 2));
+                int x1 = Mathf.Min(W - 1, Mathf.CeilToInt(cx + r + 2));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt(cy - r - 2));
+                int y1 = Mathf.Min(H - 1, Mathf.CeilToInt(cy + r + 2));
+                for (int y = y0; y <= y1; y++)
+                {
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float d = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                        if (d < r + 1.2f)
+                        {
+                            float a = Mathf.Clamp01((r + 1.2f - d) / 1.4f) * alpha;
+                            SetPx(x, y, col, a);
+                        }
+                    }
+                }
+            }
+
+            void DrawRing(float cx, float cy, float rOut, float rIn, float startDeg, float sweepDeg, Color col)
+            {
+                int x0 = Mathf.Max(0, Mathf.FloorToInt(cx - rOut - 2));
+                int x1 = Mathf.Min(W - 1, Mathf.CeilToInt(cx + rOut + 2));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt(cy - rOut - 2));
+                int y1 = Mathf.Min(H - 1, Mathf.CeilToInt(cy + rOut + 2));
+                for (int y = y0; y <= y1; y++)
+                {
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float dx = x - cx, dy = y - cy;
+                        float d = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (d >= rIn - 1f && d <= rOut + 1f)
+                        {
+                            float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+                            float rel = (ang - startDeg + 720f) % 360f;
+                            if (rel <= sweepDeg)
+                            {
+                                float edge = Mathf.Clamp01(Mathf.Min(d - (rIn - 1f), (rOut + 1f) - d));
+                                SetPx(x, y, col, edge);
+                            }
+                        }
+                    }
+                }
+            }
+
+            void DrawLine(float x0, float y0, float x1, float y1, float thick, Color col, float alpha = 1f)
+            {
+                int minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(x0, x1) - thick - 2));
+                int maxX = Mathf.Min(W - 1, Mathf.CeilToInt(Mathf.Max(x0, x1) + thick + 2));
+                int minY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(y0, y1) - thick - 2));
+                int maxY = Mathf.Min(H - 1, Mathf.CeilToInt(Mathf.Max(y0, y1) + thick + 2));
+                float dx = x1 - x0, dy = y1 - y0;
+                float lenSq = Mathf.Max(0.001f, dx * dx + dy * dy);
+                for (int y = minY; y <= maxY; y++)
+                {
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        float t = Mathf.Clamp01(((x - x0) * dx + (y - y0) * dy) / lenSq);
+                        float px0 = x0 + t * dx, py0 = y0 + t * dy;
+                        float d = Mathf.Sqrt((x - px0) * (x - px0) + (y - py0) * (y - py0));
+                        if (d < thick + 1.2f)
+                        {
+                            float a = Mathf.Clamp01((thick + 1.2f - d) / 1.4f) * alpha;
+                            SetPx(x, y, col, a);
+                        }
+                    }
+                }
+            }
+
+            // 2. Quiet minimal top header bar (cleanly below top HUD)
+            FillRect(46, 398, 978, 416, new Color(0.87f, 0.84f, 0.78f, 1f));
+            FillRect(46, 398, 978, 400, warmOchre, 0.75f);
+            DrawCircle(64f, 407f, 5f, sageTeal);
+            FillRect(80, 404, 240, 410, softTaupe, 0.65f);
+            FillRect(830, 404, 962, 410, slateBlue, 0.65f);
+
+            // 3. Left Main Card: Upright Soft Editorial Bar + Trend Curve (bottom=92, grows UP!)
+            DrawCard(46, 46, 622, 382);
+            FillRect(68, 352, 245, 359, softTaupe, 0.70f);
+            FillRect(68, 338, 155, 343, sageTeal, 0.60f);
+
+            for (int g = 0; g < 5; g++)
+            {
+                int gy = 92 + g * 52;
+                for (int x = 76; x < 592; x += 14)
+                    FillRect(x, gy, x + 6, gy + 1, gridCol, 0.85f);
+            }
+
+            float[] barVals = { 0.24f, 0.34f, 0.30f, 0.46f, 0.60f, 0.74f, 0.88f };
+            Vector2[] pts = new Vector2[barVals.Length];
+            for (int i = 0; i < barVals.Length; i++)
+            {
+                int bx = 94 + i * 71;
+                int bw = 36;
+                int bh = Mathf.RoundToInt(barVals[i] * 204f);
+                Color bCol = i == 6 ? warmOchre : Color.Lerp(sageTeal, slateBlue, i / 5f);
+                for (int y = 92; y <= 92 + bh; y++)
+                {
+                    float frac = (float)(y - 92) / Mathf.Max(1, bh);
+                    Color grad = Color.Lerp(Color.Lerp(bCol, cardBg, 0.38f), bCol, frac);
+                    FillRect(bx, y, bx + bw, y, grad, 0.88f);
+                }
+                pts[i] = new Vector2(bx + bw * 0.5f, 92 + bh + 15f);
+            }
+
+            for (int i = 0; i < pts.Length - 1; i++)
+            {
+                DrawLine(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, 2.2f, deepLine, 0.90f);
+            }
+            for (int i = 0; i < pts.Length; i++)
+            {
+                Color nodeCol = i == pts.Length - 1 ? warmOchre : deepLine;
+                DrawCircle(pts[i].x, pts[i].y, 5.2f, nodeCol, 0.95f);
+                DrawCircle(pts[i].x, pts[i].y, 2.5f, cardBg, 0.95f);
+            }
+
+            // 4. Right Column: 2 Soft Editorial Summary Cards
+            DrawCard(646, 218, 978, 382);
+            FillRect(668, 352, 820, 359, softTaupe, 0.70f);
+            DrawRing(732f, 286f, 46f, 34f, 0f, 360f, gridCol);
+            DrawRing(732f, 286f, 46f, 34f, -90f, 240f, sageTeal);
+            DrawRing(732f, 286f, 46f, 34f, 150f, 75f, warmOchre);
+            FillRect(802, 310, 952, 319, sageTeal, 0.82f);
+            FillRect(802, 292, 916, 298, softTaupe, 0.45f);
+            FillRect(802, 264, 940, 273, warmOchre, 0.82f);
+            FillRect(802, 246, 892, 252, softTaupe, 0.45f);
+
+            DrawCard(646, 46, 978, 200);
+            FillRect(668, 170, 845, 177, softTaupe, 0.70f);
+            float[] fills = { 0.84f, 0.62f, 0.90f, 0.48f };
+            Color[] fCols = { sageTeal, slateBlue, warmOchre, new Color(0.52f, 0.58f, 0.52f, 1f) };
+            for (int i = 0; i < 4; i++)
+            {
+                int ry = 138 - i * 26;
+                FillRect(668, ry, 954, ry + 10, gridCol, 0.90f);
+                FillRect(668, ry, 668 + Mathf.RoundToInt(286f * fills[i]), ry + 10, fCols[i], 0.88f);
             }
 
             tex.SetPixels(px);

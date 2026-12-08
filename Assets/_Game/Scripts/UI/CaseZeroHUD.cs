@@ -40,7 +40,7 @@ namespace HealthFiles
         private static readonly Color InkPrimary     = new Color(0.11f, 0.12f, 0.14f, 1f);
         private static readonly Color InkMuted       = new Color(0.30f, 0.29f, 0.27f, 1f);
         private static readonly Color AccentBurgundy = new Color(0.49f, 0.15f, 0.16f, 1f);
-        private static readonly Color AccentSage     = new Color(0.17f, 0.37f, 0.30f, 1f);
+        private static readonly Color AccentSage     = new Color(0.122f, 0.431f, 0.400f, 1f); // Rich Emerald-Teal (#1F6E66)
         private static readonly Color AccentOchre    = new Color(0.58f, 0.39f, 0.12f, 1f);
         private static readonly Color PaperWhite     = new Color(0.95f, 0.92f, 0.86f, 1f);
 
@@ -593,9 +593,9 @@ namespace HealthFiles
             }
 
             var parts = new List<string>();
-            if (sm.IsFocusActive) parts.Add($"☕ FOCUS {Mathf.CeilToInt(sm.FocusTimeRemaining)}s");
-            if (sm.IsHydrationActive) parts.Add($"💧 HYDRATED {Mathf.CeilToInt(sm.HydrationTimeRemaining)}s");
-            if (sm.IsClearSightActive) parts.Add($"👁 EYE BREAK {Mathf.CeilToInt(sm.ClearSightTimeRemaining)}s");
+            if (sm.IsFocusActive) parts.Add($"★ FOCUS {Mathf.CeilToInt(sm.FocusTimeRemaining)}s");
+            if (sm.IsHydrationActive) parts.Add($"● HYDRATED {Mathf.CeilToInt(sm.HydrationTimeRemaining)}s");
+            if (sm.IsClearSightActive) parts.Add($"◎ EYE BREAK {Mathf.CeilToInt(sm.ClearSightTimeRemaining)}s");
             activeBuffsText.text = string.Join("   •   ", parts);
             if (!activeBuffsPillObj.activeSelf) activeBuffsPillObj.SetActive(true);
         }
@@ -607,7 +607,7 @@ namespace HealthFiles
         {
             var ctrl = CameraViewpointController.Instance;
             if (ctrl == null) return;
-            bool locked = ctrl.IsCameraLockedByModal;
+            bool locked = ctrl.IsCameraLockedByModal || (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsModalOpen);
             bool onPC = ctrl.CurrentViewpointId == "Computer" || ctrl.CurrentViewpointId == "PCBack";
             bool drawerOpen = SlidingDrawer.IsAnyDrawerOpen;
 
@@ -789,6 +789,7 @@ namespace HealthFiles
 
         public void RefreshObjectiveDisplay()
         {
+            RefreshTurnArrows();
             MissionState st = MissionManager.Instance != null ? MissionManager.Instance.CurrentState : MissionState.Prologue_SupervisorCall;
             HandleMissionChanged(st, "");
         }
@@ -796,12 +797,19 @@ namespace HealthFiles
         private void HandleMissionChanged(MissionState state, string _)
         {
             RefreshRumorMeterPill();
+            bool hideForDay0Modal = Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsModalOpen;
+            if (objectivePillObj != null && (Case01DesktopOS.Instance == null || !Case01DesktopOS.Instance.IsOpen))
+            {
+                objectivePillObj.SetActive(!hideForDay0Modal);
+            }
             if (objectiveText == null) return;
             if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsActive)
             {
                 string d0 = Day0TutorialController.Instance.GetActiveObjectiveText();
                 if (!string.IsNullOrEmpty(d0))
                 {
+                    if (d0.StartsWith("DAY 0 · ", StringComparison.OrdinalIgnoreCase)) d0 = d0.Substring(8);
+                    else if (d0.StartsWith("DAY 0: ", StringComparison.OrdinalIgnoreCase)) d0 = d0.Substring(7);
                     objectiveText.text = $"<color=#FDE047>[DAY 0]</color>  {d0}";
                     return;
                 }
@@ -960,8 +968,9 @@ namespace HealthFiles
             {
                 if (hasObj)
                 {
-                    phoneModalRect.anchorMin = new Vector2(0.14f, 0.08f);
-                    phoneModalRect.anchorMax = new Vector2(0.86f, 0.92f);
+                    // Stay below top HUD / Rumor Meter / toast band (max y = 0.86)
+                    phoneModalRect.anchorMin = new Vector2(0.14f, 0.06f);
+                    phoneModalRect.anchorMax = new Vector2(0.86f, 0.86f);
                 }
                 else
                 {
@@ -1088,7 +1097,7 @@ namespace HealthFiles
             phoneFeedbackText.color = AccentBurgundy;
             phoneFeedbackText.text = "<b>PATIENCE EXPIRED!</b> Redial Alex to resume this interrogation round.";
 
-            CreateButton(objectionButtonContainer, "RedialBtn", $"📞  Redial Alex (Retry Round {interrogationRound}/3)", AccentBurgundy, 38f, () =>
+            CreateButton(objectionButtonContainer, "RedialBtn", $"●  Redial Alex (Retry Round {interrogationRound}/3)", AccentBurgundy, 38f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.6f);
                 StartInterrogationRound(interrogationRound);
@@ -3533,7 +3542,7 @@ namespace HealthFiles
             Text callHint = CreateText(footRow.transform, "CallHint", "Tip: Click the speech box to reveal full text immediately.", 12, InkMuted, TextAnchor.MiddleLeft, false);
             callHint.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            Button hangUpBtn = CreateButton(footRow.transform, "HangUpBtn", "📞  End Call", AccentBurgundy, 38f, () =>
+            Button hangUpBtn = CreateButton(footRow.transform, "HangUpBtn", "✕  End Call", AccentBurgundy, 38f, () =>
             {
                 interrogationActive = false;
                 StopActiveSpeech();
