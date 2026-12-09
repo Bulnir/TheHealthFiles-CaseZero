@@ -59,7 +59,7 @@ namespace HealthFiles.EditorTools
         // Corkboard_Desk (verified: native front = -Z at rotY = 0)
         private const string P_CorkBoard = "Assets/Corkboard_Desk/Prefab/Cork Board.prefab";
 
-        [MenuItem("HealthFiles/1. Build Realistic 3D Detective Office (Demo Ready)")]
+        // MenuItem removed intentionally to keep the HealthFiles menu clean (only Day launchers remain).
         public static void BuildRealisticDetectiveOffice()
         {
             EnsureFolders();
@@ -73,11 +73,11 @@ namespace HealthFiles.EditorTools
 
             GameObject lightRoot = new GameObject("--- LIGHTING (WP2) ---");
             CreateDirectionalLight(lightRoot.transform, "SunLight", new Vector3(38f, -125f, 0f), new Color(1f, 0.96f, 0.89f), 1.10f);
-            CreatePointLight(lightRoot.transform, "CeilingGlow", new Vector3(0f, 2.98f, 0.6f), new Color(1f, 0.97f, 0.91f), 9.5f, 11f);
+            CreatePointLight(lightRoot.transform, "CeilingGlow", new Vector3(0f, 2.98f, 0.6f), new Color(1f, 0.96f, 0.90f), 6.8f, 6.0f);
             // DeskLampGlow intentionally off so desk paper & PC tower never suffer white specular glare!
-            CreatePointLight(lightRoot.transform, "CorridorLightL", new Vector3(-1.8f, 2.85f, 5.1f), new Color(0.94f, 0.97f, 1f), 12f, 10f);
-            CreatePointLight(lightRoot.transform, "CorridorLightR", new Vector3(1.8f, 2.85f, 5.1f), new Color(0.94f, 0.97f, 1f), 12f, 10f);
-            CreatePointLight(lightRoot.transform, "AcrossRoomLight", new Vector3(0.4f, 2.85f, 8.2f), new Color(1f, 0.94f, 0.82f), 14f, 11f);
+            CreatePointLight(lightRoot.transform, "CorridorLightL", new Vector3(-1.8f, 2.85f, 5.1f), new Color(0.94f, 0.97f, 1f), 5.8f, 5.4f);
+            CreatePointLight(lightRoot.transform, "CorridorLightR", new Vector3(1.8f, 2.85f, 5.1f), new Color(0.94f, 0.97f, 1f), 5.8f, 5.4f);
+            CreatePointLight(lightRoot.transform, "AcrossRoomLight", new Vector3(0.4f, 2.85f, 8.2f), new Color(1f, 0.94f, 0.82f), 9.2f, 5.2f);
 
             // 2. Modern Full-Glass Office Architecture + Living Corridor + Across-the-Hall Meeting Room + City View
             GameObject roomRoot = new GameObject("--- OFFICE 3D (WP2) ---");
@@ -141,16 +141,10 @@ namespace HealthFiles.EditorTools
             lampSpot.transform.position = shadeTipWorld;
             lampSpot.transform.LookAt(new Vector3(0.28f, deskTopY, 1.16f));
             Light lComp = lampSpot.AddComponent<Light>();
-            lComp.type = LightType.Spot;
-            lComp.spotAngle = 68f;
-            lComp.innerSpotAngle = 28f;
-            lComp.color = new Color(1.0f, 0.88f, 0.66f);
-            lComp.intensity = 3.4f;
-            lComp.range = 2.4f;
-            lComp.shadows = LightShadows.Soft;
+            OfficePropInteractions.ConfigureReadingLight(lComp);
             lComp.enabled = false;
 
-            GameObject coffeeMug = PlacePrefabClean(roomRoot.transform, "CoffeeMug", P_Mug, new Vector3(-0.56f, deskTopY, 0.98f), 0.095f, 45f);
+            GameObject coffeeMug= PlacePrefabClean(roomRoot.transform, "CoffeeMug", P_Mug, new Vector3(-0.56f, deskTopY, 0.98f), 0.095f, 45f);
             AddAutoFitColliderAndInteractable(coffeeMug, "desk_coffee", "Hot Espresso Mug (Take a Sip)", "", padding: 0.004f, requiredViewpoint: "Desk");
 
             PlacePrefabClean(roomRoot.transform, "PenHolder", P_PenHolder, new Vector3(0.38f, deskTopY, 1.56f), 0.13f, 90f);
@@ -546,8 +540,8 @@ namespace HealthFiles.EditorTools
             CreateBox(parent, "DoorHinge1", new Vector3(-2.34f, 1.95f, 3.55f), new Vector3(0.025f, 0.10f, 0.09f), silverMetal);
             CreateBox(parent, "DoorHinge2", new Vector3(-2.34f, 1.15f, 3.55f), new Vector3(0.025f, 0.10f, 0.09f), silverMetal);
             CreateBox(parent, "DoorHinge3", new Vector3(-2.34f, 0.38f, 3.55f), new Vector3(0.025f, 0.10f, 0.09f), silverMetal);
-            CreateBox(parent, "DoorPlaque", new Vector3(-1.75f, 1.62f, 3.52f), new Vector3(0.58f, 0.16f, 0.015f), new Color(0.12f, 0.22f, 0.36f));
-            AddWorldSignText(parent, "DoorPlaqueText", new Vector3(-1.75f, 1.62f, 3.508f), Quaternion.identity, new Vector2(0.56f, 0.145f),
+            CreateBox(parent, "DoorPlaque", new Vector3(-1.75f, 1.62f, 3.58f), new Vector3(0.58f, 0.16f, 0.015f), new Color(0.12f, 0.22f, 0.36f));
+            AddWorldSignText(parent, "DoorPlaqueText", new Vector3(-1.75f, 1.62f, 3.592f), Quaternion.Euler(0f, 180f, 0f), new Vector2(0.56f, 0.145f),
                 "<color=#F4D47C><b>DIGITAL HEALTH OFFICE</b></color>\n<color=#DCE8F6>ROOM 504  •  CASE ZERO</color>", 26, new Color(0.95f, 0.97f, 1f));
 
             // Far-left sidelight glass bay (x = -3.28 .. -2.40)
@@ -1660,7 +1654,7 @@ namespace HealthFiles.EditorTools
             l.color = color;
             l.intensity = intensity;
             l.range = range;
-            l.shadows = LightShadows.Soft;
+            l.shadows = LightShadows.None;
         }
 
         private static CameraViewpoint CreateViewpoint(Transform parent, string id, string label, Vector3 pos, Vector3 lookTarget)

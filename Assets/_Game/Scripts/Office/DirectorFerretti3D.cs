@@ -62,7 +62,18 @@ namespace HealthFiles
         private float talkBlend;
         private int lastMouthTexState = -1; // 0=open/idle, 1=blink, 2=talk
 
-        private Coroutine walkOutRoutine;
+        private const float FaceBottom = -0.096f;
+        private const float FaceTop = 0.110f;
+        private const float EyeTextureU = 0.061f;
+        private const float EyeTextureV = 0.555f;
+        private const float EyeLevel = FaceBottom + (FaceTop - FaceBottom) * EyeTextureV;
+        private static readonly Color PortraitSkin = new Color(0.79f, 0.65f, 0.55f, 1f);
+
+        private const float ThighLength = 0.465f;
+        private const float CalfLength = 0.4275f;
+        private const float StandingHipHeight = ThighLength + CalfLength + 0.050f + 0.005f;
+        private OfficeNpcLocomotion locomotion;
+private Coroutine walkOutRoutine;
 
         private void Awake()
         {
@@ -88,6 +99,53 @@ namespace HealthFiles
             MeasureConferenceTableAndArrangeChairs();
             PolishMeetingRoom505Visuals();
             BuildDirectorFerrettiModel();
+            if (HasLeftMeetingRoom && characterRoot != null) characterRoot.gameObject.SetActive(false);
+        }
+
+/// <summary>
+                /// Safely builds Room 505 (3D Ferretti, world map, olive tree), Room 504 December pine tree,
+        /// and walnut-brass door plaques in Edit Mode so Scene View always shows the latest office.
+        /// </summary>
+        public static void BuildEditorPreviewInScene()
+        {
+            CleanupEditorPreviewInScene();
+
+            GameObject tempHost = new GameObject("__TempDirectorPreview");
+            tempHost.hideFlags = HideFlags.HideAndDontSave;
+            DirectorFerretti3D preview = tempHost.AddComponent<DirectorFerretti3D>();
+            preview.SetupAcrossMeetingDoor();
+            preview.MeasureConferenceTableAndArrangeChairs();
+            PolishMeetingRoom505Visuals();
+            preview.BuildDirectorFerrettiModel();
+            DestroyImmediate(tempHost);
+        }
+
+        /// <summary>Removes Edit-Mode preview objects before Play Mode so runtime DirectorFerretti3D spawns cleanly with zero duplicates.</summary>
+        public static void CleanupEditorPreviewInScene()
+        {
+            string[] previewNames =
+            {
+                "DirectorElenaFerretti_3D",
+                "DirectorExecutiveChair_505",
+                "PlayerMeetingChair_505",
+                "MeetingRoom505_BriefingProps"
+            };
+            foreach (string objName in previewNames)
+            {
+                GameObject existing = GameObject.Find(objName);
+                if (existing != null)
+                {
+                    if (Application.isPlaying) Destroy(existing);
+                    else DestroyImmediate(existing);
+                }
+            }
+        }
+
+        private static void SafeDestroy(Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
 
         public void SetTalking(bool talking)
@@ -123,6 +181,12 @@ namespace HealthFiles
             }
             isWalkingOut = false;
             HasLeftMeetingRoom = true;
+            if (locomotion != null)
+            {
+                locomotion.ReleaseDoor();
+                locomotion.Travelling = false;
+            }
+            SetMeetingDoorAngle(0f);
             if (characterRoot != null) characterRoot.gameObject.SetActive(false);
         }
 
@@ -154,7 +218,7 @@ namespace HealthFiles
             EnsureBuilt();
             if (headPivot != null)
             {
-                return headPivot.position + new Vector3(0f, -0.14f, 0f);
+                return headPivot.TransformPoint(new Vector3(0f, EyeLevel - 0.025f, 0.075f));
             }
             return new Vector3(tableCenterX, tableTopY + 0.44f, tableBackZ + 0.30f);
         }
@@ -247,136 +311,118 @@ namespace HealthFiles
             }
         }
 
+        private IEnumerator FadePortraitLightsRoutine(float duration)
+        {
+            if (characterRoot == null) yield break;
+            Light[] lights = characterRoot.GetComponentsInChildren<Light>(true);
+            float[] start = new float[lights.Length];
+            for (int i = 0; i < lights.Length; i++) start[i] = lights[i].intensity;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                float k = 1f - Mathf.Clamp01(t / duration);
+                for (int i = 0; i < lights.Length; i++) if (lights[i] != null) lights[i].intensity = start[i] * k;
+                yield return null;
+            }
+            foreach (Light l in lights) if (l != null) l.enabled = false;
+        }
+
         private IEnumerator WalkOutToOwnOfficeRoutine(float initialDelay)
         {
             isWalkingOut = true;
             isTalking = false;
             isPlayerInMeeting = false;
-
             if (initialDelay > 0f) yield return new WaitForSecondsRealtime(initialDelay);
-
-            // Reset face texture to calm neutral
-            if (headFaceMaterial != null && faceTexOpen != null)
+            if (locomotion == null) yield break;
+            StartCoroutine(FadePortraitLightsRoutine(0.6f));
+            if (headFaceMaterial != null) headFaceMaterial.mainTexture = faceTexOpen;
+            Vector3 seated = characterRoot.position;
+            Vector3 standing = new Vector3(tableCenterX, 0f, tableBackZ + 0.44f);
+            Vector3 seatedHip = bodyRig.localPosition;
+            Quaternion lThigh = leftThighPivot.localRotation, rThigh = rightThighPivot.localRotation;
+            Quaternion lKnee = leftKneePivot.localRotation, rKnee = rightKneePivot.localRotation;
+            Quaternion lArm = leftArmPivot.localRotation, rArm = rightArmPivot.localRotation;
+            Quaternion lElbow = leftForearmPivot.localRotation, rElbow = rightForearmPivot.localRotation;
+            float clock = 0f;
+            while (clock < 1.3f)
             {
-                if (headFaceMaterial.HasProperty("_BaseMap")) headFaceMaterial.SetTexture("_BaseMap", faceTexOpen);
-                headFaceMaterial.mainTexture = faceTexOpen;
-            }
-
-            // Phase 1: Stand up smoothly from her chair & lower arms to sides
-            Vector3 startPos = characterRoot.position;
-            Vector3 standPos = new Vector3(tableCenterX - 0.12f, 0f, tableBackZ + 0.44f);
-            Vector3 rigSeatedPos = bodyRig.localPosition;
-            Vector3 rigStandingPos = new Vector3(0f, 0.84f, 0f);
-
-            Quaternion lThighStart = leftThighPivot.localRotation;
-            Quaternion rThighStart = rightThighPivot.localRotation;
-            Quaternion lKneeStart  = leftKneePivot.localRotation;
-            Quaternion rKneeStart  = rightKneePivot.localRotation;
-            Quaternion lArmStart   = leftArmPivot.localRotation;
-            Quaternion rArmStart   = rightArmPivot.localRotation;
-            Quaternion lForeStart  = leftForearmPivot.localRotation;
-            Quaternion rForeStart  = rightForearmPivot.localRotation;
-
-            const float standDur = 0.85f;
-            float elapsed = 0f;
-            while (elapsed < standDur)
-            {
-                elapsed += Time.deltaTime;
-                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / standDur));
-                characterRoot.position = Vector3.Lerp(startPos, standPos, u);
-                bodyRig.localPosition = Vector3.Lerp(rigSeatedPos, rigStandingPos, u);
-                torsoPivot.localRotation = Quaternion.Slerp(Quaternion.Euler(3.5f, 0f, 0f), Quaternion.identity, u);
-                headPivot.localRotation = Quaternion.Slerp(headPivot.localRotation, Quaternion.identity, u);
-
-                leftThighPivot.localRotation  = Quaternion.Slerp(lThighStart, Quaternion.identity, u);
-                rightThighPivot.localRotation = Quaternion.Slerp(rThighStart, Quaternion.identity, u);
-                leftKneePivot.localRotation   = Quaternion.Slerp(lKneeStart,  Quaternion.identity, u);
-                rightKneePivot.localRotation  = Quaternion.Slerp(rKneeStart,  Quaternion.identity, u);
-
-                leftArmPivot.localRotation      = Quaternion.Slerp(lArmStart,  Quaternion.Euler(0f, 0f, -5f), u);
-                rightArmPivot.localRotation     = Quaternion.Slerp(rArmStart,  Quaternion.Euler(0f, 0f,  5f), u);
-                leftForearmPivot.localRotation  = Quaternion.Slerp(lForeStart, Quaternion.Euler(-12f, 0f, 0f), u);
-                rightForearmPivot.localRotation = Quaternion.Slerp(rForeStart, Quaternion.Euler(-12f, 0f, 0f), u);
+                clock += Time.deltaTime;
+                float u = Mathf.Clamp01(clock / 1.3f);
+                float rise = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.18f,1f,u));
+                characterRoot.position = Vector3.Lerp(seated,standing,rise);
+                bodyRig.localPosition = Vector3.Lerp(seatedHip,new Vector3(0f,StandingHipHeight,0f),rise);
+                torsoPivot.localRotation = Quaternion.Euler(Mathf.Lerp(3.5f,0f,rise) - Mathf.Sin(u*Mathf.PI)*13f,0f,0f);
+                headPivot.localRotation = Quaternion.Slerp(headPivot.localRotation,Quaternion.identity,u);
+                leftThighPivot.localRotation = Quaternion.Slerp(lThigh,Quaternion.identity,rise);
+                rightThighPivot.localRotation = Quaternion.Slerp(rThigh,Quaternion.identity,rise);
+                leftKneePivot.localRotation = Quaternion.Slerp(lKnee,Quaternion.identity,rise);
+                rightKneePivot.localRotation = Quaternion.Slerp(rKnee,Quaternion.identity,rise);
+                leftArmPivot.localRotation = Quaternion.Slerp(lArm,Quaternion.Euler(0f,0f,-5f),rise);
+                rightArmPivot.localRotation = Quaternion.Slerp(rArm,Quaternion.Euler(0f,0f,5f),rise);
+                leftForearmPivot.localRotation = Quaternion.Slerp(lElbow,Quaternion.Euler(-10f,0f,0f),rise);
+                rightForearmPivot.localRotation = Quaternion.Slerp(rElbow,Quaternion.Euler(-10f,0f,0f),rise);
                 yield return null;
             }
-
-            // Pick up her briefing folder as she leaves
             if (tableFolderRoot != null) tableFolderRoot.gameObject.SetActive(false);
-
-            // Phase 2: Walk around table -> through Meeting Room 505 glass door -> down corridor to her office (+X end door)
-            Vector3[] waypoints =
-            {
-                standPos,
-                new Vector3(-1.45f, 0f, tableBackZ + 0.35f), // Around left side of conference table
-                new Vector3(-1.62f, 0f, 7.05f),              // Inside Meeting Room 505 doorway
-                new Vector3(-1.62f, 0f, 5.15f),              // Step out into corridor
-                new Vector3( 1.20f, 0f, 5.15f),              // Walk past Room 504's glass wall
-                new Vector3( 5.15f, 0f, 5.15f)               // Reach end-of-hallway executive office door
-            };
-
-            const float walkSpeed = 1.28f;
-            float walkClock = 0f;
-            bool doorOpened = false;
-            bool doorClosed = false;
-
-            for (int w = 0; w < waypoints.Length - 1; w++)
-            {
-                Vector3 a = waypoints[w];
-                Vector3 b = waypoints[w + 1];
-                float dist = Vector3.Distance(a, b);
-                float segDur = Mathf.Max(0.25f, dist / walkSpeed);
-                float segT = 0f;
-
-                // Open Meeting Room 505 door as she approaches segment 1->2
-                if (w == 1 && !doorOpened)
-                {
-                    doorOpened = true;
-                    StartCoroutine(AnimateMeetingDoorRoutine(0f, -72f, 0.45f));
-                }
-                // Close Meeting Room 505 door behind her once in corridor (segment 3->4)
-                if (w == 3 && !doorClosed)
-                {
-                    doorClosed = true;
-                    StartCoroutine(AnimateMeetingDoorRoutine(-72f, 0f, 0.55f));
-                }
-
-                Vector3 dir = (b - a);
-                dir.y = 0f;
-                Quaternion targetRot = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(dir.normalized, Vector3.up) : characterRoot.rotation;
-
-                while (segT < segDur)
-                {
-                    segT += Time.deltaTime;
-                    walkClock += Time.deltaTime;
-                    float frac = Mathf.Clamp01(segT / segDur);
-
-                    characterRoot.position = Vector3.Lerp(a, b, frac);
-                    characterRoot.rotation = Quaternion.Slerp(characterRoot.rotation, targetRot, Mathf.Clamp01(Time.deltaTime * 7.5f));
-
-                    // Natural walking stride & subtle bob
-                    float swing = Mathf.Sin(walkClock * 6.8f);
-                    float bob = Mathf.Abs(swing) * 0.022f;
-                    bodyRig.localPosition = rigStandingPos + new Vector3(0f, bob, 0f);
-
-                    leftThighPivot.localRotation  = Quaternion.Euler( swing * 24f, 0f, 0f);
-                    rightThighPivot.localRotation = Quaternion.Euler(-swing * 24f, 0f, 0f);
-                    leftKneePivot.localRotation   = Quaternion.Euler(Mathf.Max(0f, -swing) * 26f, 0f, 0f);
-                    rightKneePivot.localRotation  = Quaternion.Euler(Mathf.Max(0f,  swing) * 26f, 0f, 0f);
-
-                    leftArmPivot.localRotation  = Quaternion.Euler(-swing * 16f, 0f, -5f);
-                    rightArmPivot.localRotation = Quaternion.Euler( swing * 16f, 0f,  5f);
-                    yield return null;
-                }
-            }
-
-            SetMeetingDoorAngle(0f);
+            yield return WalkDirectorSegment(new Vector3(-1.45f,0f,tableBackZ+.44f));
+            yield return WalkDirectorSegment(new Vector3(-1.65f,0f,7.25f));
+            var doorways = OfficeNpcLocomotion.GetDoors();
+            var meeting = doorways[2]; meeting.Pivot = MeetingDoorSwingPivot;
+            while (!locomotion.ClaimDoor(meeting) || !meeting.IsOpen)
+            { OfficeNpcLocomotion.TickDoors(Time.deltaTime); yield return null; }
+            yield return WalkDirectorSegment(meeting.Threshold);
+            yield return WalkDirectorSegment(meeting.Hall);
+            locomotion.ReleaseDoor();
+            yield return WalkDirectorSegment(new Vector3(1.2f,0f,4.75f));
+            var office = doorways[1];
+            yield return WalkDirectorSegment(office.WaitingPoint);
+            while (!locomotion.ClaimDoor(office) || !office.IsOpen)
+            { OfficeNpcLocomotion.TickDoors(Time.deltaTime); yield return null; }
+            yield return WalkDirectorSegment(office.Hall);
+            yield return WalkDirectorSegment(office.Threshold);
+            yield return WalkDirectorSegment(office.Inside);
+            locomotion.ReleaseDoor(); locomotion.Travelling = false;
             HasLeftMeetingRoom = true;
             isWalkingOut = false;
             characterRoot.gameObject.SetActive(false);
             walkOutRoutine = null;
         }
 
-        private IEnumerator AnimateMeetingDoorRoutine(float fromDeg, float toDeg, float dur)
+        private float directorStride;
+        private float directorWalkBlend;
+        private IEnumerator WalkDirectorSegment(Vector3 target)
+        {
+            locomotion.Travelling = true;
+            bool arrived = false;
+            while (!arrived)
+            {
+                float dt = Time.deltaTime;
+                OfficeNpcLocomotion.TickDoors(dt);
+                arrived = locomotion.MoveTo(target,1.15f,dt);
+                directorStride += locomotion.LastDistance / 1.25f * Mathf.PI * 2f;
+                directorWalkBlend = Mathf.MoveTowards(directorWalkBlend,Mathf.Clamp01(locomotion.Speed/1.15f),dt*4f);
+                float swing = Mathf.Sin(directorStride) * directorWalkBlend;
+                leftThighPivot.localRotation = Quaternion.Euler(swing*22f,0f,0f);
+                rightThighPivot.localRotation = Quaternion.Euler(-swing*22f,0f,0f);
+                leftKneePivot.localRotation = Quaternion.Euler(Mathf.Max(0f,-swing)*30f,0f,0f);
+                rightKneePivot.localRotation = Quaternion.Euler(Mathf.Max(0f,swing)*30f,0f,0f);
+                leftArmPivot.localRotation = Quaternion.Euler(-swing*13f,0f,-5f);
+                rightArmPivot.localRotation = Quaternion.Euler(swing*13f,0f,5f);
+                bodyRig.localPosition = new Vector3(0f,StandingHipHeight,0f);
+                float bottom = float.PositiveInfinity;
+                for (int leg = 0; leg < 2; leg++)
+                {
+                    Transform knee = leg == 0 ? leftKneePivot : rightKneePivot;
+                    bottom = Mathf.Min(bottom,knee.TransformPoint(new Vector3(0f,-CalfLength-.05f,-.0425f)).y);
+                    bottom = Mathf.Min(bottom,knee.TransformPoint(new Vector3(0f,-CalfLength-.05f,.1325f)).y);
+                }
+                bodyRig.localPosition += new Vector3(0f,characterRoot.position.y-bottom,0f);
+                yield return null;
+            }
+        }
+
+private IEnumerator AnimateMeetingDoorRoutine(float fromDeg, float toDeg, float dur)
         {
             float elapsed = 0f;
             while (elapsed < dur)
@@ -398,10 +444,24 @@ namespace HealthFiles
             if (stileL == null) return;
 
             Transform extParent = stileL.transform.parent;
-            Transform existingPivot = extParent != null ? extParent.Find("AcrossDoorSwingPivot") : null;
+            Transform existingPivot = null;
+            for (Transform ancestor = extParent; ancestor != null; ancestor = ancestor.parent)
+            {
+                if (ancestor.name == "AcrossDoorSwingPivot") existingPivot = ancestor;
+            }
+            if (existingPivot == null && extParent != null) existingPivot = extParent.Find("AcrossDoorSwingPivot");
             if (existingPivot != null)
             {
                 MeetingDoorSwingPivot = existingPivot;
+                var descendants = existingPivot.GetComponentsInChildren<Transform>(true);
+                for (int i = descendants.Length - 1; i >= 0; i--)
+                {
+                    Transform duplicate = descendants[i];
+                    if (duplicate == null || duplicate == existingPivot || duplicate.name != "AcrossDoorSwingPivot") continue;
+                    if (duplicate.GetComponents<Component>().Length != 1) continue;
+                    while (duplicate.childCount > 0) duplicate.GetChild(0).SetParent(existingPivot,true);
+                    SafeDestroy(duplicate.gameObject);
+                }
                 return;
             }
 
@@ -437,7 +497,7 @@ namespace HealthFiles
                 doorGlass.transform.localPosition = new Vector3(0.54f, 1.18f, 0f);
                 doorGlass.transform.localScale = new Vector3(0.98f, 1.92f, 0.024f);
                 Collider dc = doorGlass.GetComponent<Collider>();
-                if (dc != null) Destroy(dc);
+                if (dc != null) SafeDestroy(dc);
                 if (glassMat != null) doorGlass.GetComponent<Renderer>().sharedMaterial = glassMat;
 
                 GameObject transomGlass = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -446,7 +506,7 @@ namespace HealthFiles
                 transomGlass.transform.position = new Vector3(-1.65f, 2.50f, 6.48f);
                 transomGlass.transform.localScale = new Vector3(1.12f, 0.46f, 0.024f);
                 Collider tc = transomGlass.GetComponent<Collider>();
-                if (tc != null) Destroy(tc);
+                if (tc != null) SafeDestroy(tc);
                 if (glassMat != null) transomGlass.GetComponent<Renderer>().sharedMaterial = glassMat;
             }
         }
@@ -468,11 +528,8 @@ namespace HealthFiles
                 }
             }
 
-            // Push flanking red chairs neatly outward so Ferretti's close-up composition stays clean and executive
-            ShiftObjectIfFound("Across_Chair1", new Vector3(tableCenterX - 1.24f, 0f, tableFrontZ - 0.28f));
-            ShiftObjectIfFound("Across_Chair2", new Vector3(tableCenterX + 1.24f, 0f, tableFrontZ - 0.28f));
-            ShiftObjectIfFound("Across_Chair3", new Vector3(tableCenterX - 1.28f, 0f, tableBackZ + 0.30f));
-            ShiftObjectIfFound("Across_Chair4", new Vector3(tableCenterX + 1.28f, 0f, tableBackZ + 0.30f));
+            // Same table-facing layout used by the background meetings, applied from the very first frame.
+            OfficeNpcActivityCoordinator.ApplyMeetingChairLayout();
         }
 
         private static void ShiftObjectIfFound(string objName, Vector3 targetPos)
@@ -499,20 +556,28 @@ namespace HealthFiles
             Material matWalnut  = MakeMat(new Color(0.32f, 0.20f, 0.13f), 0.22f, 0.02f);
             Material matChrome  = MakeMat(new Color(0.72f, 0.75f, 0.78f), 0.78f, 0.85f);
             BuildExecutiveChair(extParent, new Vector3(tableCenterX, 0f, tableBackZ + 0.36f), seatY, matLeather, matWalnut, matChrome);
+            if (GameObject.Find("PlayerMeetingChair_505") == null)
+                BuildExecutiveChair(extParent, new Vector3(tableCenterX,0f,tableFrontZ-0.52f), seatY, matLeather, matWalnut, matChrome, "PlayerMeetingChair_505", 0f);
 
             GameObject root = new GameObject("DirectorElenaFerretti_3D");
             if (extParent != null) root.transform.SetParent(extParent, false);
             root.transform.position = new Vector3(tableCenterX, 0f, tableBackZ + 0.34f);
             root.transform.rotation = Quaternion.Euler(0f, 180f, 0f); // Local +Z faces player across table
             characterRoot = root.transform;
+            if (Application.isPlaying)
+            {
+                locomotion = root.AddComponent<OfficeNpcLocomotion>();
+                locomotion.Priority = 0;
+            }
 
-            // Matte editorial PBR materials (original tailored charcoal blazer + warm ivory blouse)
-            Material matBlazer     = MakeMat(new Color(0.19f, 0.20f, 0.23f), 0.08f, 0.02f); // original tailored charcoal wool
-            Material matLapel      = MakeMat(new Color(0.14f, 0.15f, 0.18f), 0.10f, 0.02f);
-            Material matBlouse     = MakeMat(new Color(0.91f, 0.88f, 0.83f), 0.06f, 0.00f); // warm matte ivory blouse
-            Material matTrousers   = MakeMat(new Color(0.16f, 0.17f, 0.20f), 0.08f, 0.02f);
-            Material matSkin       = MakeMat(new Color(0.84f, 0.69f, 0.58f), 0.09f, 0.00f); // warm matte Mediterranean skin
-            Material matTitanium   = MakeMat(new Color(0.34f, 0.36f, 0.40f), 0.68f, 0.82f); // crisp slim gunmetal-titanium glasses
+            // Matte editorial PBR materials(original tailored charcoal blazer + warm ivory blouse)
+            Material matBlazer     = MakeMat(new Color(0.145f, 0.152f, 0.174f), 0.08f, 0.00f);
+            Material matLapel      = MakeMat(new Color(0.125f, 0.132f, 0.153f), 0.09f, 0.00f);
+            Material matBlouse     = MakeMat(new Color(0.83f, 0.81f, 0.76f), 0.06f, 0.00f);
+            if (matBlouse.HasProperty("_Cull")) matBlouse.SetFloat("_Cull", 0f);
+            Material matTrousers   = MakeMat(new Color(0.14f, 0.15f, 0.17f), 0.08f, 0.00f);
+            Material matSkin       = MakeMat(PortraitSkin, 0.09f, 0.00f);
+            Material matTitanium   = MakeMat(new Color(0.53f, 0.52f, 0.48f), 0.36f, 0.65f);
             Material matLens       = MakeGlassMat(new Color(0.90f, 0.95f, 0.99f, 0.10f));
             Material matGold       = MakeMat(new Color(0.78f, 0.62f, 0.26f), 0.65f, 0.75f);
             Material matBurgundy   = MakeMat(new Color(0.49f, 0.15f, 0.16f), 0.16f, 0.02f);
@@ -524,7 +589,8 @@ namespace HealthFiles
             headFaceMaterial = MakeTexturedMat(faceTexOpen, smoothness: 0.09f);
 
             Texture2D hairTex = CreateChestnutHairTexture();
-            Material matHair = MakeTexturedMat(hairTex, smoothness: 0.16f);
+            Material matHair = MakeTexturedMat(hairTex, smoothness: 0.10f);
+            if (matHair.HasProperty("_Cull")) matHair.SetFloat("_Cull", 0f);
 
             // Body Rig root (moves smoothly up from seated hip height to standing hip height when leaving!)
             GameObject rigGo = new GameObject("BodyRig");
@@ -533,17 +599,18 @@ namespace HealthFiles
             bodyRig = rigGo.transform;
 
             // === 1. ARTICULATED LEGS (SEATED -> STANDING/WALKING) ===
-            Mesh thighMesh = BuildLoftedTubeMesh(0.42f, 0.068f, 0.052f, 16);
-            Mesh calfMesh  = BuildLoftedTubeMesh(0.40f, 0.050f, 0.036f, 16);
+            Mesh thighMesh = BuildLoftedTubeMesh(ThighLength, 0.068f, 0.052f, 16);
+            Mesh calfMesh  = BuildLoftedTubeMesh(CalfLength, 0.050f, 0.036f, 16);
 
-            leftThighPivot  = CreateLegLimb(bodyRig, "LeftLeg",  -0.085f, thighMesh, calfMesh, matTrousers, matLeather, out leftKneePivot);
+            leftThighPivot= CreateLegLimb(bodyRig, "LeftLeg",  -0.085f, thighMesh, calfMesh, matTrousers, matLeather, out leftKneePivot);
             rightThighPivot = CreateLegLimb(bodyRig, "RightLeg",  0.085f, thighMesh, calfMesh, matTrousers, matLeather, out rightKneePivot);
 
-            // Seated bend
-            leftThighPivot.localRotation  = Quaternion.Euler(-84f,  4f, 0f);
-            rightThighPivot.localRotation = Quaternion.Euler(-84f, -4f, 0f);
-            leftKneePivot.localRotation   = Quaternion.Euler( 84f,  0f, 0f);
-            rightKneePivot.localRotation  = Quaternion.Euler( 84f,  0f, 0f);
+            // Derive the thigh bend from seat height while keeping the lower legs vertical.
+            float seatedBend = Mathf.Acos(Mathf.Clamp01((bodyRig.localPosition.y - CalfLength - 0.05f) / ThighLength)) * Mathf.Rad2Deg;
+            leftThighPivot.localRotation  = Quaternion.Euler(-seatedBend,  4f, 0f);
+            rightThighPivot.localRotation = Quaternion.Euler(-seatedBend, -4f, 0f);
+            leftKneePivot.localRotation   = Quaternion.Euler(seatedBend, 0f, 0f);
+            rightKneePivot.localRotation  = Quaternion.Euler(seatedBend, 0f, 0f);
 
             // === 2. TAILORED LOFTED BLAZER TORSO (ZERO BALLOON SPHERES!) ===
             GameObject torsoGo = new GameObject("TorsoPivot");
@@ -553,22 +620,28 @@ namespace HealthFiles
             torsoGo.transform.localRotation = Quaternion.Euler(3.5f, 0f, 0f);
             torsoPivot = torsoGo.transform;
 
-            // Option A: Clean tailored charcoal blazer + smooth V-neck ivory blouse + crisp lapels + delicate gold necklace (zero collar gap/z-fighting)
+            // Tailored charcoal blazer with a matte ivory shirt and open pointed collar.
             Mesh blazerMesh = BuildTailoredBlazerTorsoMesh();
             CreateMeshPart(torsoPivot, "TailoredBlazer", blazerMesh, Vector3.zero, Quaternion.identity, matBlazer);
 
             Mesh blouseMesh = BuildOriginalCleanBlouseVMesh();
             CreateMeshPart(torsoPivot, "IvoryBlouseFront", blouseMesh, Vector3.zero, Quaternion.identity, matBlouse);
 
-            // Crisp symmetrical notched blazer lapels framing the ivory V cleanly
-            Mesh lapelMesh = BuildSlimFlatWedge(0.038f, 0.225f, 0.009f);
-            CreateMeshPart(torsoPivot, "LapelL", lapelMesh, new Vector3(-0.058f, 0.348f, 0.116f), Quaternion.Euler(-13f,  18f, -15f), matLapel);
-            CreateMeshPart(torsoPivot, "LapelR", lapelMesh, new Vector3( 0.058f, 0.348f, 0.116f), Quaternion.Euler(-13f, -18f,  15f), matLapel);
-
-            // Delicate gold necklace resting cleanly at the collarbone
-            CreatePart(torsoPivot, PrimitiveType.Sphere, "NecklacePendant", new Vector3(0f, 0.422f, 0.095f), new Vector3(0.009f, 0.009f, 0.006f), Quaternion.identity, matGold);
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "NecklaceChainL", new Vector3(-0.022f, 0.436f, 0.084f), new Vector3(0.0024f, 0.026f, 0.0024f), Quaternion.Euler(24f, 18f, 52f), matGold);
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "NecklaceChainR", new Vector3( 0.022f, 0.436f, 0.084f), new Vector3(0.0024f, 0.026f, 0.0024f), Quaternion.Euler(24f, -18f, -52f), matGold);
+            // Notched charcoal lapels and the open ivory shirt collar from supervisor.png.
+            CreateMeshPart(torsoPivot, "LapelL", BuildPortraitBlazerLapelMesh(-1f), Vector3.zero, Quaternion.identity, matLapel);
+            CreateMeshPart(torsoPivot, "LapelR", BuildPortraitBlazerLapelMesh(1f), Vector3.zero, Quaternion.identity, matLapel);
+            Mesh collarBand = BuildLoftedEllipticalMesh("ShirtCollarBand", new[]
+            {
+                (0.447f, 0.050f, 0.047f, 0.006f),
+                (0.478f, 0.046f, 0.043f, 0.006f)
+            }, 24, capBottom: false, capTop: false);
+            CreateMeshPart(torsoPivot, "ShirtCollarBand", collarBand, Vector3.zero, Quaternion.identity, matBlouse);
+            CreateMeshPart(torsoPivot, "ShirtCollarL", BuildPortraitShirtCollarMesh(-1f), Vector3.zero, Quaternion.identity, matBlouse);
+            CreateMeshPart(torsoPivot, "ShirtCollarR", BuildPortraitShirtCollarMesh(1f), Vector3.zero, Quaternion.identity, matBlouse);
+            Material matButton = MakeMat(new Color(0.63f, 0.60f, 0.53f), 0.18f, 0f);
+            CreatePart(torsoPivot, PrimitiveType.Sphere, "ShirtButtonLower", new Vector3(0f, 0.292f, 0.134f), new Vector3(0.006f, 0.006f, 0.002f), Quaternion.identity, matButton);
+            CreatePart(torsoPivot, PrimitiveType.Sphere, "ShirtButtonMiddle", new Vector3(0f, 0.361f, 0.124f), new Vector3(0.006f, 0.006f, 0.002f), Quaternion.identity, matButton);
+            CreatePart(torsoPivot, PrimitiveType.Sphere, "ShirtButtonUpper", new Vector3(0f, 0.428f, 0.095f), new Vector3(0.006f, 0.006f, 0.002f), Quaternion.identity, matButton);
 
             CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinRim",  new Vector3(0.068f, 0.368f, 0.128f), new Vector3(0.014f, 0.003f, 0.014f), Quaternion.Euler(78f, 0f, 0f), matGold);
             CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinCore", new Vector3(0.068f, 0.368f, 0.130f), new Vector3(0.008f, 0.003f, 0.008f), Quaternion.Euler(78f, 0f, 0f), matBurgundy);
@@ -619,6 +692,7 @@ namespace HealthFiles
             // Single-piece smooth shoulder-length women's bob (covers crown cleanly above head y=0.110, natural hairline, smooth sides!)
             Mesh bobHairMesh = BuildSleekBobHairMesh();
             CreateMeshPart(headPivot, "SleekChestnutBob", bobHairMesh, Vector3.zero, Quaternion.identity, matHair);
+            CreateMeshPart(headPivot, "PortraitSideSweep", BuildSweptSideFringeMesh(), Vector3.zero, Quaternion.identity, matHair);
 
             // === 5. CONFERENCE TABLE PROPS & SOFT BALANCED STUDIO LIGHTING ===
             BuildConferenceTableProps(extParent, matGold, matBurgundy);
@@ -651,10 +725,10 @@ namespace HealthFiles
 
             GameObject kneeGo = new GameObject($"{name}_KneePivot");
             kneeGo.transform.SetParent(hipGo.transform, false);
-            kneeGo.transform.localPosition = new Vector3(0f, -0.42f, 0f);
+            kneeGo.transform.localPosition = new Vector3(0f, -ThighLength, 0f);
             CreateMeshPart(kneeGo.transform, $"{name}_Calf", calfMesh, Vector3.zero, Quaternion.identity, matTrousers);
 
-            CreatePart(kneeGo.transform, PrimitiveType.Cube, $"{name}_Shoe", new Vector3(0f, -0.42f, 0.045f), new Vector3(0.075f, 0.055f, 0.175f), Quaternion.identity, matShoe);
+            CreatePart(kneeGo.transform, PrimitiveType.Cube, $"{name}_Shoe", new Vector3(0f, -CalfLength - 0.0225f, 0.045f), new Vector3(0.075f, 0.055f, 0.175f), Quaternion.identity, matShoe);
             kneePivotOut = kneeGo.transform;
             return hipGo.transform;
         }
@@ -684,31 +758,70 @@ namespace HealthFiles
         {
             Transform gRoot = new GameObject("TitaniumGlasses").transform;
             gRoot.SetParent(head, false);
-            gRoot.localPosition = new Vector3(0f, 0.015f, 0.091f);
-
-            const float rimT  = 0.0017f;
-            const float lensW = 0.042f;
-            const float lensH = 0.025f;
-
-            // Ultra-fine wire frames ONLY (no cloudy/glaring lens cubes obstructing her expressive eyes!)
+            gRoot.localPosition = new Vector3(0f, EyeLevel, 0.090f);
+            float eyeX = Mathf.Sin(EyeTextureU * Mathf.PI * 2f) * 0.074f;
+            Mesh rim = BuildPortraitGlassesRimMesh();
             foreach (float sign in new[] { -1f, 1f })
             {
-                float cx = sign * 0.030f;
-                CreatePart(gRoot, PrimitiveType.Cube, $"RimTop_{sign}", new Vector3(cx,  lensH * 0.5f, 0f), new Vector3(lensW, rimT, rimT), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"RimBot_{sign}", new Vector3(cx, -lensH * 0.5f, 0f), new Vector3(lensW * 0.86f, rimT * 0.52f, rimT * 0.52f), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"RimOut_{sign}", new Vector3(cx + sign * (lensW * 0.5f), 0f, 0f), new Vector3(rimT, lensH * 0.90f, rimT), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"RimIn_{sign}",  new Vector3(cx - sign * (lensW * 0.5f), 0f, 0f), new Vector3(rimT * 0.80f, lensH * 0.78f, rimT), Quaternion.identity, matMetal);
-                CreatePart(gRoot, PrimitiveType.Cube, $"Temple_{sign}", new Vector3(sign * 0.062f, 0.003f, -0.050f), new Vector3(0.0016f, 0.0018f, 0.104f), Quaternion.Euler(0f, sign * 11f, 0f), matMetal);
+                CreateMeshPart(gRoot, $"RoundedRim_{sign}", rim, new Vector3(sign * eyeX, 0f, 0f), Quaternion.Euler(0f, sign * 7f, 0f), matMetal);
+                CreatePart(gRoot, PrimitiveType.Cube, $"Temple_{sign}", new Vector3(sign * 0.059f, 0.003f, -0.047f), new Vector3(0.0012f, 0.0013f, 0.102f), Quaternion.Euler(0f, sign * 12f, 0f), matMetal);
             }
-            CreatePart(gRoot, PrimitiveType.Cube, "NoseBridgeBar", new Vector3(0f, 0.005f, 0.002f), new Vector3(0.020f, rimT, rimT), Quaternion.identity, matMetal);
+            CreatePart(gRoot, PrimitiveType.Cube, "NoseBridgeBar", new Vector3(0f, 0.005f, 0.003f), new Vector3(eyeX * 2f - 0.040f, 0.0011f, 0.0011f), Quaternion.identity, matMetal);
         }
 
-        private static void BuildExecutiveChair(Transform parent, Vector3 worldPos, float seatY, Material matLeather, Material matWalnut, Material matChrome)
+        private static Mesh BuildPortraitGlassesRimMesh()
         {
-            GameObject chair = new GameObject("DirectorExecutiveChair_505");
+            const int segments = 48;
+            const int tubeSegments = 6;
+            const float radius = 0.00065f;
+            Vector3[] verts = new Vector3[segments * tubeSegments];
+            Vector3[] normals = new Vector3[verts.Length];
+            int[] tris = new int[segments * tubeSegments * 6];
+            for (int s = 0; s < segments; s++)
+            {
+                float angle = s * Mathf.PI * 2f / segments;
+                float cs = Mathf.Cos(angle);
+                float sn = Mathf.Sin(angle);
+                Vector3 center = new Vector3(Mathf.Sign(cs) * Mathf.Pow(Mathf.Abs(cs), 0.55f) * 0.0215f,
+                    Mathf.Sign(sn) * Mathf.Pow(Mathf.Abs(sn), 0.65f) * 0.0135f, 0f);
+                Vector3 radial = new Vector3(center.x / (0.0215f * 0.0215f), center.y / (0.0135f * 0.0135f), 0f).normalized;
+                for (int t = 0; t < tubeSegments; t++)
+                {
+                    float a = t * Mathf.PI * 2f / tubeSegments;
+                    Vector3 n = radial * Mathf.Cos(a) + Vector3.forward * Mathf.Sin(a);
+                    int i = s * tubeSegments + t;
+                    verts[i] = center + n * radius;
+                    normals[i] = n;
+                }
+            }
+            int ti = 0;
+            for (int s = 0; s < segments; s++)
+            {
+                for (int t = 0; t < tubeSegments; t++)
+                {
+                    int a = s * tubeSegments + t;
+                    int b = ((s + 1) % segments) * tubeSegments + t;
+                    int c = s * tubeSegments + (t + 1) % tubeSegments;
+                    int d = ((s + 1) % segments) * tubeSegments + (t + 1) % tubeSegments;
+                    bool outward = Vector3.Dot(Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]), normals[a]) > 0f;
+                    tris[ti++] = a; tris[ti++] = outward ? b : c; tris[ti++] = outward ? c : b;
+                    tris[ti++] = b; tris[ti++] = outward ? d : c; tris[ti++] = outward ? c : d;
+                }
+            }
+            Mesh mesh = new Mesh { name = "PortraitRoundedGlassesRim" };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static void BuildExecutiveChair(Transform parent, Vector3 worldPos, float seatY, Material matLeather, Material matWalnut, Material matChrome, string chairName = "DirectorExecutiveChair_505", float facingYaw = 180f)
+        {
+            GameObject chair = new GameObject(chairName);
             if (parent != null) chair.transform.SetParent(parent, false);
             chair.transform.position = worldPos;
-            chair.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            chair.transform.rotation = Quaternion.Euler(0f, facingYaw, 0f);
 
             CreatePart(chair.transform, PrimitiveType.Cube,     "ChairSeat",     new Vector3(0f, seatY - 0.02f, -0.02f), new Vector3(0.50f, 0.075f, 0.46f), Quaternion.identity, matLeather);
             CreatePart(chair.transform, PrimitiveType.Cube,     "ChairBack",     new Vector3(0f, seatY + 0.36f, -0.22f), new Vector3(0.46f, 0.66f, 0.065f), Quaternion.Euler(-6f, 0f, 0f), matLeather);
@@ -782,7 +895,7 @@ namespace HealthFiles
                 new Vector3( 0.000f, 0.385f, 0.115f),
                 new Vector3( 0.050f, 0.385f, 0.111f),
                 new Vector3(-0.046f, 0.456f, 0.068f),
-                new Vector3( 0.000f, 0.452f, 0.074f),
+                new Vector3( 0.000f, 0.476f, 0.057f),
                 new Vector3( 0.046f, 0.456f, 0.068f)
             };
             int[] tris =
@@ -798,6 +911,56 @@ namespace HealthFiles
             m.RecalculateNormals();
             m.RecalculateBounds();
             return m;
+        }
+
+        private static Mesh BuildPortraitShirtCollarMesh(float sign)
+        {
+            Vector3[] verts =
+            {
+                new Vector3(sign * 0.014f, 0.478f, 0.062f),
+                new Vector3(sign * 0.048f, 0.484f, 0.046f),
+                new Vector3(sign * 0.067f, 0.444f, 0.087f),
+                new Vector3(sign * 0.033f, 0.404f, 0.115f),
+                new Vector3(sign * 0.026f, 0.453f, 0.081f)
+            };
+            int[] tris = { 0, 1, 4, 1, 2, 4, 2, 3, 4 };
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                if (Vector3.Cross(verts[tris[i + 1]] - verts[tris[i]], verts[tris[i + 2]] - verts[tris[i]]).z < 0f)
+                { int tmp = tris[i + 1]; tris[i + 1] = tris[i + 2]; tris[i + 2] = tmp; }
+            }
+            Mesh mesh = new Mesh { name = "PortraitShirtCollar" };
+            mesh.vertices = verts;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildPortraitBlazerLapelMesh(float sign)
+        {
+            Vector3[] verts =
+            {
+                new Vector3(sign * 0.053f, 0.457f, 0.077f),
+                new Vector3(sign * 0.105f, 0.419f, 0.103f),
+                new Vector3(sign * 0.083f, 0.401f, 0.113f),
+                new Vector3(sign * 0.105f, 0.385f, 0.121f),
+                new Vector3(sign * 0.049f, 0.243f, 0.122f),
+                new Vector3(sign * 0.036f, 0.322f, 0.137f),
+                new Vector3(sign * 0.055f, 0.386f, 0.125f)
+            };
+            int[] tris = { 0, 1, 2, 0, 2, 6, 6, 2, 3, 6, 3, 5, 5, 3, 4 };
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                if (Vector3.Cross(verts[tris[i + 1]] - verts[tris[i]], verts[tris[i + 2]] - verts[tris[i]]).z < 0f)
+                { int tmp = tris[i + 1]; tris[i + 1] = tris[i + 2]; tris[i + 2] = tmp; }
+            }
+            Mesh mesh = new Mesh { name = "PortraitNotchedBlazerLapel" };
+            mesh.vertices = verts;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static Mesh BuildOpenBlackJacketShellMesh()
@@ -929,16 +1092,16 @@ namespace HealthFiles
             const int segs = 32;
             (float y, float rx, float rz, float zOff)[] rings =
             {
-                (-0.096f, 0.022f, 0.026f,  0.012f), // chin tip
-                (-0.082f, 0.044f, 0.052f,  0.012f), // chin curve
-                (-0.062f, 0.062f, 0.068f,  0.008f), // tapered jaw
-                (-0.036f, 0.073f, 0.078f,  0.005f), // lower cheek
-                (-0.008f, 0.078f, 0.084f,  0.003f), // cheekbone
-                ( 0.020f, 0.078f, 0.086f,  0.001f), // eye level
-                ( 0.048f, 0.076f, 0.086f, -0.002f), // forehead
-                ( 0.076f, 0.068f, 0.078f, -0.006f), // upper forehead
-                ( 0.098f, 0.048f, 0.056f, -0.008f), // crown
-                ( 0.110f, 0.016f, 0.020f, -0.008f)  // top
+                (-0.096f, 0.029f, 0.032f,  0.016f), // broader, softly rounded chin
+                (-0.082f, 0.047f, 0.051f,  0.013f),
+                (-0.062f, 0.060f, 0.065f,  0.010f),
+                (-0.036f, 0.069f, 0.074f,  0.006f),
+                (-0.008f, 0.073f, 0.079f,  0.004f),
+                ( 0.020f, 0.074f, 0.080f,  0.003f),
+                ( 0.048f, 0.073f, 0.080f,  0.000f),
+                ( 0.076f, 0.067f, 0.074f, -0.004f),
+                ( 0.098f, 0.049f, 0.055f, -0.006f),
+                ( 0.110f, 0.016f, 0.020f, -0.006f)
             };
 
             int rowCount = rings.Length;
@@ -953,7 +1116,7 @@ namespace HealthFiles
                 float rx = rings[r].rx;
                 float rz = rings[r].rz;
                 float zOff = rings[r].zOff;
-                float v = Mathf.InverseLerp(-0.096f, 0.110f, y);
+                float v = Mathf.InverseLerp(FaceBottom, FaceTop, y);
 
                 for (int s = 0; s <= segs; s++)
                 {
@@ -1008,13 +1171,15 @@ namespace HealthFiles
             // Delicate, natural 3D female nose: slender bridge tapering smoothly into a soft rounded tip & subtle nostrils
             (float y, float rx, float rz, float zOff)[] rings =
             {
-                (-0.020f, 0.009f, 0.006f, 0.002f), // subtle underside base
-                (-0.014f, 0.013f, 0.012f, 0.006f), // soft nostrils / wings
-                (-0.008f, 0.010f, 0.015f, 0.009f), // delicate rounded tip
-                ( 0.004f, 0.007f, 0.010f, 0.005f), // slender mid-bridge
-                ( 0.018f, 0.006f, 0.006f, 0.001f)  // upper bridge blend between eyes
+                (-0.020f, 0.007f, 0.004f, 0.000f),
+                (-0.015f, 0.011f, 0.007f, 0.004f),
+                (-0.010f, 0.012f, 0.009f, 0.007f),
+                (-0.005f, 0.010f, 0.011f, 0.008f),
+                ( 0.002f, 0.007f, 0.008f, 0.005f),
+                ( 0.012f, 0.0055f, 0.005f, 0.001f),
+                ( 0.021f, 0.004f, 0.003f, -0.001f)
             };
-            return BuildLoftedEllipticalMesh("SculptedNose", rings, 14, capBottom: true, capTop: true);
+            return BuildLoftedEllipticalMesh("SculptedNose", rings, 24, capBottom: true, capTop: true);
         }
 
         private static void BuildSmoothVolumetricBobHair(Transform head, Material matHair)
@@ -1051,70 +1216,38 @@ namespace HealthFiles
 
         private static Mesh BuildSleekBobHairMesh()
         {
-            // Ultra-smooth, naturally rounded shoulder-length bob hair (clean arched forehead hairline — ZERO jagged notches!)
-            const int segs = 48;
-            const int rows = 16;
-            float[] ys =
-            {
-                -0.148f, -0.125f, -0.098f, -0.068f, -0.036f, -0.002f,
-                 0.030f,  0.058f,  0.080f,  0.098f,  0.112f,  0.122f, 0.128f, 0.131f, 0.131f, 0.129f
-            };
-            float[] rxs =
-            {
-                0.092f, 0.105f, 0.111f, 0.112f, 0.110f, 0.107f,
-                0.103f, 0.098f, 0.090f, 0.078f, 0.060f, 0.040f, 0.022f, 0.010f, 0.004f, 0.001f
-            };
-            float[] rzs =
-            {
-                0.092f, 0.103f, 0.108f, 0.109f, 0.108f, 0.107f,
-                0.105f, 0.102f, 0.096f, 0.084f, 0.066f, 0.044f, 0.024f, 0.011f, 0.005f, 0.001f
-            };
-
-            int vertCount = rows * (segs + 1);
-            Vector3[] verts = new Vector3[vertCount];
-            Vector2[] uvs   = new Vector2[vertCount];
-
+            const int segs = 64;
+            float[] ys = { -0.146f, -0.128f, -0.102f, -0.070f, -0.036f, 0f, 0.030f, 0.056f, 0.078f, 0.096f, 0.110f, 0.120f, 0.126f, 0.130f };
+            float[] rxs = { 0.077f, 0.088f, 0.096f, 0.099f, 0.098f, 0.096f, 0.093f, 0.090f, 0.085f, 0.074f, 0.056f, 0.036f, 0.016f, 0.001f };
+            float[] rzs = { 0.079f, 0.089f, 0.097f, 0.099f, 0.099f, 0.098f, 0.097f, 0.094f, 0.087f, 0.077f, 0.059f, 0.039f, 0.019f, 0.001f };
+            int rows = ys.Length;
+            Vector3[] verts = new Vector3[rows * (segs + 1)];
+            Vector2[] uvs = new Vector2[verts.Length];
+            int[] tris = new int[(rows - 1) * segs * 6];
             for (int r = 0; r < rows; r++)
             {
                 float y = ys[r];
-                float rx = rxs[r];
-                float rz = rzs[r];
-                float v = (float)r / (rows - 1);
-
-                // Clean graceful oval face opening (smooth hairline arch across upper forehead, framing cheeks softly)
-                float faceHalfGapRad;
-                if (y >= 0.092f)      faceHalfGapRad = 0.0f;
-                else if (y >= 0.054f) faceHalfGapRad = Mathf.Lerp(0.92f, 0.0f, Mathf.SmoothStep(0f, 1f, (y - 0.054f) / 0.038f));
-                else if (y >= -0.06f) faceHalfGapRad = 0.96f;
-                else                  faceHalfGapRad = Mathf.Lerp(0.78f, 0.96f, Mathf.SmoothStep(0f, 1f, (y + 0.148f) / 0.088f));
-
-                float maxSpan = Mathf.PI - faceHalfGapRad;
-
+                float gap = y >= 0.098f ? 0f : y >= 0.042f ?
+                    Mathf.Lerp(1.03f, 0f, Mathf.SmoothStep(0f, 1f, (y - 0.042f) / 0.056f)) : 1.03f;
+                if (y < -0.07f) gap = Mathf.Lerp(0.88f, 1.03f, Mathf.InverseLerp(-0.146f, -0.07f, y));
+                float sweep = 0.17f * Mathf.Exp(-Mathf.Pow((y - 0.068f) / 0.036f, 2f));
                 for (int s = 0; s <= segs; s++)
                 {
                     float u = (float)s / segs;
-                    float angFromBack = Mathf.Lerp(-maxSpan, maxSpan, u);
-
-                    float sinA = Mathf.Sin(angFromBack);
-                    float cosA = Mathf.Cos(angFromBack);
-
-                    float px = sinA * rx;
-                    float pz = -cosA * rz - 0.003f;
-
-                    // Front side locks drape gracefully forward beside cheekbones
-                    if (y < 0.04f && Mathf.Abs(angFromBack) > 1.30f)
-                    {
-                        pz += 0.011f * Mathf.SmoothStep(1.30f, 2.0f, Mathf.Abs(angFromBack));
-                    }
-
+                    float a = Mathf.Lerp(-Mathf.PI + gap + sweep, Mathf.PI - gap + sweep, u);
+                    float side = Mathf.Sin(a);
+                    float front = -Mathf.Cos(a);
+                    float tipCurl = y < -0.10f ? Mathf.InverseLerp(-0.10f, -0.146f, y) : 0f;
+                    float strandRelief = 0.0007f * Mathf.Sin(a * 16f + y * 8f);
+                    float px = side * (rxs[r] + strandRelief);
+                    float pz = front * (rzs[r] + strandRelief) - 0.005f;
+                    pz += tipCurl * 0.007f * Mathf.Abs(side);
+                    float py = y + 0.003f * side * (1f - Mathf.Clamp01((y + 0.10f) / 0.20f));
                     int idx = r * (segs + 1) + s;
-                    verts[idx] = new Vector3(px, y, pz);
-                    uvs[idx]   = new Vector2(u * 2.0f, v);
+                    verts[idx] = new Vector3(px, py, pz);
+                    uvs[idx] = new Vector2(u, (float)r / (rows - 1));
                 }
             }
-
-            int quadCount = (rows - 1) * segs;
-            int[] tris = new int[quadCount * 12];
             int ti = 0;
             for (int r = 0; r < rows - 1; r++)
             {
@@ -1122,15 +1255,12 @@ namespace HealthFiles
                 {
                     int a = r * (segs + 1) + s;
                     int b = a + 1;
-                    int c = a + (segs + 1);
+                    int c = a + segs + 1;
                     int d = c + 1;
-                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = c;
-                    tris[ti++] = b; tris[ti++] = d; tris[ti++] = c;
                     tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
                     tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
                 }
             }
-
             Mesh m = new Mesh { name = "SleekBobHairMesh" };
             m.vertices = verts;
             m.uv = uvs;
@@ -1155,12 +1285,14 @@ namespace HealthFiles
                 {
                     float cu = (float)c / cols; // 0 = left temple, 1 = right part
                     float ang = Mathf.Lerp(-1.12f, 0.32f, cu); // sweeps from left temple across forehead to right-of-center part
-                    float yLow = Mathf.Lerp(0.036f, 0.086f, Mathf.SmoothStep(0f, 1f, cu));
-                    float yHigh = 0.118f - 0.018f * (1f - cu);
+                    float yLow = Mathf.Lerp(0.036f, 0.088f, Mathf.SmoothStep(0f, 1f, cu));
+                    float yHigh = 0.105f + 0.007f * cu;
                     float y = Mathf.Lerp(yLow, yHigh, rv);
 
-                    float radX = Mathf.Lerp(0.096f, 0.072f, rv * rv);
-                    float radZ = Mathf.Lerp(0.095f, 0.078f, rv * rv);
+                    float radX = y <= 0.096f ? Mathf.Lerp(0.094f, 0.075f, Mathf.InverseLerp(0.030f, 0.096f, y)) :
+                        Mathf.Lerp(0.075f, 0.038f, Mathf.InverseLerp(0.096f, 0.120f, y));
+                    float radZ = y <= 0.096f ? Mathf.Lerp(0.098f, 0.078f, Mathf.InverseLerp(0.030f, 0.096f, y)) :
+                        Mathf.Lerp(0.078f, 0.041f, Mathf.InverseLerp(0.096f, 0.120f, y));
 
                     float px = Mathf.Sin(ang) * radX;
                     float pz = Mathf.Cos(ang) * radZ + 0.002f;
@@ -1171,7 +1303,7 @@ namespace HealthFiles
                 }
             }
 
-            int[] tris = new int[rows * cols * 12];
+            int[] tris = new int[rows * cols * 6];
             int ti = 0;
             for (int r = 0; r < rows; r++)
             {
@@ -1183,8 +1315,6 @@ namespace HealthFiles
                     int d = c2 + 1;
                     tris[ti++] = a; tris[ti++] = b; tris[ti++] = c2;
                     tris[ti++] = b; tris[ti++] = d; tris[ti++] = c2;
-                    tris[ti++] = a; tris[ti++] = c2; tris[ti++] = b;
-                    tris[ti++] = b; tris[ti++] = c2; tris[ti++] = d;
                 }
             }
 
@@ -1342,22 +1472,22 @@ namespace HealthFiles
             tex.wrapMode = TextureWrapMode.Clamp;
 
             // Warm, natural Mediterranean editorial skin tones matching supervisor.png (zero muddy grey chin!)
-            Color skinBase   = new Color(0.875f, 0.725f, 0.615f, 1f);
-            Color skinWarm   = new Color(0.795f, 0.620f, 0.515f, 1f);
-            Color skinLight  = new Color(0.935f, 0.810f, 0.705f, 1f);
-            Color cheekBlush = new Color(0.860f, 0.600f, 0.530f, 1f);
-            Color hairlineCol= new Color(0.26f,  0.17f,  0.12f,  1f);
-            Color browCol    = new Color(0.21f,  0.13f,  0.09f,  1f);
-            Color lashCol    = new Color(0.11f,  0.08f,  0.07f,  1f);
-            Color lidCrease  = new Color(0.68f,  0.50f,  0.41f,  1f);
-            Color scleraCol  = new Color(0.96f,  0.94f,  0.92f,  1f);
-            Color irisOuter  = new Color(0.22f,  0.22f,  0.12f,  1f); // olive-hazel limbal ring
-            Color irisInner  = new Color(0.46f,  0.40f,  0.21f,  1f); // warm hazel-green iris (supervisor.png!)
-            Color pupilCol   = new Color(0.06f,  0.05f,  0.05f,  1f);
-            Color lipCol     = new Color(0.74f,  0.39f,  0.38f,  1f);
-            Color lipDark    = new Color(0.48f,  0.22f,  0.24f,  1f);
-            Color lipGloss   = new Color(0.88f,  0.60f,  0.57f,  1f);
-            Color mouthInt   = new Color(0.24f,  0.11f,  0.12f,  1f);
+            Color skinBase   = PortraitSkin;
+            Color skinWarm   = new Color(0.70f, 0.54f, 0.45f, 1f);
+            Color skinLight  = new Color(0.85f, 0.72f, 0.62f, 1f);
+            Color cheekBlush = new Color(0.78f, 0.55f, 0.48f, 1f);
+            Color hairlineCol= new Color(0.18f, 0.14f, 0.12f, 1f);
+            Color browCol    = new Color(0.23f, 0.18f, 0.15f, 1f);
+            Color lashCol    = new Color(0.16f, 0.12f, 0.10f, 1f);
+            Color lidCrease  = new Color(0.59f, 0.43f, 0.35f, 1f);
+            Color scleraCol  = new Color(0.87f, 0.84f, 0.79f, 1f);
+            Color irisOuter  = new Color(0.20f, 0.20f, 0.15f, 1f);
+            Color irisInner  = new Color(0.36f, 0.34f, 0.24f, 1f);
+            Color pupilCol   = new Color(0.07f, 0.06f, 0.05f, 1f);
+            Color lipCol     = new Color(0.57f, 0.36f, 0.33f, 1f);
+            Color lipDark    = new Color(0.37f, 0.22f, 0.21f, 1f);
+            Color lipGloss   = new Color(0.71f, 0.49f, 0.43f, 1f);
+            Color mouthInt   = new Color(0.20f, 0.10f, 0.10f, 1f);
 
             Color[] px = new Color[W * H];
 
@@ -1397,25 +1527,26 @@ namespace HealthFiles
                     float underEye = Mathf.Exp(-Mathf.Pow((adu - 0.056f) / 0.026f, 2f)) * Mathf.Exp(-Mathf.Pow((v - 0.490f) / 0.014f, 2f));
                     c = Color.Lerp(c, skinWarm, underEye * 0.16f);
 
-                    // 2. Soft graceful dark-chestnut eyebrows (friendly, warm, balanced height)
-                    float browArchY = 0.625f + 0.022f * Mathf.Sin(Mathf.Clamp01((adu - 0.018f) / 0.080f) * Mathf.PI);
-                    if (adu >= 0.018f && adu <= 0.102f)
+                    // Mature, gently asymmetric brows rather than high cartoon arches.
+                    float browArchY = 0.620f + 0.014f * Mathf.Sin(Mathf.Clamp01((adu - 0.023f) / 0.075f) * Mathf.PI);
+                    browArchY += du < 0f ? 0.003f : 0f;
+                    if (adu >= 0.023f && adu <= 0.098f)
                     {
-                        float browThick = Mathf.Lerp(0.0125f, 0.0052f, Mathf.InverseLerp(0.018f, 0.102f, adu));
+                        float browThick = Mathf.Lerp(0.010f, 0.0035f, Mathf.InverseLerp(0.023f, 0.098f, adu));
                         float bd = Mathf.Abs(v - browArchY) / browThick;
                         if (bd < 1f)
                         {
-                            float alpha = Mathf.SmoothStep(1f, 0.18f, bd) * 0.92f;
+                            float alpha = Mathf.SmoothStep(1f, 0.18f, bd) * 0.80f;
                             c = Color.Lerp(c, browCol, alpha);
                         }
                     }
 
-                    // 3. Clear, warm, expressive almond hazel eyes (crisp & readable without glasses!)
-                    float ex = (adu - 0.055f) / 0.038f;
-                    float ey = (v - 0.540f) / 0.030f;
+                    // Eye coordinates also position the glasses on the actual head surface.
+                    float ex = (adu - EyeTextureU) / 0.033f;
+                    float ey = (v - EyeTextureV) / 0.021f;
                     if (Mathf.Abs(ex) < 1.25f && Mathf.Abs(ey) < 1.85f)
                     {
-                        float creaseY = 0.586f + 0.009f * (1f - ex * ex);
+                        float creaseY = EyeTextureV + 0.028f + 0.005f * (1f - ex * ex);
                         float creaseD = Mathf.Abs(v - creaseY) / 0.006f;
                         if (Mathf.Abs(ex) < 1.05f && creaseD < 1f)
                         {
@@ -1436,16 +1567,14 @@ namespace HealthFiles
                             float almondH = Mathf.Sqrt(Mathf.Max(0f, 1f - ex * ex));
                             if (Mathf.Abs(ey) < almondH)
                             {
-                                float irDist = Mathf.Sqrt(Mathf.Pow((adu - 0.055f) / 0.0205f, 2f) + Mathf.Pow((v - 0.540f) / 0.0275f, 2f));
+                                float irDist = Mathf.Sqrt(Mathf.Pow((adu - EyeTextureU) / 0.017f, 2f) + Mathf.Pow((v - EyeTextureV) / 0.024f, 2f));
                                 Color eyeCol = scleraCol;
                                 if (irDist < 1f)
                                 {
                                     eyeCol = Color.Lerp(irisInner, irisOuter, Mathf.SmoothStep(0.32f, 1.0f, irDist));
                                     if (irDist < 0.44f) eyeCol = pupilCol;
-                                    float glint1 = Mathf.Sqrt(Mathf.Pow((adu - 0.049f) / 0.0060f, 2f) + Mathf.Pow((v - 0.551f) / 0.0082f, 2f));
-                                    if (glint1 < 1f) eyeCol = Color.Lerp(eyeCol, Color.white, 1f - glint1);
-                                    float glint2 = Mathf.Sqrt(Mathf.Pow((adu - 0.061f) / 0.0032f, 2f) + Mathf.Pow((v - 0.531f) / 0.0042f, 2f));
-                                    if (glint2 < 1f) eyeCol = Color.Lerp(eyeCol, Color.white, (1f - glint2) * 0.60f);
+                                    float glint1 = Mathf.Sqrt(Mathf.Pow((adu - (EyeTextureU - 0.004f)) / 0.003f, 2f) + Mathf.Pow((v - (EyeTextureV + 0.007f)) / 0.004f, 2f));
+                                    if (glint1 < 1f) eyeCol = Color.Lerp(eyeCol, Color.white, (1f - glint1) * 0.70f);
                                 }
                                 float topShadow = Mathf.SmoothStep(0.46f, 1.0f, ey / Mathf.Max(0.1f, almondH));
                                 eyeCol = Color.Lerp(eyeCol, skinWarm * 0.72f, topShadow * 0.26f);
@@ -1464,16 +1593,24 @@ namespace HealthFiles
                         }
                     }
 
-                    // 4. Warm, welcoming confident smile (clearly readable, natural soft rosewood lips)
-                    if (adu < 0.078f && v > 0.165f && v < 0.305f)
+                    // Subtle portrait age cues; identical in idle, blink and talk maps.
+                    float eyeFold = Mathf.Exp(-Mathf.Pow((adu - EyeTextureU) / 0.032f, 2f)) *
+                        Mathf.Exp(-Mathf.Pow((v - (EyeTextureV - 0.043f)) / 0.0045f, 2f));
+                    float smileFoldU = 0.031f + (0.39f - v) * 0.18f;
+                    float smileFold = Mathf.Exp(-Mathf.Pow((adu - smileFoldU) / 0.004f, 2f)) *
+                        Mathf.Exp(-Mathf.Pow((v - 0.325f) / 0.049f, 2f));
+                    c = Color.Lerp(c, skinWarm, eyeFold * 0.20f + smileFold * 0.17f);
+
+                    // Restrained closed-mouth smile, not a painted cartoon grin.
+                    if (adu < 0.085f && v > 0.165f && v < 0.305f)
                     {
-                        float mx = adu / 0.064f;
-                        float smileCurve = 0.228f + 0.017f * mx * mx;
+                        float mx = adu / 0.077f;
+                        float smileCurve = 0.246f + 0.008f * mx * mx;
                         if (mx <= 1.0f)
                         {
                             float lipWidthY = (1f - mx * mx);
-                            float upperEdge = smileCurve + 0.017f * lipWidthY * (1f - 0.16f * Mathf.Exp(-Mathf.Pow(mx / 0.22f, 2f)));
-                            float lowerEdge = smileCurve - (mouthOpen ? 0.028f : 0.022f) * lipWidthY;
+                            float upperEdge = smileCurve + 0.012f * lipWidthY * (1f - 0.22f * Mathf.Exp(-Mathf.Pow(mx / 0.22f, 2f)));
+                            float lowerEdge = smileCurve - (mouthOpen ? 0.023f : 0.015f) * lipWidthY;
 
                             if (v <= upperEdge && v >= lowerEdge)
                             {
@@ -1514,9 +1651,9 @@ namespace HealthFiles
             tex.wrapMode = TextureWrapMode.Repeat;
 
             // Soft silky chestnut-espresso palette matching supervisor.png (smooth, low-noise, zero blotchiness!)
-            Color darkEsp = new Color(0.185f, 0.125f, 0.092f, 1f);
-            Color midChes = new Color(0.255f, 0.175f, 0.128f, 1f);
-            Color warmLit = new Color(0.345f, 0.242f, 0.178f, 1f);
+            Color darkEsp = new Color(0.135f, 0.112f, 0.100f, 1f);
+            Color midChes = new Color(0.205f, 0.172f, 0.150f, 1f);
+            Color warmLit = new Color(0.275f, 0.230f, 0.192f, 1f);
 
             Color[] px = new Color[W * H];
             for (int y = 0; y < H; y++)
@@ -1546,6 +1683,37 @@ namespace HealthFiles
         // =========================================================================
         // MEETING ROOM 505 VISUAL POLISH (DARK-GLASS DASHBOARD + CALM EXECUTIVE ROOM)
         // =========================================================================
+
+        private static void AssignPlantMaterials(Renderer renderer, Material pot, Material soil, Material leaves)
+        {
+            var filter = renderer.GetComponent<MeshFilter>();
+            Material[] mats = renderer.sharedMaterials;
+            if (filter == null || filter.sharedMesh == null || mats == null || mats.Length < 3) return;
+            Mesh mesh = filter.sharedMesh;
+            int leafSlot = 2, soilSlot = 1;
+            if (renderer.isPartOfStaticBatch || mesh.subMeshCount != mats.Length)
+            {
+                // Verified OfficeEssentialsPack orders: plant2 = leaves, pot, soil; plant1/deskPlant = pot, soil, leaves.
+                if (renderer.name.StartsWith("plant2", System.StringComparison.OrdinalIgnoreCase)) { leafSlot = 0; soilSlot = 2; }
+                for (int i = 0; i < mats.Length; i++) mats[i] = i == leafSlot ? leaves : (i == soilSlot ? soil : pot);
+                renderer.sharedMaterials = mats;
+                return;
+            }
+            float highest = float.NegativeInfinity, thinnest = float.PositiveInfinity;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Bounds b = mesh.GetSubMesh(i).bounds;
+                if (b.center.y > highest) { highest = b.center.y; leafSlot = i; }
+            }
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (i == leafSlot) continue;
+                float height = mesh.GetSubMesh(i).bounds.size.y;
+                if (height < thinnest) { thinnest = height; soilSlot = i; }
+            }
+            for (int i = 0; i < mats.Length; i++) mats[i] = i == leafSlot ? leaves : (i == soilSlot ? soil : pot);
+            renderer.sharedMaterials = mats;
+        }
 
         private static void PolishMeetingRoom505Visuals()
         {
@@ -1614,44 +1782,21 @@ namespace HealthFiles
                 }
             }
 
-            // 3. Give all 3D office/corridor ficus plants (Across_Plant + hallway plants) natural ivory ceramic pot + soil + ficus green leaves!
-            Material matPot    = MakeMat(new Color(0.83f, 0.78f, 0.71f), 0.22f, 0.02f); // warm matte ivory-stone ceramic
-            Material matSoil   = MakeMat(new Color(0.24f, 0.18f, 0.14f), 0.08f, 0.00f); // rich dark espresso soil/wood
-            Material matLeaves = MakeMat(new Color(0.19f, 0.36f, 0.21f), 0.18f, 0.00f); // lush botanical ficus green
-            foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            // 3. Plants: classify submeshes by geometry (prefabs use different slot orders) and use one warm brown pot everywhere.
+            Material matPot    = MakeMat(new Color(0.42f, 0.27f, 0.18f), 0.20f, 0.00f); // warm terracotta-brown pot
+            Material matSoil   = MakeMat(new Color(0.20f, 0.15f, 0.11f), 0.06f, 0.00f); // dark soil
+            Material matLeaves = MakeMat(new Color(0.19f, 0.36f, 0.21f), 0.18f, 0.00f); // ficus green
+            foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (r == null) continue;
                 string n = r.gameObject.name;
                 string pn = r.transform.parent != null ? r.transform.parent.name : "";
                 if (n.IndexOf("Plant", System.StringComparison.OrdinalIgnoreCase) < 0 &&
                     pn.IndexOf("Plant", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
-                Material[] mats = r.sharedMaterials;
-                if (mats == null || mats.Length < 3) continue;
-                mats[0] = matPot;
-                mats[1] = matSoil;
-                mats[2] = matLeaves;
-                r.sharedMaterials = mats;
+                AssignPlantMaterials(r, matPot, matSoil, matLeaves);
             }
             GameObject realPlant = GameObject.Find("Across_Plant");
-            if (realPlant != null)
-            {
-                realPlant.SetActive(true);
-                foreach (Renderer r in realPlant.GetComponentsInChildren<Renderer>(true))
-                {
-                    Material[] mats = r.sharedMaterials;
-                    if (mats.Length >= 3)
-                    {
-                        mats[0] = matPot;
-                        mats[1] = matSoil;
-                        mats[2] = matLeaves;
-                    }
-                    else
-                    {
-                        for (int i = 0; i < mats.Length; i++) mats[i] = i == 0 ? matPot : matLeaves;
-                    }
-                    r.sharedMaterials = mats;
-                }
-            }
+            if (realPlant != null) realPlant.SetActive(true);
 
             // 4. Replace loud red body on the hallway vending machine (vendingMachine_body) with sleek matte warm charcoal-taupe
             GameObject vm = GameObject.Find("Corr_VendingMachine");
@@ -1886,7 +2031,7 @@ namespace HealthFiles
                     bar.transform.SetParent(plaque.transform, false);
                     bar.transform.localPosition = new Vector3(-0.44f, 0f, -0.58f);
                     bar.transform.localScale = new Vector3(0.032f, 0.72f, 0.22f);
-                    Destroy(bar.GetComponent<Collider>());
+                    SafeDestroy(bar.GetComponent<Collider>());
                     Renderer br = bar.GetComponent<Renderer>();
                     if (br != null) br.sharedMaterial = MakeMat(new Color(0.76f, 0.60f, 0.28f), 0.50f, 0.55f);
                 }
@@ -2195,7 +2340,7 @@ namespace HealthFiles
             go.transform.localRotation = localRot;
             go.transform.localScale = localScale;
             Collider col = go.GetComponent<Collider>();
-            if (col != null) Destroy(col);
+            if (col != null) SafeDestroy(col);
             Renderer r = go.GetComponent<Renderer>();
             if (r != null && mat != null) r.sharedMaterial = mat;
             return go;

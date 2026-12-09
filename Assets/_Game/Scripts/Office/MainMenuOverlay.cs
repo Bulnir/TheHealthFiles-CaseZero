@@ -144,6 +144,11 @@ namespace HealthFiles
             {
                 if (musicSource != null && musicSource.isPlaying)
                 {
+                    if (IntroBriefingSequence.IsPlaying)
+                    {
+                        musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0.14f, Time.unscaledDeltaTime * 0.6f);
+                        return;
+                    }
                     musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0f, Time.deltaTime * 0.8f);
                     if (musicSource.volume <= 0.005f) musicSource.Stop();
                 }
@@ -173,6 +178,19 @@ namespace HealthFiles
             isMenuActive = false;
             SoundManager.Instance?.Play("ui_click", 0.7f);
             if (menuCanvasObj != null) menuCanvasObj.SetActive(false);
+
+            bool startsDay0 = Day0TutorialController.Instance != null &&
+                (MissionManager.Instance == null || MissionManager.Instance.CurrentState < MissionState.Sofia_Ready);
+            if (startsDay0 && !IntroBriefingSequence.IsPlaying)
+            {
+                IntroBriefingSequence.Play(() => ContinueIntoGame(true));
+                return;
+            }
+            ContinueIntoGame(startsDay0);
+        }
+
+        private void ContinueIntoGame(bool startDay0)
+        {
             if (inGameHudCanvas != null) inGameHudCanvas.SetActive(true);
             if (CameraViewpointController.Instance != null)
             {
@@ -180,7 +198,7 @@ namespace HealthFiles
                 CameraViewpointController.Instance.MoveToViewpoint("Desk");
             }
 
-            if (Day0TutorialController.Instance != null &&
+            if (startDay0 && Day0TutorialController.Instance != null &&
                 (MissionManager.Instance == null || MissionManager.Instance.CurrentState < MissionState.Sofia_Ready))
             {
                 Day0TutorialController.Instance.BeginDay0();

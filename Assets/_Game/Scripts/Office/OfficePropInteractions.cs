@@ -15,7 +15,21 @@ namespace HealthFiles
         public static OfficePropInteractions Instance { get; private set; }
 
         private Light deskLampLight;
+        private Material lampBulbMaterial;
+        private readonly System.Collections.Generic.List<Material> lampShadeMaterials = new System.Collections.Generic.List<Material>();
         private Renderer lampBulbRenderer;
+        public static void ConfigureReadingLight(Light light)
+        {
+            if(light==null)return;
+            light.type=LightType.Spot;
+            light.intensity=0.45f;
+            light.range=1.25f;
+            light.spotAngle=80f;
+            light.innerSpotAngle=8f;
+            light.color=new Color(1f,0.91f,0.78f);
+            light.shadows=LightShadows.Soft;
+        }
+
         private Transform waterBubbleAnchor;
         private ParticleSystem coffeeSteamParticles;
         private InteractableObject windowInteractable;
@@ -94,8 +108,28 @@ namespace HealthFiles
 
             GameObject bulbObj = GameObject.Find("DeskLampBulbGlow");
             if (bulbObj != null) lampBulbRenderer = bulbObj.GetComponent<Renderer>();
+            ConfigureReadingLight(deskLampLight);
+            if(lampBulbRenderer!=null)lampBulbMaterial=lampBulbRenderer.material;
+            if(deskLampLight!=null && deskLampLight.transform.parent!=null)
+            {
+                foreach(var renderer in deskLampLight.transform.parent.GetComponentsInChildren<Renderer>(true))
+                {
+                    if(renderer==lampBulbRenderer)continue;
+                    var materials=renderer.sharedMaterials;
+                    for(int i=0;i<materials.Length;i++)
+                    {
+                        Material original=materials[i];
+                        if(original==null || !original.HasProperty("_EmissionColor") || original.GetColor("_EmissionColor").maxColorComponent<.01f)continue;
+                        var copy=new Material(original);
+                        copy.SetColor("_EmissionColor",new Color(.20f,.17f,.12f));
+                        if(copy.HasProperty("_Smoothness"))copy.SetFloat("_Smoothness",.10f);
+                        lampShadeMaterials.Add(copy);materials[i]=copy;
+                    }
+                    renderer.sharedMaterials=materials;
+                }
+            }
 
-            GameObject mugObj = GameObject.Find("CoffeeMug");
+            GameObject mugObj= GameObject.Find("CoffeeMug");
             if (mugObj != null)
             {
                 coffeeInteractable = mugObj.GetComponent<InteractableObject>();
@@ -136,6 +170,9 @@ namespace HealthFiles
         private void OnDestroy()
         {
             InteractableObject.OnAnyObjectClicked -= HandlePropClicked;
+            if(lampBulbMaterial!=null)Destroy(lampBulbMaterial);
+            foreach(var material in lampShadeMaterials)if(material!=null)Destroy(material);
+            lampShadeMaterials.Clear();
         }
 
         private void HandlePropClicked(InteractableObject obj)
@@ -243,14 +280,17 @@ namespace HealthFiles
         private void UpdateBulbVisual(bool isOn)
         {
             if (lampBulbRenderer == null) return;
-            Color c = isOn ? new Color(1f, 0.94f, 0.72f) : new Color(0.75f, 0.75f, 0.72f);
-            Material mat = lampBulbRenderer.material;
+            Color c = isOn ? new Color(.82f,.78f,.68f) : new Color(.65f,.65f,.62f);
+            Material mat = lampBulbMaterial;
+            if(mat==null)return;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", .10f);
             if (mat.HasProperty("_EmissionColor"))
             {
                 mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", isOn ? new Color(1.6f, 1.3f, 0.7f) : Color.black);
+                mat.SetColor("_EmissionColor", isOn ? new Color(.22f,.18f,.12f) : Color.black);
             }
+            foreach(var shade in lampShadeMaterials)if(shade!=null)shade.SetColor("_EmissionColor",isOn?new Color(.20f,.17f,.12f):Color.black);
         }
 
         /// <summary>

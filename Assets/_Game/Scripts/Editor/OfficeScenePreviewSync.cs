@@ -16,17 +16,31 @@ namespace HealthFiles.Editor
     [InitializeOnLoad]
     public static class OfficeScenePreviewSync
     {
-        private const string SyncVersionMarker = "OfficePreviewSynced_v9";
+        private const string SyncVersionMarker = "OfficePreviewSynced_v10";
 
         static OfficeScenePreviewSync()
         {
             EditorApplication.delayCall += TryAutoSyncCurrentScene;
             EditorSceneManager.sceneOpened += OnSceneOpened;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         }
 
         private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
         {
             EditorApplication.delayCall += TryAutoSyncCurrentScene;
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.ExitingEditMode)
+            {
+                // Clean up Edit-Mode Ferretti preview so runtime DirectorFerretti3D spawns cleanly with full animation
+                DirectorFerretti3D.CleanupEditorPreviewInScene();
+            }
+            else if (state == PlayModeStateChange.EnteredEditMode)
+            {
+                EditorApplication.delayCall += TryAutoSyncCurrentScene;
+            }
         }
 
         private static void TryAutoSyncCurrentScene()
@@ -37,13 +51,14 @@ namespace HealthFiles.Editor
             GameObject bookcase = GameObject.Find("OfficeBookcase");
             if (pcTower == null && bookcase == null) return;
 
-            // Only auto-sync once per version tag so we never repeatedly dirty the scene
-            if (pcTower != null && pcTower.transform.Find(SyncVersionMarker) != null) return;
+            bool needsVersionSync = pcTower != null && pcTower.transform.Find(SyncVersionMarker) == null;
+            bool missingDecorPreview = GameObject.Find("CozyDecemberTree_504") == null || GameObject.Find("DirectorElenaFerretti_3D") == null;
+            if (!needsVersionSync && !missingDecorPreview) return;
 
-            SyncFinalOfficeToScene(markDirty: true);
+            SyncFinalOfficeToScene(markDirty: needsVersionSync);
         }
 
-        [MenuItem("HealthFiles/Sync Final Office Visuals to Scene")]
+        // Auto-syncs on load/scene open via [InitializeOnLoad]; manual MenuItem removed to keep HealthFiles menu clean.
         public static void SyncFromMenu()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -75,6 +90,7 @@ namespace HealthFiles.Editor
             }
 
             OfficeWorldEnricher.BuildEditorPreviewInScene();
+            DirectorFerretti3D.BuildEditorPreviewInScene();
 
             if (markDirty)
             {
@@ -85,7 +101,7 @@ namespace HealthFiles.Editor
                 }
             }
             SceneView.RepaintAll();
-            Debug.Log("[HealthFiles] Scene View synced with final 3D PC Rear I/O, Bookcase, and Cabinet Drawer visuals.");
+            Debug.Log("[HealthFiles] Scene View auto-synced with latest 3D office (Pine Tree, Room 505 Ferretti, World Map, Door Plaques, PC & Bookcase).");
         }
     }
 }

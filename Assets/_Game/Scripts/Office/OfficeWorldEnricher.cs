@@ -798,7 +798,7 @@ namespace HealthFiles
 
         private static Vector2 ComputeUvAutoTiling(Mesh mesh)
         {
-            if (mesh == null) return new Vector2(2f, 2f);
+            if (mesh == null || !mesh.isReadable) return new Vector2(2f, 2f);
             Vector2[] uvs = mesh.uv;
             if (uvs == null || uvs.Length < 3) return new Vector2(2f, 2f);
 

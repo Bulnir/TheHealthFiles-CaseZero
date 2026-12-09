@@ -58,17 +58,20 @@ namespace HealthFiles
                 else if (l.gameObject.name == "CorridorLightL")
                 {
                     corridorLightL = l;
-                    corridorLightL.range = 6.2f;
+                    corridorLightL.range = 5.4f;
+                    corridorLightL.shadows = LightShadows.None;
                 }
                 else if (l.gameObject.name == "CorridorLightR")
                 {
                     corridorLightR = l;
-                    corridorLightR.range = 6.2f;
+                    corridorLightR.range = 5.4f;
+                    corridorLightR.shadows = LightShadows.None;
                 }
                 else if (l.gameObject.name == "AcrossRoomLight")
                 {
                     meetingRoomLight = l;
-                    meetingRoomLight.range = 7.2f;
+                    meetingRoomLight.range = 5.2f;
+                    meetingRoomLight.shadows = LightShadows.None;
                 }
                 else if (l.type == LightType.Point &&
                          l.transform.position.y > 2.4f &&
@@ -79,7 +82,8 @@ namespace HealthFiles
                 {
                     // Catches BOTH CeilingGlow and the second unnamed Room 504 ceiling point light
                     officeCeilingLights.Add(l);
-                    l.range = 8.5f;
+                    l.range = 6.0f;
+                    l.shadows = LightShadows.None;
                 }
             }
 
@@ -97,7 +101,7 @@ namespace HealthFiles
                 meetingRoomLight = mrGo.AddComponent<Light>();
                 meetingRoomLight.type = LightType.Point;
                 meetingRoomLight.color = new Color(1.00f, 0.94f, 0.84f);
-                meetingRoomLight.range = 7.2f;
+                meetingRoomLight.range = 5.2f;
                 meetingRoomLight.intensity = 0.6f;
                 meetingRoomLight.shadows = LightShadows.None;
             }
