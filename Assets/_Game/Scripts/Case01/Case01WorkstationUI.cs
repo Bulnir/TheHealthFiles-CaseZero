@@ -817,7 +817,14 @@ namespace HealthFiles
         private void OnLeftFieldClicked(int idx)
         {
             var sm = Case01ShiftManager.Instance;
-            if (sm == null || !sm.IsShiftRunning || isAdvancingFile) return;
+            if (sm != null && !sm.IsShiftRunning) sm.StartShiftIfReady();
+            if (sm == null || isAdvancingFile) return;
+            if (!sm.IsShiftRunning)
+            {
+                SoundManager.Instance?.Play("ui_click", 0.35f);
+                SetStatusLine("Answer Alex's phone call & inspect Drawer B-02 first to unlock the Day 1 Audit!", Case01Palette.HighlightGold);
+                return;
+            }
             AuditFileDef file = sm.CurrentFile;
             if (idx < 0 || idx >= file.fields.Length) return;
 
@@ -863,7 +870,14 @@ namespace HealthFiles
         private void OnRefCardClicked(int visibleIdx)
         {
             var sm = Case01ShiftManager.Instance;
-            if (sm == null || !sm.IsShiftRunning || isAdvancingFile) return;
+            if (sm != null && !sm.IsShiftRunning) sm.StartShiftIfReady();
+            if (sm == null || isAdvancingFile) return;
+            if (!sm.IsShiftRunning)
+            {
+                SoundManager.Instance?.Play("ui_click", 0.35f);
+                SetStatusLine("Answer Alex's phone call & inspect Drawer B-02 first to unlock the Day 1 Audit!", Case01Palette.HighlightGold);
+                return;
+            }
             if (visibleIdx < 0 || visibleIdx >= visibleRefEntries.Count) return;
 
             RefEntryDef refEntry = visibleRefEntries[visibleIdx];
@@ -3445,31 +3459,104 @@ namespace HealthFiles
 
         private void BuildSupervisorWaitOverlay(Transform parent)
         {
-            RectTransform scrim = MakePanel(parent, "SupervisorWaitOverlay", new Color(0.03f, 0.05f, 0.08f, 0.78f), true, false);
+            // Subtle dim scrim behind compact HealthOS VoIP Desk Phone notification (#1 + #2 hybrid)
+            RectTransform scrim = MakePanel(parent, "SupervisorWaitOverlay", new Color(0.03f, 0.05f, 0.09f, 0.56f), true, false);
             SetFill(scrim, 0f, 0f);
 
-            RectTransform ov = MakePanel(scrim, "SupervisorCard", Case01Palette.GlassDark, true, true);
-            SetFill(ov, 180f, 110f);
+            RectTransform ov = MakePanel(scrim, "SupervisorCard", new Color(0.075f, 0.094f, 0.133f, 0.97f), true, true);
+            ov.anchorMin = new Vector2(0.5f, 0.5f); ov.anchorMax = new Vector2(0.5f, 0.5f);
+            ov.pivot = new Vector2(0.5f, 0.5f);
+            ov.sizeDelta = new Vector2(680f, 268f);
+            ov.anchoredPosition = Vector2.zero;
             Outline ol = ov.gameObject.AddComponent<Outline>();
-            ol.effectColor = Case01Palette.WarningOchre; ol.effectDistance = new Vector2(3f, -3f);
+            ol.effectColor = new Color(0.20f, 0.82f, 0.58f, 0.65f); ol.effectDistance = new Vector2(2f, -2f);
+            Shadow sh = ov.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.55f); sh.effectDistance = new Vector2(0f, -8f);
 
             VerticalLayoutGroup vLay = ov.gameObject.AddComponent<VerticalLayoutGroup>();
-            vLay.padding = new RectOffset(40, 40, 38, 38); vLay.spacing = 20;
-            vLay.childAlignment = TextAnchor.MiddleCenter;
+            vLay.padding = new RectOffset(22, 22, 16, 18); vLay.spacing = 12;
             vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
-            vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
+            vLay.childControlHeight = true; vLay.childForceExpandHeight = false;
 
-            Text hdr = MakeText(ov, "Hdr", "DIRECTOR FERRETTI CALLING ON DESK PHONE", Case01Palette.FontHeading, Case01Palette.HighlightGold, TextAnchor.MiddleCenter, true);
-            hdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+            // 1. VoIP Status Strip (MDHA VOIP-504 | ● LINE 1 · RINGING)
+            GameObject topRow = new GameObject("VoipTopRow");
+            topRow.transform.SetParent(ov, false);
+            topRow.AddComponent<RectTransform>();
+            LayoutElement trLe = topRow.AddComponent<LayoutElement>();
+            trLe.minHeight = 28f; trLe.preferredHeight = 28f; trLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup trH = topRow.AddComponent<HorizontalLayoutGroup>();
+            trH.spacing = 10; trH.childControlWidth = true; trH.childControlHeight = true;
+            trH.childForceExpandWidth = false; trH.childForceExpandHeight = true;
 
-            supervisorWaitText = MakeText(ov, "Body", "", Case01Palette.FontField, Case01Palette.TextLight, TextAnchor.MiddleCenter, false);
-            supervisorWaitText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 120f);
+            Text voipLbl = MakeText(topRow.transform, "VoipId", "MDHA VOIP-504  ·  EXT. 5001  ·  DIRECTOR OFFICE", 12, new Color(0.60f, 0.70f, 0.82f, 1f), TextAnchor.MiddleLeft, true);
+            if (monoFont != null) voipLbl.font = monoFont;
+            voipLbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            Button ansBtn = MakeButton(ov, "AnswerDeskPhoneBtn", "Answer Desk Telephone Now →", Case01Palette.WarningOchre, Color.white, Case01Palette.FontField, () =>
+            RectTransform ringPill = MakePanel(topRow.transform, "RingingPill", new Color(0.06f, 0.36f, 0.25f, 0.90f), false, true);
+            LayoutElement rpLe = ringPill.gameObject.AddComponent<LayoutElement>();
+            rpLe.minWidth = 152f; rpLe.preferredWidth = 158f; rpLe.flexibleWidth = 0f;
+            Text ringTxt = MakeText(ringPill, "RingTxt", "●  LINE 1 · RINGING", 11, new Color(0.45f, 0.96f, 0.76f, 1f), TextAnchor.MiddleCenter, true);
+            if (monoFont != null) ringTxt.font = monoFont;
+            SetFill(ringTxt.GetComponent<RectTransform>(), 6f, 2f);
+
+            // 2. Inner LCD Body: Emerald-Ringed Ferretti Portrait + Crisp VoIP LCD Readout
+            RectTransform lcdBox = MakePanel(ov, "VoipLcdBox", new Color(0.055f, 0.082f, 0.135f, 1f), false, true);
+            LayoutElement lcdLe = lcdBox.gameObject.AddComponent<LayoutElement>();
+            lcdLe.minHeight = 122f; lcdLe.preferredHeight = 128f; lcdLe.flexibleHeight = 1f;
+            Outline lcdOl = lcdBox.gameObject.AddComponent<Outline>();
+            lcdOl.effectColor = new Color(0.22f, 0.30f, 0.42f, 0.90f); lcdOl.effectDistance = new Vector2(1.2f, -1.2f);
+
+            HorizontalLayoutGroup lcdH = lcdBox.gameObject.AddComponent<HorizontalLayoutGroup>();
+            lcdH.padding = new RectOffset(16, 18, 14, 14); lcdH.spacing = 16;
+            lcdH.childAlignment = TextAnchor.MiddleLeft;
+            lcdH.childControlWidth = true; lcdH.childForceExpandWidth = false;
+            lcdH.childControlHeight = false; lcdH.childForceExpandHeight = false;
+
+            // Emerald-ringed 1:1 Portrait Frame
+            RectTransform avWrap = MakePanel(lcdBox, "CallerAvatar", new Color(0.06f, 0.62f, 0.42f, 1f), false, true);
+            avWrap.sizeDelta = new Vector2(86f, 86f);
+            LayoutElement avLe = avWrap.gameObject.AddComponent<LayoutElement>();
+            avLe.minWidth = 86f; avLe.preferredWidth = 86f; avLe.flexibleWidth = 0f;
+            avLe.minHeight = 86f; avLe.preferredHeight = 86f; avLe.flexibleHeight = 0f;
+
+            GameObject avRawGo = new GameObject("Portrait");
+            avRawGo.transform.SetParent(avWrap, false);
+            RectTransform arRt = avRawGo.AddComponent<RectTransform>();
+            SetFill(arRt, 3f, 3f);
+            RawImage avRaw = avRawGo.AddComponent<RawImage>();
+            Texture2D supTex = Resources.Load<Texture2D>("Portraits/supervisor");
+            if (supTex != null) avRaw.texture = supTex;
+            AspectRatioFitter avArf = avRawGo.AddComponent<AspectRatioFitter>();
+            avArf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            avArf.aspectRatio = 1f;
+
+            supervisorWaitText = MakeText(lcdBox, "Body", "", 15, new Color(0.92f, 0.95f, 0.99f, 1f), TextAnchor.MiddleLeft, false);
+            supervisorWaitText.lineSpacing = 1.28f;
+            LayoutElement swLe = supervisorWaitText.gameObject.AddComponent<LayoutElement>();
+            swLe.flexibleWidth = 1f; swLe.minHeight = 88f; swLe.preferredHeight = 96f;
+
+            // 3. Bottom Action Row: Left subtle hint | Right Crisp Emerald Pick Up Button
+            GameObject footRow = new GameObject("VoipFooterRow");
+            footRow.transform.SetParent(ov, false);
+            footRow.AddComponent<RectTransform>();
+            LayoutElement frLe = footRow.AddComponent<LayoutElement>();
+            frLe.minHeight = 46f; frLe.preferredHeight = 46f; frLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup frH = footRow.AddComponent<HorizontalLayoutGroup>();
+            frH.spacing = 14; frH.childAlignment = TextAnchor.MiddleLeft;
+            frH.childControlWidth = true; frH.childForceExpandWidth = false;
+            frH.childControlHeight = false; frH.childForceExpandHeight = false;
+
+            Text hintTxt = MakeText(footRow.transform, "VoipHint", "Desk Telephone is ringing in Room 504...", 13, new Color(0.60f, 0.68f, 0.78f, 1f), TextAnchor.MiddleLeft, false);
+            hintTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            Button ansBtn = MakeButton(footRow.transform, "AnswerDeskPhoneBtn", "PICK UP DESK PHONE  →", new Color(0.06f, 0.58f, 0.39f, 1f), Color.white, 14, () =>
             {
                 CloseToOffice(true, true);
             });
-            ansBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(420f, 58f);
+            ansBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(252f, 42f);
+            LayoutElement abLe = ansBtn.gameObject.AddComponent<LayoutElement>();
+            abLe.minWidth = 248f; abLe.preferredWidth = 256f; abLe.flexibleWidth = 0f;
+            abLe.minHeight = 42f; abLe.preferredHeight = 42f; abLe.flexibleHeight = 0f;
 
             supervisorWaitOverlay = scrim.gameObject;
             supervisorWaitOverlay.SetActive(false);

@@ -309,12 +309,11 @@ namespace HealthFiles
 
             var sb = new StringBuilder();
             sb.AppendLine("<b><color=#631F2C>TODAY'S OBJECTIVES</color></b>");
-            sb.AppendLine();
             if (dayGoals != null)
             {
                 for (int i = 0; i < dayGoals.Length; i++)
                 {
-                    sb.AppendLine($"<b><color=#631F2C>[{i + 1:00}]</color></b>   {dayGoals[i].label}");
+                    sb.AppendLine($"<b><color=#631F2C>[{i + 1:00}]</color></b>  {dayGoals[i].label}");
                 }
             }
             briefingGoalsText.text = sb.ToString().TrimEnd();
@@ -689,7 +688,7 @@ namespace HealthFiles
             Color warmInk   = new Color(0.11f, 0.08f, 0.09f, 1f);
             Color warmCream = new Color(0.980f, 0.965f, 0.933f, 1f);
 
-            briefingPanel = CreateParchmentShell(parent, "MorningBriefingPanel", 1080f, 650f, rounded, PaperBase, PaperBorder, out _);
+            briefingPanel = CreateParchmentShell(parent, "MorningBriefingPanel", 1140f, 675f, rounded, PaperBase, PaperBorder, out _);
 
             VerticalLayoutGroup outerV = briefingPanel.AddComponent<VerticalLayoutGroup>();
             outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0;
@@ -722,7 +721,7 @@ namespace HealthFiles
             content.transform.SetParent(briefingPanel.transform, false);
             content.AddComponent<RectTransform>();
             LayoutElement cLe = content.AddComponent<LayoutElement>();
-            cLe.flexibleHeight = 1f; cLe.preferredHeight = 590f;
+            cLe.flexibleHeight = 1f; cLe.preferredHeight = 615f;
             VerticalLayoutGroup v = content.AddComponent<VerticalLayoutGroup>();
             v.padding = new RectOffset(30, 30, 18, 18); v.spacing = 14;
             v.childControlWidth = true; v.childForceExpandWidth = true;
@@ -737,16 +736,17 @@ namespace HealthFiles
             splitRow.transform.SetParent(content.transform, false);
             splitRow.AddComponent<RectTransform>();
             LayoutElement srLe = splitRow.AddComponent<LayoutElement>();
-            srLe.flexibleHeight = 1f; srLe.preferredHeight = 432f;
+            srLe.flexibleHeight = 1f; srLe.preferredHeight = 458f;
             HorizontalLayoutGroup sh = splitRow.AddComponent<HorizontalLayoutGroup>();
             sh.spacing = 20; sh.childControlWidth = true; sh.childControlHeight = true;
-            sh.childForceExpandWidth = true; sh.childForceExpandHeight = true;
+            sh.childForceExpandWidth = false; sh.childForceExpandHeight = true;
 
-            // LEFT COLUMN: Crisp Ivory Director Briefing Card
+            // LEFT COLUMN (55% width): Crisp Ivory Director Briefing Card
             GameObject leftCol = new GameObject("QuoteBox");
             leftCol.transform.SetParent(splitRow.transform, false);
             leftCol.AddComponent<RectTransform>();
-            leftCol.AddComponent<LayoutElement>().flexibleWidth = 0.49f;
+            LayoutElement lcLe = leftCol.AddComponent<LayoutElement>();
+            lcLe.minWidth = 0f; lcLe.preferredWidth = 0f; lcLe.flexibleWidth = 0.55f;
             Image qBg = leftCol.AddComponent<Image>();
             if (rounded != null) { qBg.sprite = rounded; qBg.type = Image.Type.Sliced; }
             qBg.color = warmCream;
@@ -755,7 +755,7 @@ namespace HealthFiles
             qSh.effectColor = new Color(0f, 0f, 0f, 0.12f); qSh.effectDistance = new Vector2(2f, -3f);
 
             VerticalLayoutGroup lv = leftCol.AddComponent<VerticalLayoutGroup>();
-            lv.padding = new RectOffset(22, 22, 18, 18); lv.spacing = 12;
+            lv.padding = new RectOffset(22, 22, 14, 14); lv.spacing = 10;
             lv.childControlWidth = true; lv.childForceExpandWidth = true;
             lv.childControlHeight = true; lv.childForceExpandHeight = false;
 
@@ -764,18 +764,18 @@ namespace HealthFiles
             spkRow.transform.SetParent(leftCol.transform, false);
             spkRow.AddComponent<RectTransform>();
             LayoutElement spkRowLe = spkRow.AddComponent<LayoutElement>();
-            spkRowLe.minHeight = 96f; spkRowLe.preferredHeight = 96f; spkRowLe.flexibleHeight = 0f;
+            spkRowLe.minHeight = 76f; spkRowLe.preferredHeight = 76f; spkRowLe.flexibleHeight = 0f;
             HorizontalLayoutGroup spkH = spkRow.AddComponent<HorizontalLayoutGroup>();
-            spkH.spacing = 16; spkH.childAlignment = TextAnchor.MiddleLeft;
+            spkH.spacing = 14; spkH.childAlignment = TextAnchor.MiddleLeft;
             spkH.childControlWidth = true; spkH.childControlHeight = false;
             spkH.childForceExpandWidth = false; spkH.childForceExpandHeight = false;
 
             GameObject pWrap = new GameObject("FerrettiPortraitWrap");
             pWrap.transform.SetParent(spkRow.transform, false);
-            pWrap.AddComponent<RectTransform>().sizeDelta = new Vector2(92f, 92f);
+            pWrap.AddComponent<RectTransform>().sizeDelta = new Vector2(74f, 74f);
             LayoutElement pwLe = pWrap.AddComponent<LayoutElement>();
-            pwLe.minWidth = 92f; pwLe.preferredWidth = 92f; pwLe.flexibleWidth = 0f;
-            pwLe.minHeight = 92f; pwLe.preferredHeight = 92f; pwLe.flexibleHeight = 0f;
+            pwLe.minWidth = 74f; pwLe.preferredWidth = 74f; pwLe.flexibleWidth = 0f;
+            pwLe.minHeight = 74f; pwLe.preferredHeight = 74f; pwLe.flexibleHeight = 0f;
             pWrap.AddComponent<Image>().color = PaperWhite;
             AddBorder(pWrap, PaperBorder);
 
@@ -783,27 +783,32 @@ namespace HealthFiles
             pr.transform.SetParent(pWrap.transform, false);
             RectTransform prRt = pr.AddComponent<RectTransform>();
             prRt.anchorMin = Vector2.zero; prRt.anchorMax = Vector2.one;
-            prRt.offsetMin = new Vector2(4f, 4f); prRt.offsetMax = new Vector2(-4f, -4f);
+            prRt.offsetMin = new Vector2(3f, 3f); prRt.offsetMax = new Vector2(-3f, -3f);
             briefingPortrait = pr.AddComponent<RawImage>();
             AspectRatioFitter bArf = pr.AddComponent<AspectRatioFitter>();
             bArf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             bArf.aspectRatio = 1f;
 
-            briefingSpeakerText = MakeText(spkRow.transform, monoFont, 13, FontStyle.Bold, AccentBurgundy, TextAnchor.MiddleLeft, 64f);
-            briefingSpeakerText.lineSpacing = 1.3f;
+            briefingSpeakerText = MakeText(spkRow.transform, monoFont, 13, FontStyle.Bold, AccentBurgundy, TextAnchor.MiddleLeft, 54f);
+            briefingSpeakerText.lineSpacing = 1.25f;
             briefingSpeakerText.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
             MakeRule(leftCol.transform, new Color(0.76f, 0.60f, 0.28f, 0.50f), 1.5f);
 
-            briefingQuoteText = MakeText(leftCol.transform, uiFont, 17, FontStyle.Normal, warmInk, TextAnchor.UpperLeft, 280f);
-            briefingQuoteText.lineSpacing = 1.28f;
+            briefingQuoteText = MakeText(leftCol.transform, uiFont, 19, FontStyle.Normal, new Color(0.06f, 0.04f, 0.05f, 1f), TextAnchor.UpperLeft, 330f);
+            briefingQuoteText.lineSpacing = 1.30f;
+            briefingQuoteText.resizeTextForBestFit = true;
+            briefingQuoteText.resizeTextMinSize = 15;
+            briefingQuoteText.resizeTextMaxSize = 19;
+            briefingQuoteText.verticalOverflow = VerticalWrapMode.Truncate;
             briefingQuoteText.GetComponent<LayoutElement>().flexibleHeight = 1f;
 
-            // RIGHT COLUMN: Numbered Objectives Checklist Card with Wine Top Stripe
+            // RIGHT COLUMN (45% width): Numbered Objectives Checklist Card with Wine Top Stripe
             GameObject rightCol = new GameObject("GoalsBox");
             rightCol.transform.SetParent(splitRow.transform, false);
             rightCol.AddComponent<RectTransform>();
-            rightCol.AddComponent<LayoutElement>().flexibleWidth = 0.51f;
+            LayoutElement rcLe = rightCol.AddComponent<LayoutElement>();
+            rcLe.minWidth = 0f; rcLe.preferredWidth = 0f; rcLe.flexibleWidth = 0.45f;
             Image gBg = rightCol.AddComponent<Image>();
             if (rounded != null) { gBg.sprite = rounded; gBg.type = Image.Type.Sliced; }
             gBg.color = PaperWhite;
@@ -827,8 +832,12 @@ namespace HealthFiles
             gv.childControlWidth = true; gv.childForceExpandWidth = true;
             gv.childControlHeight = true; gv.childForceExpandHeight = false;
 
-            briefingGoalsText = MakeText(gInner.transform, uiFont, 16, FontStyle.Normal, warmInk, TextAnchor.UpperLeft, 330f);
-            briefingGoalsText.lineSpacing = 1.38f;
+            briefingGoalsText = MakeText(gInner.transform, uiFont, 17, FontStyle.Normal, new Color(0.06f, 0.04f, 0.05f, 1f), TextAnchor.UpperLeft, 340f);
+            briefingGoalsText.lineSpacing = 1.44f;
+            briefingGoalsText.resizeTextForBestFit = true;
+            briefingGoalsText.resizeTextMinSize = 14;
+            briefingGoalsText.resizeTextMaxSize = 17;
+            briefingGoalsText.verticalOverflow = VerticalWrapMode.Truncate;
             briefingGoalsText.GetComponent<LayoutElement>().flexibleHeight = 1f;
 
             MakeRule(gInner.transform, new Color(0.76f, 0.68f, 0.58f, 0.75f), 1f);

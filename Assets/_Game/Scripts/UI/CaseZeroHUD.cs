@@ -2681,12 +2681,14 @@ namespace HealthFiles
             pocketLip.anchorMin = new Vector2(0f, 1f); pocketLip.anchorMax = new Vector2(1f, 1f); pocketLip.pivot = new Vector2(0.5f, 1f);
             pocketLip.sizeDelta = new Vector2(0f, 3f); pocketLip.anchoredPosition = Vector2.zero;
 
-            Button keepBtn = CreateButton(pocket, "KeepAlexLetterBtn", "✓  Keep Letter as Evidence", AccentSage, 40f, () =>
+            Button keepBtn = CreateButton(pocket, "KeepAlexLetterBtn", "✓  Keep Letter as Evidence", new Color(0.290f, 0.188f, 0.125f, 1f), 40f, () =>
             {
                 SoundManager.Instance?.Play("paper_rustle", 0.65f);
                 alexLetterModalPanel.SetActive(false);
                 SyncModalLock();
             }, PaperWhite);
+            Outline kbOl = keepBtn.gameObject.AddComponent<Outline>();
+            kbOl.effectColor = new Color(0.76f, 0.60f, 0.28f, 0.65f); kbOl.effectDistance = new Vector2(1.2f, -1.2f);
             keepBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
             RectTransform kbRt = keepBtn.GetComponent<RectTransform>();
             kbRt.anchorMin = new Vector2(0.24f, 0.5f); kbRt.anchorMax = new Vector2(0.76f, 0.5f); kbRt.pivot = new Vector2(0.5f, 0.5f);
