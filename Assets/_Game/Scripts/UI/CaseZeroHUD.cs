@@ -802,6 +802,10 @@ namespace HealthFiles
             {
                 objectivePillObj.SetActive(!hideForDay0Modal);
             }
+            if (topRightBarObj != null && (Case01DesktopOS.Instance == null || !Case01DesktopOS.Instance.IsOpen))
+            {
+                topRightBarObj.SetActive(!hideForDay0Modal);
+            }
             if (objectiveText == null) return;
             if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsActive)
             {
@@ -2102,7 +2106,7 @@ namespace HealthFiles
             raTxt.resizeTextForBestFit = false; raTxt.fontSize = 26;
             rightTurnBtnObj = rightArrow.gameObject;
 
-            Button backBtn = CreateButton(canvasGo.transform, "BackToDeskBtn", "↓ Back to Desk (Esc)", new Color(0.12f, 0.18f, 0.26f, 0.90f), 34f, () =>
+            Button backBtn = CreateButton(canvasGo.transform, "BackToDeskBtn", "↓ Back to Desk (Esc)", new Color(0.388f, 0.122f, 0.173f, 0.95f), 34f, () =>
             {
                 if (SlidingDrawer.IsAnyDrawerOpen)
                 {

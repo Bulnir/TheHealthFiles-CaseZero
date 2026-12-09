@@ -46,7 +46,9 @@ namespace HealthFiles
 
         private void Start()
         {
+            PolishCorkboardSurface();
             SpawnCentralHubCard();
+            SpawnLivedInCornerProps();
 
             if (EvidenceManager.Instance != null)
             {
@@ -130,31 +132,202 @@ namespace HealthFiles
             pin.GetComponent<Renderer>().material = pinMat;
         }
 
+        private void PolishCorkboardSurface()
+        {
+            // Eliminate plastic specular glare with a rich matte fine-grain natural cork texture + warm walnut frame
+            Texture2D corkTex = CreateNaturalMatteCorkTexture();
+            Material matteCork = new Material(litShader);
+            matteCork.mainTexture = corkTex;
+            if (matteCork.HasProperty("_BaseMap")) matteCork.SetTexture("_BaseMap", corkTex);
+            if (matteCork.HasProperty("_BaseColor")) matteCork.SetColor("_BaseColor", Color.white);
+            if (matteCork.HasProperty("_Smoothness")) matteCork.SetFloat("_Smoothness", 0.03f);
+            if (matteCork.HasProperty("_Glossiness")) matteCork.SetFloat("_Glossiness", 0.03f);
+            if (matteCork.HasProperty("_Metallic")) matteCork.SetFloat("_Metallic", 0f);
+
+            Material walnutFrame = new Material(litShader);
+            if (walnutFrame.HasProperty("_BaseColor")) walnutFrame.SetColor("_BaseColor", new Color(0.24f, 0.16f, 0.11f));
+            else walnutFrame.color = new Color(0.24f, 0.16f, 0.11f);
+            if (walnutFrame.HasProperty("_Smoothness")) walnutFrame.SetFloat("_Smoothness", 0.18f);
+            if (walnutFrame.HasProperty("_Metallic")) walnutFrame.SetFloat("_Metallic", 0.02f);
+
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                Material[] mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+                if (mats.Length >= 2)
+                {
+                    mats[0] = walnutFrame;
+                    mats[1] = matteCork;
+                    r.sharedMaterials = mats;
+                }
+                else
+                {
+                    string rn = r.gameObject.name.ToLowerInvariant();
+                    r.sharedMaterial = rn.Contains("frame") || rn.Contains("border") ? walnutFrame : matteCork;
+                }
+            }
+        }
+
+        private static Texture2D CreateNaturalMatteCorkTexture()
+        {
+            const int w = 512, h = 512;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, true);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[w * h];
+            var rng = new System.Random(1204);
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float n1 = Mathf.PerlinNoise(x * 0.06f, y * 0.06f);
+                    float n2 = Mathf.PerlinNoise(x * 0.22f + 13.7f, y * 0.22f + 7.3f);
+                    float grain = ((float)rng.NextDouble() - 0.5f) * 0.09f;
+                    float t = Mathf.Clamp01(n1 * 0.55f + n2 * 0.45f + grain);
+                    // Organic warm natural cork palette (golden tan to rich toasted cork)
+                    Color c = Color.Lerp(new Color(0.56f, 0.40f, 0.24f), new Color(0.76f, 0.61f, 0.42f), t);
+                    if (rng.NextDouble() < 0.04) c *= 0.84f; // subtle dark cork pore fleck
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        private void SpawnLivedInCornerProps()
+        {
+            // 1. Top-Left: Folded vintage monochrome Medora street map clipping with a brushed brass tack
+            GameObject mapRoot = new GameObject("Pinned_MedoraMapCorner");
+            mapRoot.transform.SetParent(transform, false);
+            mapRoot.transform.localPosition = new Vector3(-0.79f, 0.90f, -0.054f);
+            mapRoot.transform.localRotation = Quaternion.Euler(0f, 0f, 4.5f);
+
+            GameObject mapBacking = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mapBacking.name = "MapPaper";
+            mapBacking.transform.SetParent(mapRoot.transform, false);
+            mapBacking.transform.localScale = new Vector3(0.20f, 0.21f, 0.005f);
+            Destroy(mapBacking.GetComponent<Collider>());
+            Texture2D mapTex = CreateMiniVintageMapTexture();
+            Material mMat = new Material(litShader);
+            mMat.mainTexture = mapTex;
+            if (mMat.HasProperty("_BaseMap")) mMat.SetTexture("_BaseMap", mapTex);
+            if (mMat.HasProperty("_BaseColor")) mMat.SetColor("_BaseColor", Color.white);
+            if (mMat.HasProperty("_Smoothness")) mMat.SetFloat("_Smoothness", 0.04f);
+            mapBacking.GetComponent<Renderer>().material = mMat;
+
+            GameObject brassPin = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            brassPin.name = "BrassTack";
+            brassPin.transform.SetParent(mapRoot.transform, false);
+            brassPin.transform.localPosition = new Vector3(0f, 0.085f, -0.009f);
+            brassPin.transform.localScale = new Vector3(0.017f, 0.017f, 0.012f);
+            Destroy(brassPin.GetComponent<Collider>());
+            Material bMat = new Material(litShader);
+            if (bMat.HasProperty("_BaseColor")) bMat.SetColor("_BaseColor", new Color(0.76f, 0.60f, 0.28f));
+            if (bMat.HasProperty("_Metallic")) bMat.SetFloat("_Metallic", 0.55f);
+            if (bMat.HasProperty("_Smoothness")) bMat.SetFloat("_Smoothness", 0.55f);
+            brassPin.GetComponent<Renderer>().material = bMat;
+
+            // 2. Bottom-Right: Cream paper memo slip held by two subtle masking-tape strips
+            GameObject memoRoot = new GameObject("Pinned_CornerMemoSlip");
+            memoRoot.transform.SetParent(transform, false);
+            memoRoot.transform.localPosition = new Vector3(0.79f, 0.20f, -0.054f);
+            memoRoot.transform.localRotation = Quaternion.Euler(0f, 0f, -4f);
+
+            GameObject memoPaper = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            memoPaper.name = "MemoPaper";
+            memoPaper.transform.SetParent(memoRoot.transform, false);
+            memoPaper.transform.localScale = new Vector3(0.17f, 0.16f, 0.005f);
+            Destroy(memoPaper.GetComponent<Collider>());
+            Material memoMat = new Material(litShader);
+            if (memoMat.HasProperty("_BaseColor")) memoMat.SetColor("_BaseColor", new Color(0.95f, 0.92f, 0.82f));
+            if (memoMat.HasProperty("_Smoothness")) memoMat.SetFloat("_Smoothness", 0.04f);
+            memoPaper.GetComponent<Renderer>().material = memoMat;
+
+            Material tapeMat = new Material(litShader);
+            if (tapeMat.HasProperty("_BaseColor")) tapeMat.SetColor("_BaseColor", new Color(0.90f, 0.86f, 0.74f));
+            if (tapeMat.HasProperty("_Smoothness")) tapeMat.SetFloat("_Smoothness", 0.08f);
+            for (int t = 0; t < 2; t++)
+            {
+                GameObject tape = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                tape.name = "MaskingTape_" + t;
+                tape.transform.SetParent(memoRoot.transform, false);
+                tape.transform.localPosition = new Vector3(t == 0 ? -0.062f : 0.062f, 0.072f, -0.004f);
+                tape.transform.localRotation = Quaternion.Euler(0f, 0f, t == 0 ? 34f : -34f);
+                tape.transform.localScale = new Vector3(0.055f, 0.018f, 0.002f);
+                Destroy(tape.GetComponent<Collider>());
+                tape.GetComponent<Renderer>().material = tapeMat;
+            }
+        }
+
+        private static Texture2D CreateMiniVintageMapTexture()
+        {
+            const int s = 160;
+            Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            Color paper = new Color(0.92f, 0.89f, 0.82f);
+            Color road  = new Color(0.42f, 0.39f, 0.36f);
+            Color water = new Color(0.76f, 0.77f, 0.74f);
+            Color[] px = new Color[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    Color c = paper;
+                    float river = Mathf.Sin(x * 0.045f) * 14f + 56f;
+                    if (Mathf.Abs(y - river) < 8f) c = water;
+                    else if ((x % 22 < 2 && y > 12 && y < s - 12) || (y % 26 < 2 && x > 10 && x < s - 10) ||
+                             Mathf.Abs((x - y * 0.7f) - 24f) < 1.5f || Mathf.Abs((x + y * 0.5f) - 135f) < 1.5f)
+                    {
+                        c = road;
+                    }
+                    if (x < 6 || x > s - 7 || y < 6 || y > s - 7) c = Color.Lerp(paper, road, 0.25f);
+                    px[y * s + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
         private void SpawnCentralHubCard()
         {
-            // Top title strip on the corkboard (sized cleanly so the full title fits on one line!)
+            // Brushed brass backing frame behind the burgundy-wine header plaque
+            GameObject brassRim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            brassRim.name = "BoardHeaderBrassRim";
+            brassRim.transform.SetParent(transform, false);
+            brassRim.transform.localPosition = new Vector3(0f, 1.02f, -0.049f);
+            brassRim.transform.localScale = new Vector3(0.89f, 0.132f, 0.008f);
+            Destroy(brassRim.GetComponent<Collider>());
+            Material brassMat = new Material(litShader);
+            if (brassMat.HasProperty("_BaseColor")) brassMat.SetColor("_BaseColor", new Color(0.76f, 0.60f, 0.28f));
+            if (brassMat.HasProperty("_Metallic")) brassMat.SetFloat("_Metallic", 0.45f);
+            if (brassMat.HasProperty("_Smoothness")) brassMat.SetFloat("_Smoothness", 0.42f);
+            brassRim.GetComponent<Renderer>().material = brassMat;
+
+            // Warm deep burgundy-wine matte header plaque matching our entire editorial palette!
             CreateReadableCard(
                 "BoardHeaderBanner",
-                new Vector3(0f, 1.02f, -0.052f),
+                new Vector3(0f, 1.02f, -0.053f),
                 new Vector2(0.86f, 0.11f),
-                new Color(0.14f, 0.22f, 0.34f),
-                Color.white,
-                "<b>VITAPULSE — CASE ZERO</b>",
-                22,
+                new Color(0.388f, 0.122f, 0.173f),
+                new Color(0.98f, 0.95f, 0.89f),
+                "<b>•  VITAPULSE — CASE ZERO  •</b>",
+                21,
                 0f,
                 addPin: false
             );
 
-            // Central VitaPulse target card with bright red pushpin
+            // Central VitaPulse target card with warm matte archival card stock & red pushpin
             CreateReadableCard(
                 "CentralHub_VitaPulse",
                 new Vector3(0f, 0.56f, -0.055f),
                 new Vector2(0.32f, 0.22f),
                 new Color(0.96f, 0.94f, 0.88f),
-                new Color(0.12f, 0.12f, 0.15f),
-                "<color=#A81818><b>TARGET APP</b></color>\n<b>VITAPULSE</b>\n<i>Claims vs. Facts</i>",
+                new Color(0.11f, 0.08f, 0.09f),
+                "<color=#631F2C><b>TARGET APP</b></color>\n<b>VITAPULSE</b>\n<i>Claims vs. Facts</i>",
                 26,
-                -1.5f,
+                -1.2f,
                 addPin: true
             );
         }

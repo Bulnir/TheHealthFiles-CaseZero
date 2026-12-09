@@ -17,15 +17,18 @@ namespace HealthFiles
     {
         public static MainMenuOverlay Instance { get; private set; }
 
-        private static readonly Color PaperBase      = new Color(0.875f, 0.835f, 0.765f, 0.95f);
-        private static readonly Color PaperCard      = new Color(0.824f, 0.773f, 0.686f, 0.97f);
+        private static readonly Color PaperBase      = new Color(0.945f, 0.918f, 0.859f, 0.98f); // Warm Parchment (#F1EAE0)
+        private static readonly Color PaperCream     = new Color(0.980f, 0.965f, 0.933f, 0.99f); // Crisp Editorial Ivory (#FAF6EE)
+        private static readonly Color PaperCard      = new Color(0.898f, 0.855f, 0.784f, 0.98f); // Soft Warm Parchment Card
         private static readonly Color PaperBorder    = new Color(0.56f,  0.49f,  0.39f,  0.95f);
-        private static readonly Color InkPrimary     = new Color(0.11f,  0.12f,  0.14f,  1f);
-        private static readonly Color InkMuted       = new Color(0.30f,  0.29f,  0.27f,  1f);
-        private static readonly Color AccentBurgundy = new Color(0.49f,  0.15f,  0.16f,  1f);
-        private static readonly Color AccentSage     = new Color(0.17f,  0.37f,  0.30f,  1f);
+        private static readonly Color InkPrimary     = new Color(0.11f,  0.08f,  0.09f,  1f);    // Warm Espresso Ink (#1C1417)
+        private static readonly Color InkMuted       = new Color(0.32f,  0.26f,  0.27f,  1f);
+        private static readonly Color AccentBurgundy = new Color(0.388f, 0.122f, 0.173f, 1f);    // Warm Merlot Wine (#631F2C)
+        private static readonly Color AccentWineBtn  = new Color(0.502f, 0.169f, 0.231f, 1f);    // Warm Wine CTA (#802B3B)
+        private static readonly Color AccentSage     = new Color(0.106f, 0.420f, 0.302f, 1f);    // Refined Pine ON badge (#1B6B4D)
         private static readonly Color AccentOchre    = new Color(0.58f,  0.39f,  0.12f,  1f);
-        private static readonly Color KeycapBg       = new Color(0.95f,  0.93f,  0.88f,  1f);
+        private static readonly Color GoldTrim       = new Color(0.76f,  0.60f,  0.28f,  1f);    // Antique Gold (#C29947)
+        private static readonly Color KeycapBg       = new Color(0.98f,  0.96f,  0.93f,  1f);
 
         private GameObject menuCanvasObj;
         private GameObject settingsCardObj;
@@ -38,9 +41,14 @@ namespace HealthFiles
 
         // Live Settings UI refs
         private Text volValueText;
-        private Text muteBtnLabel;
-        private Text qualityBtnLabel;
-        private Text fullscreenBtnLabel;
+        private Image mutePillBg;
+        private Text mutePillLabel;
+        private readonly Image[] qualitySegBgs = new Image[3];
+        private readonly Text[] qualitySegLabels = new Text[3];
+        private readonly Image[] displaySegBgs = new Image[2];
+        private readonly Text[] displaySegLabels = new Text[2];
+        private Image settingsNavBg;
+        private Image controlsNavBg;
         private bool isMuted;
         private int graphicsTier = 2; // 0 = Low, 1 = Medium, 2 = High
 
@@ -198,11 +206,36 @@ namespace HealthFiles
                 }
             }
 
-            if (qualityBtnLabel != null)
+            RefreshQualitySegments();
+        }
+
+        private void RefreshQualitySegments()
+        {
+            for (int i = 0; i < 3; i++)
             {
-                string name = graphicsTier == 0 ? "LOW (Performance)" : (graphicsTier == 1 ? "MEDIUM (Balanced)" : "HIGH (Crisp SMAA)");
-                qualityBtnLabel.text = "Graphics Quality:  " + name;
+                bool active = (i == graphicsTier);
+                if (qualitySegBgs[i] != null) qualitySegBgs[i].color = active ? AccentBurgundy : PaperBase;
+                if (qualitySegLabels[i] != null) qualitySegLabels[i].color = active ? PaperCream : InkPrimary;
             }
+        }
+
+        private void RefreshDisplaySegments()
+        {
+            int idx = Screen.fullScreen ? 1 : 0;
+            for (int i = 0; i < 2; i++)
+            {
+                bool active = (i == idx);
+                if (displaySegBgs[i] != null) displaySegBgs[i].color = active ? AccentBurgundy : PaperBase;
+                if (displaySegLabels[i] != null) displaySegLabels[i].color = active ? PaperCream : InkPrimary;
+            }
+        }
+
+        private void RefreshNavHighlights()
+        {
+            bool sOpen = settingsCardObj != null && settingsCardObj.activeSelf;
+            bool cOpen = controlsCardObj != null && controlsCardObj.activeSelf;
+            if (settingsNavBg != null) settingsNavBg.color = sOpen ? new Color(0.90f, 0.84f, 0.77f, 1f) : PaperCard;
+            if (controlsNavBg != null) controlsNavBg.color = cOpen ? new Color(0.90f, 0.84f, 0.77f, 1f) : PaperCard;
         }
 
         private void BuildMainMenuUI()
@@ -229,14 +262,22 @@ namespace HealthFiles
             bImg.raycastTarget = true;
             SetFill(blocker.GetComponent<RectTransform>(), 0, 0);
 
-            // Floating Aged-Parchment Editorial Dossier Card on the left
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+            Sprite crispKeySprite = CreateSmallRadiusSprite(4);
+            Sprite crispRowSprite = CreateSmallRadiusSprite(6);
+
+            // Floating Editorial Aged-Parchment Dossier Card on the left (Design #1: Editorial Dossier)
             GameObject card = new GameObject("MainMenuDossierCard");
             card.transform.SetParent(blocker.transform, false);
-            card.AddComponent<Image>().color = PaperBase;
+            Image cardBg = card.AddComponent<Image>();
+            if (rounded != null) { cardBg.sprite = rounded; cardBg.type = Image.Type.Sliced; }
+            cardBg.color = PaperBase;
             Outline ol = card.AddComponent<Outline>();
-            ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(2f, -2f);
+            ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1.8f, -1.8f);
+            Shadow cardSh = card.AddComponent<Shadow>();
+            cardSh.effectColor = new Color(0f, 0f, 0f, 0.34f); cardSh.effectDistance = new Vector2(4f, -6f);
             RectTransform cRt = card.GetComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0.045f, 0.12f); cRt.anchorMax = new Vector2(0.385f, 0.88f);
+            cRt.anchorMin = new Vector2(0.045f, 0.11f); cRt.anchorMax = new Vector2(0.385f, 0.89f);
             cRt.offsetMin = Vector2.zero; cRt.offsetMax = Vector2.zero;
 
             GameObject topBar = new GameObject("EditorialTopBar");
@@ -244,17 +285,24 @@ namespace HealthFiles
             topBar.AddComponent<Image>().color = AccentBurgundy;
             RectTransform tbRt = topBar.GetComponent<RectTransform>();
             tbRt.anchorMin = new Vector2(0f, 1f); tbRt.anchorMax = new Vector2(1f, 1f); tbRt.pivot = new Vector2(0.5f, 1f);
-            tbRt.sizeDelta = new Vector2(0f, 6f); tbRt.anchoredPosition = Vector2.zero;
+            tbRt.sizeDelta = new Vector2(0f, 8f); tbRt.anchoredPosition = Vector2.zero;
+
+            GameObject goldBar = new GameObject("EditorialGoldRule");
+            goldBar.transform.SetParent(card.transform, false);
+            goldBar.AddComponent<Image>().color = GoldTrim;
+            RectTransform gbRt = goldBar.GetComponent<RectTransform>();
+            gbRt.anchorMin = new Vector2(0f, 1f); gbRt.anchorMax = new Vector2(1f, 1f); gbRt.pivot = new Vector2(0.5f, 1f);
+            gbRt.sizeDelta = new Vector2(0f, 2.5f); gbRt.anchoredPosition = new Vector2(0f, -8f);
 
             GameObject col = new GameObject("MenuCol");
             col.transform.SetParent(card.transform, false);
-            SetFill(col.AddComponent<RectTransform>(), 28, 22);
+            SetFill(col.AddComponent<RectTransform>(), 28, 24);
             VerticalLayoutGroup lay = col.AddComponent<VerticalLayoutGroup>();
             lay.spacing = 10f;
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            CreateLabel(col.transform, "Tag", "POLIMI eHEALTH LAB  •  CASE DOSSIER #00", bodyFont, 11, AccentOchre, FontStyle.Bold, 20f);
+            CreateLabel(col.transform, "Tag", "POLIMI eHEALTH LAB  ·  CASE DOSSIER #00", monoFont, 11, AccentWineBtn, FontStyle.Bold, 20f);
             CreateLabel(col.transform, "Title", "THE HEALTH FILES", headingFont, 34, InkPrimary, FontStyle.Bold, 44f);
             CreateLabel(col.transform, "Sub", "Case Zero: The VitaPulse Investigation", headingFont, 17, AccentBurgundy, FontStyle.Italic, 24f);
 
@@ -262,28 +310,38 @@ namespace HealthFiles
             div.transform.SetParent(col.transform, false);
             div.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 2f);
             LayoutElement dle = div.AddComponent<LayoutElement>(); dle.minHeight = 2f; dle.preferredHeight = 2f;
-            div.AddComponent<Image>().color = PaperBorder;
+            div.AddComponent<Image>().color = new Color(0.76f, 0.60f, 0.28f, 0.65f);
 
             CreateLabel(col.transform, "Desc",
                 "Step into Room 504 at the Digital Health Investigation Office. Inspect viral claims, check real privacy policies, and separate evidence from hype.",
                 bodyFont, 13, InkMuted, FontStyle.Normal, 64f);
 
-            CreateMenuButton(col.transform, "BtnStart",    "▶   START INVESTIGATION", bodyFont, AccentSage, Color.white, 46f, StartGame);
-            CreateMenuButton(col.transform, "BtnSettings", "⚙   SETTINGS (AUDIO & GRAPHICS)", bodyFont, PaperCard, InkPrimary, 40f, () =>
+            Button startBtn = CreateMenuButton(col.transform, "BtnStart", "▶   START INVESTIGATION  →", bodyFont, rounded, AccentBurgundy, PaperCream, 48f, StartGame);
+            Outline startOl = startBtn.GetComponent<Outline>();
+            if (startOl != null) { startOl.effectColor = GoldTrim; startOl.effectDistance = new Vector2(1.5f, -1.5f); }
+
+            Button setBtn = CreateMenuButton(col.transform, "BtnSettings", "⚙   SETTINGS (AUDIO & GRAPHICS)", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.55f);
                 bool show = !settingsCardObj.activeSelf;
                 controlsCardObj.SetActive(false);
                 settingsCardObj.SetActive(show);
+                RefreshNavHighlights();
             });
-            CreateMenuButton(col.transform, "BtnControls", "⌨   CONTROLS & KEYBINDINGS", bodyFont, PaperCard, InkPrimary, 40f, () =>
+            settingsNavBg = setBtn.GetComponent<Image>();
+
+            Button ctlBtn = CreateMenuButton(col.transform, "BtnControls", "⌨   CONTROLS & KEYBINDINGS", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.55f);
                 bool show = !controlsCardObj.activeSelf;
                 settingsCardObj.SetActive(false);
                 controlsCardObj.SetActive(show);
+                RefreshNavHighlights();
             });
-            CreateMenuButton(col.transform, "BtnQuit",     "✕   QUIT TO DESKTOP", bodyFont, AccentBurgundy, Color.white, 38f, () =>
+            controlsNavBg = ctlBtn.GetComponent<Image>();
+
+            // Understated editorial Quit button (harmonizes with wine palette instead of harsh red block!)
+            CreateMenuButton(col.transform, "BtnQuit", "✕   QUIT TO DESKTOP", bodyFont, rounded, PaperCream, AccentWineBtn, 36f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.55f);
 #if UNITY_EDITOR
@@ -293,97 +351,177 @@ namespace HealthFiles
 #endif
             });
 
-            CreateLabel(col.transform, "Footer", "Group 12  •  Room 504  •  Press Esc in-game for Pause Menu", bodyFont, 11, InkMuted, FontStyle.Italic, 20f);
+            CreateLabel(col.transform, "Footer", "Group 12  ·  Room 504  ·  Press Esc in-game for Pause Menu", bodyFont, 11, InkMuted, FontStyle.Italic, 20f);
 
             // === RIGHT PANEL 1: SETTINGS (AUDIO + GRAPHICS + FULLSCREEN) ===
-            BuildSettingsCard(blocker.transform, headingFont, bodyFont);
+            BuildSettingsCard(blocker.transform, headingFont, bodyFont, monoFont, rounded);
 
             // === RIGHT PANEL 2: VISUAL KEYCAP CONTROLS ===
-            BuildVisualControlsCard(blocker.transform, headingFont, bodyFont, monoFont);
+            BuildVisualControlsCard(blocker.transform, headingFont, bodyFont, monoFont, rounded, crispRowSprite, crispKeySprite);
         }
 
-        private void BuildSettingsCard(Transform parent, Font headingFont, Font bodyFont)
+        private void BuildSettingsCard(Transform parent, Font headingFont, Font bodyFont, Font monoFont, Sprite rounded)
         {
             GameObject sCard = new GameObject("SettingsDossierCard");
             sCard.transform.SetParent(parent, false);
-            sCard.AddComponent<Image>().color = PaperBase;
-            Outline ol = sCard.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(2f, -2f);
+            Image sBg = sCard.AddComponent<Image>();
+            if (rounded != null) { sBg.sprite = rounded; sBg.type = Image.Type.Sliced; }
+            sBg.color = PaperCream;
+            Outline ol = sCard.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1.8f, -1.8f);
+            Shadow sh = sCard.AddComponent<Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.34f); sh.effectDistance = new Vector2(4f, -6f);
             RectTransform rt = sCard.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.43f, 0.20f); rt.anchorMax = new Vector2(0.92f, 0.80f);
+            rt.anchorMin = new Vector2(0.43f, 0.21f); rt.anchorMax = new Vector2(0.92f, 0.81f);
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+
+            VerticalLayoutGroup outerV = sCard.AddComponent<VerticalLayoutGroup>();
+            outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0f;
+            outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
+            outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
+
+            // Wine Ribbon Header + Close Button
+            BuildRightCardRibbon(sCard.transform, "SETTINGS  ·  AUDIO & GRAPHICS", monoFont, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                settingsCardObj.SetActive(false);
+                RefreshNavHighlights();
+            });
 
             GameObject col = new GameObject("SettingsCol");
             col.transform.SetParent(sCard.transform, false);
-            SetFill(col.AddComponent<RectTransform>(), 26, 22);
+            col.AddComponent<RectTransform>();
+            LayoutElement sColLe = col.AddComponent<LayoutElement>();
+            sColLe.flexibleHeight = 1f; sColLe.preferredHeight = 360f;
             VerticalLayoutGroup lay = col.AddComponent<VerticalLayoutGroup>();
-            lay.spacing = 12f;
+            lay.padding = new RectOffset(26, 26, 18, 16); lay.spacing = 12f;
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            CreateLabel(col.transform, "SHdr", "SETTINGS — AUDIO & GRAPHICS", headingFont, 21, AccentBurgundy, FontStyle.Bold, 30f);
+            // 1. Master Volume Label + Sleek Wine Slider
+            volValueText = CreateLabel(col.transform, "VolLbl", $"Master Volume:   <color=#631F2C>{Mathf.RoundToInt(AudioListener.volume * 100f)}%</color>", bodyFont, 14, InkPrimary, FontStyle.Bold, 22f);
+            volValueText.supportRichText = true;
+            BuildVolumeSlider(col.transform, rounded);
 
-            // Master Volume Label + Slider
-            volValueText = CreateLabel(col.transform, "VolLbl", $"Master Volume:  {Mathf.RoundToInt(AudioListener.volume * 100f)}%", bodyFont, 14, InkPrimary, FontStyle.Bold, 22f);
-            BuildVolumeSlider(col.transform);
+            // 2. Audio Output Toggle Row with Pill Switch
+            GameObject muteRow = new GameObject("MuteRow");
+            muteRow.transform.SetParent(col.transform, false);
+            muteRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
+            LayoutElement mrLe = muteRow.AddComponent<LayoutElement>(); mrLe.minHeight = 40f; mrLe.preferredHeight = 40f;
+            Image mrBg = muteRow.AddComponent<Image>();
+            if (rounded != null) { mrBg.sprite = rounded; mrBg.type = Image.Type.Sliced; }
+            mrBg.color = PaperBase;
+            Outline mrOl = muteRow.AddComponent<Outline>(); mrOl.effectColor = new Color(0.76f, 0.68f, 0.58f, 0.85f); mrOl.effectDistance = new Vector2(1f, -1f);
+            Button muteRowBtn = muteRow.AddComponent<Button>(); muteRowBtn.targetGraphic = mrBg;
+            HorizontalLayoutGroup mrH = muteRow.AddComponent<HorizontalLayoutGroup>();
+            mrH.padding = new RectOffset(14, 12, 6, 6); mrH.spacing = 10f;
+            mrH.childAlignment = TextAnchor.MiddleLeft;
+            mrH.childControlWidth = true; mrH.childForceExpandWidth = false;
+            mrH.childControlHeight = true; mrH.childForceExpandHeight = true;
 
-            // Mute Toggle
-            Button muteBtn = CreateMenuButton(col.transform, "MuteToggle", "Audio Output:  ON (Click to Mute)", bodyFont, PaperCard, InkPrimary, 38f, () =>
+            Text muteTitle = CreateLabel(muteRow.transform, "MuteTitle", "Audio Output", bodyFont, 14, InkPrimary, FontStyle.Bold, 26f);
+            muteTitle.GetComponent<LayoutElement>().flexibleWidth = 1f;
+
+            GameObject pill = new GameObject("MutePill");
+            pill.transform.SetParent(muteRow.transform, false);
+            pill.AddComponent<RectTransform>().sizeDelta = new Vector2(96f, 26f);
+            LayoutElement pLe = pill.AddComponent<LayoutElement>(); pLe.minWidth = 96f; pLe.preferredWidth = 96f;
+            mutePillBg = pill.AddComponent<Image>();
+            if (rounded != null) { mutePillBg.sprite = rounded; mutePillBg.type = Image.Type.Sliced; }
+            mutePillBg.color = AccentSage;
+            mutePillLabel = CreateLabel(pill.transform, "PillTxt", "●  ON", monoFont, 12, PaperCream, FontStyle.Bold, 24f);
+            mutePillLabel.alignment = TextAnchor.MiddleCenter;
+            SetFill(mutePillLabel.GetComponent<RectTransform>(), 4, 0);
+
+            muteRowBtn.onClick.AddListener(() =>
             {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
                 isMuted = !isMuted;
                 AudioListener.pause = isMuted;
-                if (muteBtnLabel != null) muteBtnLabel.text = isMuted ? "Audio Output:  MUTED (Click to Unmute)" : "Audio Output:  ON (Click to Mute)";
+                if (mutePillBg != null) mutePillBg.color = isMuted ? AccentWineBtn : AccentSage;
+                if (mutePillLabel != null) mutePillLabel.text = isMuted ? "✕  MUTED" : "●  ON";
             });
-            muteBtnLabel = muteBtn.GetComponentInChildren<Text>();
 
-            // Graphics Quality Cycle (Low / Medium / High)
-            Button qualBtn = CreateMenuButton(col.transform, "QualityToggle", "Graphics Quality:  HIGH (Crisp SMAA)", bodyFont, PaperCard, InkPrimary, 38f, () =>
+            // 3. Graphics Quality 3-Way Segmented Selector (LOW | MEDIUM | HIGH)
+            CreateLabel(col.transform, "QualLbl", "Graphics Quality", bodyFont, 13, InkMuted, FontStyle.Bold, 18f);
+            GameObject qRow = new GameObject("QualitySegRow");
+            qRow.transform.SetParent(col.transform, false);
+            qRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
+            LayoutElement qLe = qRow.AddComponent<LayoutElement>(); qLe.minHeight = 36f; qLe.preferredHeight = 36f;
+            HorizontalLayoutGroup qH = qRow.AddComponent<HorizontalLayoutGroup>();
+            qH.spacing = 8f; qH.childControlWidth = true; qH.childForceExpandWidth = true; qH.childControlHeight = true; qH.childForceExpandHeight = true;
+
+            string[] qNames = { "LOW", "MEDIUM", "HIGH (SMAA)" };
+            for (int i = 0; i < 3; i++)
             {
-                SoundManager.Instance?.Play("ui_click", 0.55f);
-                ApplyGraphicsTier(graphicsTier + 1);
-            });
-            qualityBtnLabel = qualBtn.GetComponentInChildren<Text>();
+                int tier = i;
+                Button sb = CreateSegmentButton(qRow.transform, "QSeg_" + i, qNames[i], bodyFont, rounded, () =>
+                {
+                    SoundManager.Instance?.Play("ui_click", 0.55f);
+                    ApplyGraphicsTier(tier);
+                }, out qualitySegBgs[i], out qualitySegLabels[i]);
+            }
+            RefreshQualitySegments();
 
-            // Fullscreen / Windowed Toggle
-            Button fsBtn = CreateMenuButton(col.transform, "FullscreenToggle", Screen.fullScreen ? "Display Mode:  FULLSCREEN" : "Display Mode:  WINDOWED", bodyFont, PaperCard, InkPrimary, 38f, () =>
+            // 4. Display Mode 2-Way Segmented Selector (WINDOWED | FULLSCREEN)
+            CreateLabel(col.transform, "DispLbl", "Display Mode", bodyFont, 13, InkMuted, FontStyle.Bold, 18f);
+            GameObject dRow = new GameObject("DisplaySegRow");
+            dRow.transform.SetParent(col.transform, false);
+            dRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
+            LayoutElement dLe = dRow.AddComponent<LayoutElement>(); dLe.minHeight = 36f; dLe.preferredHeight = 36f;
+            HorizontalLayoutGroup dH = dRow.AddComponent<HorizontalLayoutGroup>();
+            dH.spacing = 8f; dH.childControlWidth = true; dH.childForceExpandWidth = true; dH.childControlHeight = true; dH.childForceExpandHeight = true;
+
+            string[] dNames = { "WINDOWED", "FULLSCREEN" };
+            for (int i = 0; i < 2; i++)
             {
-                SoundManager.Instance?.Play("ui_click", 0.55f);
-                Screen.fullScreen = !Screen.fullScreen;
-                if (fullscreenBtnLabel != null) fullscreenBtnLabel.text = Screen.fullScreen ? "Display Mode:  FULLSCREEN" : "Display Mode:  WINDOWED";
-            });
-            fullscreenBtnLabel = fsBtn.GetComponentInChildren<Text>();
+                bool wantFs = (i == 1);
+                CreateSegmentButton(dRow.transform, "DSeg_" + i, dNames[i], bodyFont, rounded, () =>
+                {
+                    SoundManager.Instance?.Play("ui_click", 0.55f);
+                    Screen.fullScreen = wantFs;
+                    RefreshDisplaySegments();
+                }, out displaySegBgs[i], out displaySegLabels[i]);
+            }
+            RefreshDisplaySegments();
 
-            CreateLabel(col.transform, "SNote", "Tip: Lower Graphics Quality to LOW or MEDIUM for smoother performance on laptops.", bodyFont, 12, InkMuted, FontStyle.Italic, 30f);
+            CreateLabel(col.transform, "SNote", "Tip: Lower Graphics Quality to LOW or MEDIUM for smoother performance on laptops.", bodyFont, 12, InkMuted, FontStyle.Italic, 26f);
 
             settingsCardObj = sCard;
             settingsCardObj.SetActive(false);
         }
 
-        private void BuildVolumeSlider(Transform parent)
+        private void BuildVolumeSlider(Transform parent, Sprite rounded)
         {
             GameObject sGo = new GameObject("VolSlider");
             sGo.transform.SetParent(parent, false);
-            sGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
-            LayoutElement le = sGo.AddComponent<LayoutElement>(); le.minHeight = 26f; le.preferredHeight = 26f;
+            sGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+            LayoutElement le = sGo.AddComponent<LayoutElement>(); le.minHeight = 24f; le.preferredHeight = 24f;
 
             GameObject bg = new GameObject("Bg"); bg.transform.SetParent(sGo.transform, false);
             RectTransform bgRt = bg.AddComponent<RectTransform>();
-            bgRt.anchorMin = new Vector2(0f, 0.3f); bgRt.anchorMax = new Vector2(1f, 0.7f); bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
-            bg.AddComponent<Image>().color = PaperCard;
+            bgRt.anchorMin = new Vector2(0f, 0.34f); bgRt.anchorMax = new Vector2(1f, 0.66f); bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+            Image bgImg = bg.AddComponent<Image>();
+            if (rounded != null) { bgImg.sprite = rounded; bgImg.type = Image.Type.Sliced; }
+            bgImg.color = PaperCard;
 
             GameObject fillArea = new GameObject("FillArea"); fillArea.transform.SetParent(sGo.transform, false);
             RectTransform faRt = fillArea.AddComponent<RectTransform>();
-            faRt.anchorMin = new Vector2(0f, 0.3f); faRt.anchorMax = new Vector2(1f, 0.7f); faRt.offsetMin = Vector2.zero; faRt.offsetMax = Vector2.zero;
+            faRt.anchorMin = new Vector2(0f, 0.34f); faRt.anchorMax = new Vector2(1f, 0.66f); faRt.offsetMin = Vector2.zero; faRt.offsetMax = Vector2.zero;
 
             GameObject fill = new GameObject("Fill"); fill.transform.SetParent(fillArea.transform, false);
             fill.AddComponent<RectTransform>();
-            fill.AddComponent<Image>().color = AccentSage;
+            Image fImg = fill.AddComponent<Image>();
+            if (rounded != null) { fImg.sprite = rounded; fImg.type = Image.Type.Sliced; }
+            fImg.color = AccentBurgundy;
 
             GameObject handleArea = new GameObject("HandleArea"); handleArea.transform.SetParent(sGo.transform, false);
-            SetFill(handleArea.AddComponent<RectTransform>(), 8, 0);
+            SetFill(handleArea.AddComponent<RectTransform>(), 9, 0);
 
             GameObject handle = new GameObject("Handle"); handle.transform.SetParent(handleArea.transform, false);
-            RectTransform hRt = handle.AddComponent<RectTransform>(); hRt.sizeDelta = new Vector2(18f, 24f);
-            Image hImg = handle.AddComponent<Image>(); hImg.color = AccentBurgundy;
+            RectTransform hRt = handle.AddComponent<RectTransform>(); hRt.sizeDelta = new Vector2(18f, 18f);
+            Image hImg = handle.AddComponent<Image>();
+            if (rounded != null) { hImg.sprite = rounded; hImg.type = Image.Type.Sliced; }
+            hImg.color = PaperCream;
+            Outline hOl = handle.AddComponent<Outline>(); hOl.effectColor = AccentBurgundy; hOl.effectDistance = new Vector2(2f, -2f);
 
             Slider sl = sGo.AddComponent<Slider>();
             sl.fillRect = fill.GetComponent<RectTransform>();
@@ -393,80 +531,214 @@ namespace HealthFiles
             sl.onValueChanged.AddListener(v =>
             {
                 AudioListener.volume = v;
-                if (volValueText != null) volValueText.text = $"Master Volume:  {Mathf.RoundToInt(v * 100f)}%";
+                if (volValueText != null) volValueText.text = $"Master Volume:   <color=#631F2C>{Mathf.RoundToInt(v * 100f)}%</color>";
             });
         }
 
-        private void BuildVisualControlsCard(Transform parent, Font headingFont, Font bodyFont, Font monoFont)
+        private void BuildVisualControlsCard(Transform parent, Font headingFont, Font bodyFont, Font monoFont, Sprite rounded, Sprite rowSprite, Sprite keySprite)
         {
             GameObject cCard = new GameObject("ControlsDossierCard");
             cCard.transform.SetParent(parent, false);
-            cCard.AddComponent<Image>().color = PaperBase;
-            Outline ol = cCard.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(2f, -2f);
+            Image cBg = cCard.AddComponent<Image>();
+            if (rowSprite != null) { cBg.sprite = rowSprite; cBg.type = Image.Type.Sliced; }
+            cBg.color = PaperCream;
+            Outline ol = cCard.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1.6f, -1.6f);
+            Shadow sh = cCard.AddComponent<Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.32f); sh.effectDistance = new Vector2(4f, -6f);
             RectTransform rt = cCard.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.43f, 0.16f); rt.anchorMax = new Vector2(0.93f, 0.84f);
+            rt.anchorMin = new Vector2(0.43f, 0.21f); rt.anchorMax = new Vector2(0.93f, 0.79f);
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+
+            VerticalLayoutGroup outerV = cCard.AddComponent<VerticalLayoutGroup>();
+            outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0f;
+            outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
+            outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
+
+            BuildRightCardRibbon(cCard.transform, "CONTROLS  ·  OFFICE KEYBINDINGS", monoFont, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                controlsCardObj.SetActive(false);
+                RefreshNavHighlights();
+            });
 
             GameObject col = new GameObject("ControlsCol");
             col.transform.SetParent(cCard.transform, false);
-            SetFill(col.AddComponent<RectTransform>(), 24, 20);
+            col.AddComponent<RectTransform>();
+            LayoutElement cColLe = col.AddComponent<LayoutElement>();
+            cColLe.flexibleHeight = 1f; cColLe.preferredHeight = 360f;
             VerticalLayoutGroup lay = col.AddComponent<VerticalLayoutGroup>();
-            lay.spacing = 10f;
+            lay.padding = new RectOffset(22, 22, 14, 14); lay.spacing = 8f;
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            CreateLabel(col.transform, "CHdr", "CONTROLS & KEYBINDINGS", headingFont, 21, AccentBurgundy, FontStyle.Bold, 30f);
+            // Category 1: Office Interaction
+            CreateLabel(col.transform, "Cat1", "OFFICE INTERACTION", monoFont, 11, AccentWineBtn, FontStyle.Bold, 16f);
+            AddKeycapRow(col.transform, "Free Look", "Gentle look-around inside Room 504", new[] { "MOUSE" }, bodyFont, monoFont, rowSprite, keySprite);
+            AddKeycapRow(col.transform, "Interact", "Phone, 3D Monitor, Books, Drawers & Board", new[] { "LMB" }, bodyFont, monoFont, rowSprite, keySprite);
 
-            AddKeycapRow(col.transform, new[] { "MOUSE" }, "Gentle free look-around inside the 3D office", bodyFont, monoFont);
-            AddKeycapRow(col.transform, new[] { "LMB" },   "Interact: Phone, 3D Monitor, Books, Drawers & Printer", bodyFont, monoFont);
-            AddKeycapRow(col.transform, new[] { "Q", "E" }, "Turn chair Left / Right around office stations", bodyFont, monoFont);
-            AddKeycapRow(col.transform, new[] { "◄", "►" }, "Arrow keys also turn between office stations", bodyFont, monoFont);
-            AddKeycapRow(col.transform, new[] { "ESC" },   "Step back to Desk / Open Pause & Options Menu", bodyFont, monoFont);
-            AddKeycapRow(col.transform, new[] { "1–6" },   "Quick-jump directly to Desk, PC, Cabinet, Shelf, Printer, Board", bodyFont, monoFont);
+            // Category 2: Navigation & Menu
+            CreateLabel(col.transform, "Cat2", "NAVIGATION & MENU", monoFont, 11, AccentWineBtn, FontStyle.Bold, 18f);
+            AddKeycapRow(col.transform, "Turn Chair Left / Right", "Rotate smoothly between office stations", new[] { "Q", "E", "/", "◄", "►" }, bodyFont, monoFont, rowSprite, keySprite);
+            AddKeycapRow(col.transform, "Desk & Pause Menu", "Step back to Desk or open Options", new[] { "ESC" }, bodyFont, monoFont, rowSprite, keySprite);
 
-            CreateLabel(col.transform, "CTip", "Golden Investigation Rule: Always verify SOURCE, EVIDENCE & CONTEXT!", bodyFont, 12, AccentOchre, FontStyle.BoldAndItalic, 24f);
+            // Golden Investigation Rule Footer Banner
+            GameObject ruleBox = new GameObject("GoldenRuleBox");
+            ruleBox.transform.SetParent(col.transform, false);
+            ruleBox.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 34f);
+            LayoutElement rbLe = ruleBox.AddComponent<LayoutElement>();
+            rbLe.minHeight = 34f; rbLe.preferredHeight = 34f; rbLe.flexibleHeight = 0f;
+            Image rbImg = ruleBox.AddComponent<Image>();
+            if (rowSprite != null) { rbImg.sprite = rowSprite; rbImg.type = Image.Type.Sliced; }
+            rbImg.color = new Color(0.937f, 0.894f, 0.808f, 1f);
+            Outline rbOl = ruleBox.AddComponent<Outline>(); rbOl.effectColor = GoldTrim; rbOl.effectDistance = new Vector2(1.2f, -1.2f);
+            Text tip = CreateLabel(ruleBox.transform, "CTip", "★  Golden Investigation Rule: Always verify <b>SOURCE</b>, <b>EVIDENCE</b> & <b>CONTEXT</b>", bodyFont, 12, AccentBurgundy, FontStyle.Normal, 30f);
+            tip.supportRichText = true;
+            tip.alignment = TextAnchor.MiddleCenter;
+            SetFill(tip.GetComponent<RectTransform>(), 10, 2);
 
             controlsCardObj = cCard;
             controlsCardObj.SetActive(false);
         }
 
-        private void AddKeycapRow(Transform parent, string[] keys, string description, Font bodyFont, Font monoFont)
+        private void BuildRightCardRibbon(Transform parent, string title, Font monoFont, UnityEngine.Events.UnityAction onClose)
         {
-            GameObject row = new GameObject("KeyRow");
-            row.transform.SetParent(parent, false);
-            row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 38f);
-            LayoutElement rle = row.AddComponent<LayoutElement>(); rle.minHeight = 38f; rle.preferredHeight = 38f;
-            row.AddComponent<Image>().color = PaperCard;
-            HorizontalLayoutGroup hl = row.AddComponent<HorizontalLayoutGroup>();
-            hl.padding = new RectOffset(10, 10, 5, 5); hl.spacing = 8f;
-            hl.childAlignment = TextAnchor.MiddleLeft;
-            hl.childControlWidth = false; hl.childForceExpandWidth = false;
-            hl.childControlHeight = true; hl.childForceExpandHeight = true;
+            GameObject rib = new GameObject("CardRibbon");
+            rib.transform.SetParent(parent, false);
+            rib.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 42f);
+            LayoutElement rLe = rib.AddComponent<LayoutElement>();
+            rLe.minHeight = 42f; rLe.preferredHeight = 42f; rLe.flexibleHeight = 0f;
+            rib.AddComponent<Image>().color = AccentBurgundy;
+            HorizontalLayoutGroup rh = rib.AddComponent<HorizontalLayoutGroup>();
+            rh.padding = new RectOffset(20, 12, 0, 0); rh.spacing = 8f;
+            rh.childAlignment = TextAnchor.MiddleLeft;
+            rh.childControlWidth = true; rh.childForceExpandWidth = false;
+            rh.childControlHeight = false; rh.childForceExpandHeight = false;
 
+            Text rTxt = CreateLabel(rib.transform, "RibTitle", title, monoFont, 13, PaperCream, FontStyle.Bold, 30f);
+            rTxt.GetComponent<LayoutElement>().flexibleWidth = 1f;
+
+            GameObject closeGo = new GameObject("CloseBtn");
+            closeGo.transform.SetParent(rib.transform, false);
+            closeGo.AddComponent<RectTransform>().sizeDelta = new Vector2(28f, 28f);
+            LayoutElement cLe = closeGo.AddComponent<LayoutElement>();
+            cLe.minWidth = 28f; cLe.preferredWidth = 28f; cLe.flexibleWidth = 0f;
+            cLe.minHeight = 28f; cLe.preferredHeight = 28f; cLe.flexibleHeight = 0f;
+            Image cImg = closeGo.AddComponent<Image>(); cImg.color = new Color(1f, 1f, 1f, 0.12f);
+            Button cBtn = closeGo.AddComponent<Button>(); cBtn.targetGraphic = cImg; cBtn.onClick.AddListener(onClose);
+            Text cTxt = CreateLabel(closeGo.transform, "X", "✕", monoFont, 14, new Color(0.95f, 0.80f, 0.48f, 1f), FontStyle.Bold, 26f);
+            cTxt.alignment = TextAnchor.MiddleCenter;
+            SetFill(cTxt.GetComponent<RectTransform>(), 0, 0);
+
+            GameObject rule = new GameObject("GoldRule");
+            rule.transform.SetParent(parent, false);
+            rule.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 2.5f);
+            LayoutElement gLe = rule.AddComponent<LayoutElement>();
+            gLe.minHeight = 2.5f; gLe.preferredHeight = 2.5f; gLe.flexibleHeight = 0f;
+            rule.AddComponent<Image>().color = GoldTrim;
+        }
+
+        private static Button CreateSegmentButton(Transform parent, string name, string label, Font font, Sprite rounded, UnityEngine.Events.UnityAction onClick, out Image bgImg, out Text txt)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 34f);
+            bgImg = go.AddComponent<Image>();
+            if (rounded != null) { bgImg.sprite = rounded; bgImg.type = Image.Type.Sliced; }
+            bgImg.color = PaperBase;
+            Outline ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.76f, 0.68f, 0.58f, 0.90f); ol.effectDistance = new Vector2(1f, -1f);
+            Button btn = go.AddComponent<Button>(); btn.targetGraphic = bgImg; btn.onClick.AddListener(onClick);
+            txt = CreateLabel(go.transform, "Lbl", label, font, 12, InkPrimary, FontStyle.Bold, 30f);
+            txt.alignment = TextAnchor.MiddleCenter;
+            SetFill(txt.GetComponent<RectTransform>(), 6, 2);
+            return btn;
+        }
+
+        private void AddKeycapRow(Transform parent, string title, string subtitle, string[] keys, Font bodyFont, Font monoFont, Sprite rowSprite, Sprite keySprite)
+        {
+            GameObject row = new GameObject("KeyRow_" + title);
+            row.transform.SetParent(parent, false);
+            row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 54f);
+            LayoutElement rle = row.AddComponent<LayoutElement>();
+            rle.minHeight = 54f; rle.preferredHeight = 54f; rle.flexibleHeight = 0f;
+            Image rowBg = row.AddComponent<Image>();
+            if (rowSprite != null) { rowBg.sprite = rowSprite; rowBg.type = Image.Type.Sliced; }
+            rowBg.color = new Color(0.935f, 0.900f, 0.835f, 1f);
+            Outline rowOl = row.AddComponent<Outline>(); rowOl.effectColor = new Color(0.76f, 0.69f, 0.58f, 0.95f); rowOl.effectDistance = new Vector2(1.2f, -1.2f);
+
+            HorizontalLayoutGroup hl = row.AddComponent<HorizontalLayoutGroup>();
+            hl.padding = new RectOffset(14, 14, 7, 7); hl.spacing = 6f;
+            hl.childAlignment = TextAnchor.MiddleLeft;
+            hl.childControlWidth = true; hl.childForceExpandWidth = false;
+            hl.childControlHeight = false; hl.childForceExpandHeight = false;
+
+            // Left: Title + Subtitle Stack
+            GameObject txtCol = new GameObject("TextCol");
+            txtCol.transform.SetParent(row.transform, false);
+            txtCol.AddComponent<RectTransform>().sizeDelta = new Vector2(200f, 40f);
+            LayoutElement tcLe = txtCol.AddComponent<LayoutElement>();
+            tcLe.flexibleWidth = 1f; tcLe.minHeight = 40f; tcLe.preferredHeight = 40f;
+            VerticalLayoutGroup tv = txtCol.AddComponent<VerticalLayoutGroup>();
+            tv.spacing = 1f; tv.childControlWidth = true; tv.childForceExpandWidth = true;
+            tv.childControlHeight = true; tv.childForceExpandHeight = false;
+
+            CreateLabel(txtCol.transform, "Title", title, bodyFont, 14, InkPrimary, FontStyle.Bold, 20f);
+            CreateLabel(txtCol.transform, "Sub", subtitle, bodyFont, 12, new Color(0.32f, 0.26f, 0.27f, 1f), FontStyle.Normal, 17f);
+
+            // Right: Crisp Square-Cornered 3D Tactile Keyboard Keycaps
             foreach (string k in keys)
             {
+                if (k == "/")
+                {
+                    Text slash = CreateLabel(row.transform, "Slash", "/", monoFont, 12, PaperBorder, FontStyle.Bold, 28f);
+                    LayoutElement sLe = slash.GetComponent<LayoutElement>();
+                    sLe.minWidth = 12f; sLe.preferredWidth = 12f; sLe.flexibleWidth = 0f;
+                    slash.alignment = TextAnchor.MiddleCenter;
+                    continue;
+                }
+
                 GameObject cap = new GameObject("Key_" + k);
                 cap.transform.SetParent(row.transform, false);
-                float w = Mathf.Max(34f, k.Length * 11f + 16f);
+                float w = Mathf.Max(28f, k.Length * 9f + 16f);
                 cap.AddComponent<RectTransform>().sizeDelta = new Vector2(w, 28f);
-                LayoutElement kle = cap.AddComponent<LayoutElement>(); kle.minWidth = w; kle.preferredWidth = w;
-                cap.AddComponent<Image>().color = KeycapBg;
-                Outline kol = cap.AddComponent<Outline>(); kol.effectColor = InkPrimary; kol.effectDistance = new Vector2(1.5f, -2f);
+                LayoutElement kle = cap.AddComponent<LayoutElement>();
+                kle.minWidth = w; kle.preferredWidth = w; kle.flexibleWidth = 0f;
+                kle.minHeight = 28f; kle.preferredHeight = 28f; kle.flexibleHeight = 0f;
+
+                Image capImg = cap.AddComponent<Image>();
+                if (keySprite != null) { capImg.sprite = keySprite; capImg.type = Image.Type.Sliced; }
+                capImg.color = PaperCream;
+                Outline kol = cap.AddComponent<Outline>(); kol.effectColor = AccentBurgundy; kol.effectDistance = new Vector2(1.4f, -1.4f);
+                Shadow ksh = cap.AddComponent<Shadow>(); ksh.effectColor = new Color(0.56f, 0.49f, 0.39f, 0.95f); ksh.effectDistance = new Vector2(0f, -2.5f);
 
                 GameObject kt = new GameObject("KT"); kt.transform.SetParent(cap.transform, false);
                 SetFill(kt.AddComponent<RectTransform>(), 2, 1);
                 Text t = kt.AddComponent<Text>();
                 t.font = monoFont; t.text = k; t.fontSize = 12; t.fontStyle = FontStyle.Bold;
-                t.color = InkPrimary; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
+                t.color = AccentBurgundy; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
             }
+        }
 
-            GameObject dGo = new GameObject("Desc");
-            dGo.transform.SetParent(row.transform, false);
-            dGo.AddComponent<RectTransform>().sizeDelta = new Vector2(360f, 28f);
-            LayoutElement dle = dGo.AddComponent<LayoutElement>(); dle.flexibleWidth = 1f;
-            Text dt = dGo.AddComponent<Text>();
-            dt.font = bodyFont; dt.text = description; dt.fontSize = 13;
-            dt.color = InkPrimary; dt.alignment = TextAnchor.MiddleLeft; dt.raycastTarget = false;
+        private static Sprite CreateSmallRadiusSprite(int radius)
+        {
+            const int size = 32;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color32[] pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int dx = x < radius ? radius - x : (x >= size - radius ? x - (size - 1 - radius) : 0);
+                    int dy = y < radius ? radius - y : (y >= size - radius ? y - (size - 1 - radius) : 0);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01(radius + 0.5f - dist);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            int b = radius + 2;
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
         }
 
         private static void SetFill(RectTransform rt, float px, float py)
@@ -489,15 +761,17 @@ namespace HealthFiles
             return t;
         }
 
-        private static Button CreateMenuButton(Transform parent, string name, string label, Font font, Color bg, Color txtCol, float height, UnityEngine.Events.UnityAction onClick)
+        private static Button CreateMenuButton(Transform parent, string name, string label, Font font, Sprite rounded, Color bg, Color txtCol, float height, UnityEngine.Events.UnityAction onClick)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, height);
             LayoutElement le = go.AddComponent<LayoutElement>();
             le.minHeight = height; le.preferredHeight = height;
-            Image img = go.AddComponent<Image>(); img.color = bg;
-            Outline ol = go.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1f, -1f);
+            Image img = go.AddComponent<Image>();
+            if (rounded != null) { img.sprite = rounded; img.type = Image.Type.Sliced; }
+            img.color = bg;
+            Outline ol = go.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1.2f, -1.2f);
             Button btn = go.AddComponent<Button>(); btn.targetGraphic = img; btn.onClick.AddListener(onClick);
 
             GameObject tGo = new GameObject("Label");

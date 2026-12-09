@@ -1674,61 +1674,97 @@ namespace HealthFiles
             scrim.color = new Color(1f, 1f, 1f, 0.32f);
             scrim.raycastTarget = false;
 
-            // Bright Warm Parchment + Şarap/Bordo Dialogue Card (unified with all other dialogue cards!)
-            GameObject card = new GameObject("MeetingContent");
-            card.transform.SetParent(meetingBarRoot.transform, false);
-            RectTransform cRt = card.AddComponent<RectTransform>();
+            // Concept #1: Floating Wine+Gold Nameplate Tab + Warm Ivory Editorial Dialogue Card (sleek 1340px width!)
+            GameObject shell = new GameObject("MeetingContent");
+            shell.transform.SetParent(meetingBarRoot.transform, false);
+            RectTransform cRt = shell.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0f); cRt.anchorMax = new Vector2(0.5f, 0f);
             cRt.pivot = new Vector2(0.5f, 0f);
-            cRt.anchoredPosition = new Vector2(0f, 16f);
-            cRt.sizeDelta = new Vector2(1540f, 368f);
+            cRt.anchoredPosition = new Vector2(0f, 18f);
+            cRt.sizeDelta = new Vector2(1340f, 344f);
 
-            Image cardBg = card.AddComponent<Image>();
-            if (rounded != null) { cardBg.sprite = rounded; cardBg.type = Image.Type.Sliced; }
-            cardBg.color = PaperBase;
-            Shadow cardSh = card.AddComponent<Shadow>();
-            cardSh.effectColor = new Color(0f, 0f, 0f, 0.34f); cardSh.effectDistance = new Vector2(0f, -6f);
-            Outline cardOl = card.AddComponent<Outline>();
-            cardOl.effectColor = PaperBorder; cardOl.effectDistance = new Vector2(1.5f, -1.5f);
+            VerticalLayoutGroup shellV = shell.AddComponent<VerticalLayoutGroup>();
+            shellV.padding = new RectOffset(0, 0, 0, 0); shellV.spacing = 0f;
+            shellV.childControlWidth = true; shellV.childForceExpandWidth = true;
+            shellV.childControlHeight = true; shellV.childForceExpandHeight = false;
 
-            VerticalLayoutGroup outerV = card.AddComponent<VerticalLayoutGroup>();
-            outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0;
-            outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
-            outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
-
-            // 1. Warm Şarap/Bordo Speaker Header Ribbon
-            GameObject ribbon = new GameObject("MeetingRibbon");
-            ribbon.transform.SetParent(card.transform, false);
-            ribbon.AddComponent<RectTransform>();
-            ribbon.AddComponent<LayoutElement>().preferredHeight = 44f;
-            ribbon.AddComponent<Image>().color = wineRibbon;
-            HorizontalLayoutGroup rh = ribbon.AddComponent<HorizontalLayoutGroup>();
-            rh.padding = new RectOffset(28, 28, 4, 4); rh.spacing = 12;
+            // 1. Floating Top Row: Left Wine+Gold Speaker Nameplate Tab | Right Step/Room Badge
+            GameObject topTabRow = new GameObject("MeetingNameplateRow");
+            topTabRow.transform.SetParent(shell.transform, false);
+            topTabRow.AddComponent<RectTransform>();
+            LayoutElement trLe = topTabRow.AddComponent<LayoutElement>();
+            trLe.minHeight = 40f; trLe.preferredHeight = 40f; trLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup rh = topTabRow.AddComponent<HorizontalLayoutGroup>();
+            rh.padding = new RectOffset(18, 18, 0, 0); rh.spacing = 12;
+            rh.childAlignment = TextAnchor.LowerLeft;
             rh.childControlWidth = true; rh.childControlHeight = true;
             rh.childForceExpandWidth = false; rh.childForceExpandHeight = true;
 
-            Text spk = MakeText(ribbon.transform, headingFont, 17, FontStyle.Bold, new Color(0.98f, 0.95f, 0.90f, 1f), TextAnchor.MiddleLeft, 34f);
-            spk.text = "DIRECTOR ELENA FERRETTI   <size=13><color=#E8CFD4>·  MDHA DIRECTOR</color></size>";
-            spk.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            // Left Protruding Wine+Gold Nameplate Tab
+            GameObject nameTab = new GameObject("SpeakerNameplate");
+            nameTab.transform.SetParent(topTabRow.transform, false);
+            nameTab.AddComponent<RectTransform>();
+            LayoutElement ntLe = nameTab.AddComponent<LayoutElement>();
+            ntLe.minWidth = 480f; ntLe.preferredWidth = 500f; ntLe.flexibleWidth = 0f;
+            Image ntBg = nameTab.AddComponent<Image>();
+            if (rounded != null) { ntBg.sprite = rounded; ntBg.type = Image.Type.Sliced; }
+            ntBg.color = wineRibbon;
+            Outline ntOl = nameTab.AddComponent<Outline>();
+            ntOl.effectColor = GoldTrim; ntOl.effectDistance = new Vector2(1.5f, -1.5f);
 
-            meetingBadgeText = MakeText(ribbon.transform, monoFont, 13, FontStyle.Bold, new Color(0.95f, 0.90f, 0.85f, 0.96f), TextAnchor.MiddleRight, 34f);
-            meetingBadgeText.GetComponent<LayoutElement>().preferredWidth = 540f;
+            Text spk = MakeText(nameTab.transform, headingFont, 16, FontStyle.Bold, new Color(0.98f, 0.95f, 0.90f, 1f), TextAnchor.MiddleLeft, 36f);
+            spk.text = "DIRECTOR ELENA FERRETTI   <size=12><color=#E8CFD4>·  MDHA DIRECTOR</color></size>";
+            RectTransform spkRt = spk.GetComponent<RectTransform>();
+            spkRt.anchorMin = Vector2.zero; spkRt.anchorMax = Vector2.one;
+            spkRt.offsetMin = new Vector2(20f, 2f); spkRt.offsetMax = new Vector2(-16f, -2f);
 
-            MakeRule(card.transform, GoldTrim, 2.5f);
+            // Flexible spacer between left nameplate and right badge
+            GameObject tabSpacer = new GameObject("TabSpacer");
+            tabSpacer.transform.SetParent(topTabRow.transform, false);
+            tabSpacer.AddComponent<RectTransform>();
+            tabSpacer.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            // Inner padded warm parchment body
-            GameObject content = new GameObject("MeetingBody");
-            content.transform.SetParent(card.transform, false);
-            content.AddComponent<RectTransform>();
-            content.AddComponent<LayoutElement>().flexibleHeight = 1f;
-            VerticalLayoutGroup v = content.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(32, 32, 16, 18); v.spacing = 12;
+            // Right Compact Wine-Espresso Progress/Room Pill
+            GameObject stepPill = new GameObject("StepPill");
+            stepPill.transform.SetParent(topTabRow.transform, false);
+            stepPill.AddComponent<RectTransform>();
+            LayoutElement spLe = stepPill.AddComponent<LayoutElement>();
+            spLe.minWidth = 420f; spLe.preferredWidth = 480f; spLe.flexibleWidth = 0f;
+            Image spBg = stepPill.AddComponent<Image>();
+            if (rounded != null) { spBg.sprite = rounded; spBg.type = Image.Type.Sliced; }
+            spBg.color = new Color(0.18f, 0.09f, 0.12f, 0.92f);
+            Outline spOl = stepPill.AddComponent<Outline>();
+            spOl.effectColor = new Color(0.76f, 0.60f, 0.28f, 0.65f); spOl.effectDistance = new Vector2(1.2f, -1.2f);
+
+            meetingBadgeText = MakeText(stepPill.transform, monoFont, 13, FontStyle.Bold, new Color(0.96f, 0.88f, 0.72f, 0.98f), TextAnchor.MiddleCenter, 34f);
+            RectTransform mbRt = meetingBadgeText.GetComponent<RectTransform>();
+            mbRt.anchorMin = Vector2.zero; mbRt.anchorMax = Vector2.one;
+            mbRt.offsetMin = new Vector2(14f, 2f); mbRt.offsetMax = new Vector2(-14f, -2f);
+
+            // Main Warm Ivory Editorial Dialogue Card framed in Antique Gold
+            GameObject card = new GameObject("MeetingBodyCard");
+            card.transform.SetParent(shell.transform, false);
+            card.AddComponent<RectTransform>();
+            LayoutElement cardLe = card.AddComponent<LayoutElement>();
+            cardLe.flexibleHeight = 1f; cardLe.preferredHeight = 304f;
+            Image cardBg = card.AddComponent<Image>();
+            if (rounded != null) { cardBg.sprite = rounded; cardBg.type = Image.Type.Sliced; }
+            cardBg.color = new Color(0.969f, 0.945f, 0.894f, 0.985f); // Warm Editorial Ivory (#F7F1E4)
+            Shadow cardSh = card.AddComponent<Shadow>();
+            cardSh.effectColor = new Color(0f, 0f, 0f, 0.38f); cardSh.effectDistance = new Vector2(0f, -6f);
+            Outline cardOl = card.AddComponent<Outline>();
+            cardOl.effectColor = GoldTrim; cardOl.effectDistance = new Vector2(2f, -2f);
+
+            VerticalLayoutGroup v = card.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(30, 30, 18, 18); v.spacing = 12;
             v.childControlWidth = true; v.childForceExpandWidth = true;
             v.childControlHeight = true; v.childForceExpandHeight = false;
 
-            // 2. Crisp High-Contrast Dialogue Text on Warm Parchment
+            Transform content = card.transform;
+
+            // 2. Crisp High-Contrast Dialogue Text with Editorial Wine Left Accent Bar
             GameObject speechBox = new GameObject("SpeechBox");
-            speechBox.transform.SetParent(content.transform, false);
+            speechBox.transform.SetParent(content, false);
             speechBox.AddComponent<RectTransform>();
             meetingSpeechRowLe = speechBox.AddComponent<LayoutElement>();
             meetingSpeechRowLe.preferredHeight = 138f;
@@ -1740,18 +1776,30 @@ namespace HealthFiles
             skipBtn.transition = Selectable.Transition.None;
             skipBtn.onClick.AddListener(() => StopTypewriter(revealFull: true));
 
+            // 3.5px Wine Left Editorial Accent Bar alongside Ferretti's speech
+            GameObject qAccent = new GameObject("SpeechLeftAccent");
+            qAccent.transform.SetParent(speechBox.transform, false);
+            RectTransform qaRt = qAccent.AddComponent<RectTransform>();
+            qaRt.anchorMin = new Vector2(0f, 0.08f); qaRt.anchorMax = new Vector2(0f, 0.94f);
+            qaRt.offsetMin = Vector2.zero; qaRt.offsetMax = new Vector2(3.5f, 0f);
+            Image qaImg = qAccent.AddComponent<Image>();
+            qaImg.color = wineRibbon; qaImg.raycastTarget = false;
+
             meetingSpeechText = MakeText(speechBox.transform, uiFont, 22, FontStyle.Normal, warmInk, TextAnchor.UpperLeft, 138f);
             meetingSpeechText.lineSpacing = 1.30f;
             RectTransform msRt = meetingSpeechText.GetComponent<RectTransform>();
             msRt.anchorMin = Vector2.zero; msRt.anchorMax = Vector2.one;
-            msRt.offsetMin = new Vector2(2f, 18f); msRt.offsetMax = new Vector2(-2f, -2f);
+            msRt.offsetMin = new Vector2(18f, 16f); msRt.offsetMax = new Vector2(-4f, -2f);
 
-            meetingSkipHint = MakeText(speechBox.transform, uiFont, 12, FontStyle.Italic, new Color(0.42f, 0.32f, 0.34f, 0.85f), TextAnchor.LowerRight, 18f);
+            meetingSkipHint = MakeText(speechBox.transform, uiFont, 12, FontStyle.Italic, new Color(0.45f, 0.34f, 0.36f, 0.85f), TextAnchor.LowerRight, 18f);
             meetingSkipHint.text = "Click to reveal »";
             RectTransform mshRt = meetingSkipHint.GetComponent<RectTransform>();
             mshRt.anchorMin = Vector2.zero; mshRt.anchorMax = Vector2.one;
             mshRt.offsetMin = new Vector2(4f, 0f); mshRt.offsetMax = new Vector2(-4f, 0f);
             meetingSkipHint.gameObject.SetActive(false);
+
+            // Subtle warm gold hairline above choices / footer
+            MakeRule(content, new Color(0.76f, 0.60f, 0.28f, 0.45f), 1.5f);
 
             // 3. Bright Warm Ivory Choice Cards
             meetingChoicesRow = new GameObject("MeetingChoicesRow");
@@ -1834,22 +1882,23 @@ namespace HealthFiles
             }
             meetingChoicesRow.SetActive(false);
 
-            // 4. Balanced Footer Row: Left Context/DHLI Stat Strip | Right Single-Line Action Button
+            // 4. Balanced Footer Row: Left Context/DHLI Stat Strip | Right Sleek Action Button
             GameObject btnRow = new GameObject("ContinueRow");
             btnRow.transform.SetParent(content.transform, false);
             btnRow.AddComponent<RectTransform>();
-            btnRow.AddComponent<LayoutElement>().preferredHeight = 58f;
+            LayoutElement brLe = btnRow.AddComponent<LayoutElement>();
+            brLe.minHeight = 46f; brLe.preferredHeight = 46f; brLe.flexibleHeight = 0f;
             HorizontalLayoutGroup bh = btnRow.AddComponent<HorizontalLayoutGroup>();
             bh.spacing = 20;
             bh.childAlignment = TextAnchor.MiddleLeft;
             bh.childControlWidth = true; bh.childForceExpandWidth = false;
-            bh.childControlHeight = true; bh.childForceExpandHeight = true;
+            bh.childControlHeight = false; bh.childForceExpandHeight = false;
 
             GameObject leftFoot = new GameObject("FooterLeft");
             leftFoot.transform.SetParent(btnRow.transform, false);
-            leftFoot.AddComponent<RectTransform>();
+            leftFoot.AddComponent<RectTransform>().sizeDelta = new Vector2(600f, 44f);
             LayoutElement lfLe = leftFoot.AddComponent<LayoutElement>();
-            lfLe.flexibleWidth = 1f; lfLe.minWidth = 0f;
+            lfLe.flexibleWidth = 1f; lfLe.minWidth = 0f; lfLe.minHeight = 44f; lfLe.preferredHeight = 44f;
 
             meetingFooterInfoText = MakeText(leftFoot.transform, uiFont, 15, FontStyle.Normal, new Color(0.26f, 0.20f, 0.21f, 0.95f), TextAnchor.MiddleLeft, 48f);
             RectTransform fiRt = meetingFooterInfoText.GetComponent<RectTransform>();
@@ -1909,7 +1958,7 @@ namespace HealthFiles
             }
             meetingStatsStripObj.SetActive(false);
 
-            meetingContinueBtn = MakeButton(btnRow.transform, uiFont, rounded, "CONTINUE  →", wineBtn, new Color(0.98f, 0.96f, 0.92f, 1f), 50f, () =>
+            meetingContinueBtn = MakeButton(btnRow.transform, uiFont, rounded, "CONTINUE  →", wineBtn, new Color(0.98f, 0.96f, 0.92f, 1f), 42f, () =>
             {
                 if (typewriterRoutine != null)
                 {
@@ -1918,10 +1967,15 @@ namespace HealthFiles
                 }
                 meetingContinueAction?.Invoke();
             });
+            meetingContinueBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(336f, 42f);
             LayoutElement mcLe = meetingContinueBtn.GetComponent<LayoutElement>();
-            mcLe.minWidth = 450f; mcLe.preferredWidth = 460f; mcLe.flexibleWidth = 0f;
-            AddBorder(meetingContinueBtn.gameObject, new Color(0.76f, 0.60f, 0.28f, 0.65f));
+            mcLe.minWidth = 320f; mcLe.preferredWidth = 336f; mcLe.flexibleWidth = 0f;
+            mcLe.minHeight = 42f; mcLe.preferredHeight = 42f; mcLe.flexibleHeight = 0f;
+            AddBorder(meetingContinueBtn.gameObject, new Color(0.76f, 0.60f, 0.28f, 0.72f));
+            Shadow mcSh = meetingContinueBtn.gameObject.AddComponent<Shadow>();
+            mcSh.effectColor = new Color(0f, 0f, 0f, 0.20f); mcSh.effectDistance = new Vector2(0f, -2.5f);
             meetingContinueBtnLabel = meetingContinueBtn.GetComponentInChildren<Text>();
+            if (meetingContinueBtnLabel != null) meetingContinueBtnLabel.fontSize = 14;
 
             meetingBarRoot.SetActive(false);
         }

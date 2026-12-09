@@ -553,32 +553,33 @@ namespace HealthFiles
             torsoGo.transform.localRotation = Quaternion.Euler(3.5f, 0f, 0f);
             torsoPivot = torsoGo.transform;
 
-            // Original tailored charcoal blazer + crisp V-neck ivory blouse + clean lapels (zero z-fighting)
+            // Option A: Clean tailored charcoal blazer + smooth V-neck ivory blouse + crisp lapels + delicate gold necklace (zero collar gap/z-fighting)
             Mesh blazerMesh = BuildTailoredBlazerTorsoMesh();
             CreateMeshPart(torsoPivot, "TailoredBlazer", blazerMesh, Vector3.zero, Quaternion.identity, matBlazer);
 
             Mesh blouseMesh = BuildOriginalCleanBlouseVMesh();
             CreateMeshPart(torsoPivot, "IvoryBlouseFront", blouseMesh, Vector3.zero, Quaternion.identity, matBlouse);
 
-            Mesh collarL = BuildSlimFlatWedge(0.036f, 0.056f, 0.008f);
-            CreateMeshPart(torsoPivot, "ShirtCollarL", collarL, new Vector3(-0.044f, 0.448f, 0.058f), Quaternion.Euler(10f,  24f, -15f), matBlouse);
-            CreateMeshPart(torsoPivot, "ShirtCollarR", collarL, new Vector3( 0.044f, 0.448f, 0.058f), Quaternion.Euler(10f, -24f,  15f), matBlouse);
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "ShirtCollarBack", new Vector3(0f, 0.452f, 0.004f), new Vector3(0.104f, 0.020f, 0.096f), Quaternion.identity, matBlouse);
+            // Crisp symmetrical notched blazer lapels framing the ivory V cleanly
+            Mesh lapelMesh = BuildSlimFlatWedge(0.038f, 0.225f, 0.009f);
+            CreateMeshPart(torsoPivot, "LapelL", lapelMesh, new Vector3(-0.058f, 0.348f, 0.116f), Quaternion.Euler(-13f,  18f, -15f), matLapel);
+            CreateMeshPart(torsoPivot, "LapelR", lapelMesh, new Vector3( 0.058f, 0.348f, 0.116f), Quaternion.Euler(-13f, -18f,  15f), matLapel);
 
-            Mesh lapelMesh = BuildSlimFlatWedge(0.040f, 0.215f, 0.008f);
-            CreateMeshPart(torsoPivot, "LapelL", lapelMesh, new Vector3(-0.058f, 0.342f, 0.123f), Quaternion.Euler(-11f,  20f, -16f), matLapel);
-            CreateMeshPart(torsoPivot, "LapelR", lapelMesh, new Vector3( 0.058f, 0.342f, 0.123f), Quaternion.Euler(-11f, -20f,  16f), matLapel);
+            // Delicate gold necklace resting cleanly at the collarbone
+            CreatePart(torsoPivot, PrimitiveType.Sphere, "NecklacePendant", new Vector3(0f, 0.422f, 0.095f), new Vector3(0.009f, 0.009f, 0.006f), Quaternion.identity, matGold);
+            CreatePart(torsoPivot, PrimitiveType.Cylinder, "NecklaceChainL", new Vector3(-0.022f, 0.436f, 0.084f), new Vector3(0.0024f, 0.026f, 0.0024f), Quaternion.Euler(24f, 18f, 52f), matGold);
+            CreatePart(torsoPivot, PrimitiveType.Cylinder, "NecklaceChainR", new Vector3( 0.022f, 0.436f, 0.084f), new Vector3(0.0024f, 0.026f, 0.0024f), Quaternion.Euler(24f, -18f, -52f), matGold);
 
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinRim",  new Vector3(0.068f, 0.368f, 0.130f), new Vector3(0.014f, 0.003f, 0.014f), Quaternion.Euler(78f, 0f, 0f), matGold);
-            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinCore", new Vector3(0.068f, 0.368f, 0.132f), new Vector3(0.008f, 0.003f, 0.008f), Quaternion.Euler(78f, 0f, 0f), matBurgundy);
+            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinRim",  new Vector3(0.068f, 0.368f, 0.128f), new Vector3(0.014f, 0.003f, 0.014f), Quaternion.Euler(78f, 0f, 0f), matGold);
+            CreatePart(torsoPivot, PrimitiveType.Cylinder, "MdhaPinCore", new Vector3(0.068f, 0.368f, 0.130f), new Vector3(0.008f, 0.003f, 0.008f), Quaternion.Euler(78f, 0f, 0f), matBurgundy);
 
             // === 3. SLIM TAILORED ARMS & HANDS (ZERO BULKY BICEPS!) ===
-            Mesh upperArmMesh = BuildLoftedTubeMesh(0.255f, 0.044f, 0.036f, 16);
-            Mesh forearmMesh  = BuildLoftedTubeMesh(0.235f, 0.035f, 0.026f, 16);
+            Mesh upperArmMesh = BuildLoftedTubeMesh(0.255f, 0.042f, 0.035f, 16);
+            Mesh forearmMesh  = BuildLoftedTubeMesh(0.235f, 0.034f, 0.026f, 16);
             Mesh handMesh     = BuildStylizedHandMesh();
 
-            leftArmPivot  = CreateTailoredArm(torsoPivot, "LeftArm",  -0.172f, upperArmMesh, forearmMesh, handMesh, matBlazer, matBlouse, matSkin, out leftForearmPivot);
-            rightArmPivot = CreateTailoredArm(torsoPivot, "RightArm",  0.172f, upperArmMesh, forearmMesh, handMesh, matBlazer, matBlouse, matSkin, out rightForearmPivot);
+            leftArmPivot  = CreateTailoredArm(torsoPivot, "LeftArm",  -0.160f, upperArmMesh, forearmMesh, handMesh, matBlazer, matBlouse, matSkin, out leftForearmPivot);
+            rightArmPivot = CreateTailoredArm(torsoPivot, "RightArm",  0.160f, upperArmMesh, forearmMesh, handMesh, matBlazer, matBlouse, matSkin, out rightForearmPivot);
 
             // Graceful seated executive pose resting near the dossier on the table
             leftArmSeatedRot      = Quaternion.Euler(-16f,  10f, -8f);
@@ -622,10 +623,10 @@ namespace HealthFiles
             // === 5. CONFERENCE TABLE PROPS & SOFT BALANCED STUDIO LIGHTING ===
             BuildConferenceTableProps(extParent, matGold, matBurgundy);
 
-            // Soft, balanced natural lighting (never blows out skin highlights!)
-            AddStudioLight(characterRoot, "FerrettiKeyLight",  new Vector3(-0.55f, 1.56f, 1.45f), new Color(1.00f, 0.96f, 0.91f), 0.56f, 4.2f);
-            AddStudioLight(characterRoot, "FerrettiFillLight", new Vector3( 0.65f, 1.38f, 1.38f), new Color(0.95f, 0.96f, 1.00f), 0.30f, 4.0f);
-            AddStudioLight(characterRoot, "FerrettiRimLight",  new Vector3( 0.05f, 1.80f, -0.52f), new Color(1.00f, 0.94f, 0.84f), 0.38f, 3.2f);
+            // Soft, balanced natural lighting (no blown-out white forehead hotspot!)
+            AddStudioLight(characterRoot, "FerrettiKeyLight",  new Vector3(-0.55f, 1.56f, 1.45f), new Color(1.00f, 0.96f, 0.91f), 0.40f, 4.2f);
+            AddStudioLight(characterRoot, "FerrettiFillLight", new Vector3( 0.65f, 1.38f, 1.38f), new Color(0.96f, 0.96f, 0.99f), 0.34f, 4.0f);
+            AddStudioLight(characterRoot, "FerrettiRimLight",  new Vector3( 0.05f, 1.80f, -0.52f), new Color(1.00f, 0.94f, 0.84f), 0.32f, 3.2f);
         }
 
         private static void AddStudioLight(Transform parent, string name, Vector3 localPos, Color col, float intensity, float range)
@@ -662,10 +663,10 @@ namespace HealthFiles
         {
             GameObject shGo = new GameObject($"{name}_ShoulderPivot");
             shGo.transform.SetParent(torso, false);
-            shGo.transform.localPosition = new Vector3(xOffset, 0.375f, 0.002f);
+            shGo.transform.localPosition = new Vector3(xOffset, 0.362f, 0.002f);
 
-            // Subtle smooth shoulder cap matching sleeve radius (0.045m, flush with tailored blazer shoulder — NOT a giant ball!)
-            CreatePart(shGo.transform, PrimitiveType.Sphere, $"{name}_Cap", Vector3.zero, new Vector3(0.088f, 0.086f, 0.090f), Quaternion.identity, matBlazer);
+            // Natural sloped shoulder cap flush with tailored blazer (ZERO puffy shoulder-pad spheres!)
+            CreatePart(shGo.transform, PrimitiveType.Sphere, $"{name}_Cap", new Vector3(0f, -0.004f, 0f), new Vector3(0.072f, 0.056f, 0.076f), Quaternion.identity, matBlazer);
             CreateMeshPart(shGo.transform, $"{name}_Upper", upperMesh, Vector3.zero, Quaternion.identity, matBlazer);
 
             GameObject elGo = new GameObject($"{name}_ElbowPivot");
@@ -769,19 +770,20 @@ namespace HealthFiles
 
         private static Mesh BuildOriginalCleanBlouseVMesh()
         {
+            // Smooth V-neck ivory blouse rising cleanly to collarbone/neck base (zero horizontal dark bar!)
             Mesh m = new Mesh { name = "BlouseVInsetMesh" };
             Vector3[] verts =
             {
-                new Vector3( 0.000f, 0.215f, 0.120f),
-                new Vector3(-0.044f, 0.310f, 0.126f),
-                new Vector3( 0.000f, 0.310f, 0.129f),
-                new Vector3( 0.044f, 0.310f, 0.126f),
-                new Vector3(-0.056f, 0.385f, 0.107f),
-                new Vector3( 0.000f, 0.385f, 0.111f),
-                new Vector3( 0.056f, 0.385f, 0.107f),
-                new Vector3(-0.052f, 0.448f, 0.066f),
-                new Vector3( 0.000f, 0.444f, 0.072f),
-                new Vector3( 0.052f, 0.448f, 0.066f)
+                new Vector3( 0.000f, 0.210f, 0.122f),
+                new Vector3(-0.040f, 0.305f, 0.129f),
+                new Vector3( 0.000f, 0.305f, 0.132f),
+                new Vector3( 0.040f, 0.305f, 0.129f),
+                new Vector3(-0.050f, 0.385f, 0.111f),
+                new Vector3( 0.000f, 0.385f, 0.115f),
+                new Vector3( 0.050f, 0.385f, 0.111f),
+                new Vector3(-0.046f, 0.456f, 0.068f),
+                new Vector3( 0.000f, 0.452f, 0.074f),
+                new Vector3( 0.046f, 0.456f, 0.068f)
             };
             int[] tris =
             {
@@ -1557,7 +1559,7 @@ namespace HealthFiles
             GameObject frameObj = GameObject.Find("Across_ScreenFrame");
             if (frameObj != null)
             {
-                frameObj.transform.localScale = new Vector3(3.48f, 1.48f, 0.045f);
+                frameObj.transform.localScale = new Vector3(3.22f, 1.82f, 0.045f);
                 Renderer fr = frameObj.GetComponent<Renderer>();
                 if (fr != null) fr.sharedMaterial = MakeMat(new Color(0.36f, 0.29f, 0.23f), 0.20f, 0.12f); // warm architectural walnut-bronze frame
             }
@@ -1565,7 +1567,7 @@ namespace HealthFiles
             GameObject faceObj = GameObject.Find("Across_ScreenFace");
             if (faceObj != null)
             {
-                faceObj.transform.localScale = new Vector3(3.38f, 1.38f, 0.02f);
+                faceObj.transform.localScale = new Vector3(3.12f, 1.755f, 0.02f); // exact 16:9 matching 1344x756 relief map!
                 Renderer sr = faceObj.GetComponent<Renderer>();
                 if (sr != null)
                 {
@@ -1612,15 +1614,28 @@ namespace HealthFiles
                 }
             }
 
-            // 3. Keep the real sculpted 3D office plant (Across_Plant) & assign exact per-slot materials:
-            //    slot 0 = warm matte ivory ceramic pot, slot 1 = rich dark soil/stems, slot 2 = lush natural ficus green leaves!
+            // 3. Give all 3D office/corridor ficus plants (Across_Plant + hallway plants) natural ivory ceramic pot + soil + ficus green leaves!
+            Material matPot    = MakeMat(new Color(0.83f, 0.78f, 0.71f), 0.22f, 0.02f); // warm matte ivory-stone ceramic
+            Material matSoil   = MakeMat(new Color(0.24f, 0.18f, 0.14f), 0.08f, 0.00f); // rich dark espresso soil/wood
+            Material matLeaves = MakeMat(new Color(0.19f, 0.36f, 0.21f), 0.18f, 0.00f); // lush botanical ficus green
+            foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (r == null) continue;
+                string n = r.gameObject.name;
+                string pn = r.transform.parent != null ? r.transform.parent.name : "";
+                if (n.IndexOf("Plant", System.StringComparison.OrdinalIgnoreCase) < 0 &&
+                    pn.IndexOf("Plant", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                Material[] mats = r.sharedMaterials;
+                if (mats == null || mats.Length < 3) continue;
+                mats[0] = matPot;
+                mats[1] = matSoil;
+                mats[2] = matLeaves;
+                r.sharedMaterials = mats;
+            }
             GameObject realPlant = GameObject.Find("Across_Plant");
             if (realPlant != null)
             {
                 realPlant.SetActive(true);
-                Material matPot    = MakeMat(new Color(0.83f, 0.78f, 0.71f), 0.22f, 0.02f); // warm matte ivory-stone ceramic
-                Material matSoil   = MakeMat(new Color(0.24f, 0.18f, 0.14f), 0.08f, 0.00f); // rich dark espresso soil/wood
-                Material matLeaves = MakeMat(new Color(0.19f, 0.36f, 0.21f), 0.18f, 0.00f); // lush botanical ficus green
                 foreach (Renderer r in realPlant.GetComponentsInChildren<Renderer>(true))
                 {
                     Material[] mats = r.sharedMaterials;
@@ -1635,6 +1650,34 @@ namespace HealthFiles
                         for (int i = 0; i < mats.Length; i++) mats[i] = i == 0 ? matPot : matLeaves;
                     }
                     r.sharedMaterials = mats;
+                }
+            }
+
+            // 4. Replace loud red body on the hallway vending machine (vendingMachine_body) with sleek matte warm charcoal-taupe
+            GameObject vm = GameObject.Find("Corr_VendingMachine");
+            if (vm != null)
+            {
+                Material matCabinet = MakeMat(new Color(0.24f, 0.22f, 0.23f), 0.22f, 0.10f); // sleek warm charcoal-taupe cabinet
+                foreach (Renderer r in vm.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    string rn = r.gameObject.name.ToLowerInvariant();
+                    if (!rn.Contains("body") && !rn.Contains("flap")) continue;
+                    Material[] mats = r.sharedMaterials;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        Material m = mats[i];
+                        if (m == null) continue;
+                        string mn = m.name.ToLowerInvariant();
+                        bool isGlass = mn.Contains("glass") || mn.Contains("transp") || m.renderQueue >= 2900;
+                        if (!isGlass)
+                        {
+                            mats[i] = matCabinet;
+                            changed = true;
+                        }
+                    }
+                    if (changed) r.sharedMaterials = mats;
                 }
             }
         }
