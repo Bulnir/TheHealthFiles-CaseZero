@@ -1684,6 +1684,186 @@ namespace HealthFiles
             // 5. Upgrade corridor door plaques (Room 505 & Room 504) from flat blue-gray to architectural Walnut Wood + Brass Strip (#3)
             PolishArchitecturalDoorPlaque("AcrossDoor_Plaque", "AcrossDoor_PlaqueText", "MEETING ROOM", "505");
             PolishArchitecturalDoorPlaque("DoorPlaque",        "DoorPlaqueText",        "INVESTIGATION OFFICE", "504");
+
+            // 6. Replace CornerPlantRight next to the Bookshelf in Room 504 with a cozy sculpted December Pine Tree!
+            BuildCozyDecemberTreeNextToBookshelf();
+        }
+
+        private static void BuildCozyDecemberTreeNextToBookshelf()
+        {
+            if (GameObject.Find("CozyDecemberTree_504") != null) return;
+
+            GameObject oldPlant = GameObject.Find("CornerPlantRight");
+            Vector3 treePos = new Vector3(2.68f, 0f, 2.95f);
+            Transform parentTf = null;
+            if (oldPlant != null)
+            {
+                treePos = oldPlant.transform.position;
+                parentTf = oldPlant.transform.parent;
+                oldPlant.SetActive(false);
+            }
+
+            GameObject root = new GameObject("CozyDecemberTree_504");
+            if (parentTf != null) root.transform.SetParent(parentTf, false);
+            root.transform.position = treePos;
+            // Face the topper bow gently toward the room center / Desk & Bookshelf camera
+            root.transform.rotation = Quaternion.Euler(0f, -135f, 0f);
+
+            Material matPot      = MakeMat(new Color(0.26f, 0.19f, 0.15f), 0.20f, 0.04f); // sleek matte warm walnut-bronze planter
+            Material matPotRim   = MakeMat(new Color(0.76f, 0.60f, 0.28f), 0.48f, 0.50f); // subtle brushed brass collar rim
+            Material matTrunk    = MakeMat(new Color(0.24f, 0.16f, 0.10f), 0.08f, 0.00f);
+            Material matPineDark = MakeMat(new Color(0.12f, 0.24f, 0.14f), 0.06f, 0.00f); // deep Nordic pine
+            Material matPineMid  = MakeMat(new Color(0.16f, 0.30f, 0.18f), 0.08f, 0.00f); // lush winter spruce
+            Material matPineTip  = MakeMat(new Color(0.19f, 0.34f, 0.21f), 0.08f, 0.00f);
+            Material matWineBow  = MakeMat(new Color(0.45f, 0.09f, 0.14f), 0.16f, 0.04f); // velvety deep burgundy ribbon
+            Material matBaubleW  = MakeMat(new Color(0.50f, 0.08f, 0.13f), 0.72f, 0.30f); // wine bauble
+            Material matBaubleG  = MakeMat(new Color(0.86f, 0.72f, 0.40f), 0.78f, 0.55f); // champagne gold bauble
+            Material matBaubleI  = MakeMat(new Color(0.95f, 0.91f, 0.84f), 0.65f, 0.12f); // warm pearl bauble
+
+            // Warm cozy colored fairy light materials (gold, ruby, amber, emerald, soft ice-blue — balanced gentle glow!)
+            Color[] bulbColors =
+            {
+                new Color(1.00f, 0.84f, 0.40f), // warm gold
+                new Color(0.96f, 0.30f, 0.36f), // cozy ruby red
+                new Color(1.00f, 0.62f, 0.26f), // warm amber
+                new Color(0.32f, 0.86f, 0.56f), // soft emerald
+                new Color(0.46f, 0.76f, 1.00f)  // soft winter blue
+            };
+            Material[] fairyMats = new Material[bulbColors.Length];
+            for (int c = 0; c < bulbColors.Length; c++)
+            {
+                Material fm = MakeMat(bulbColors[c], 0.85f, 0.00f);
+                fm.EnableKeyword("_EMISSION");
+                if (fm.HasProperty("_EmissionColor")) fm.SetColor("_EmissionColor", bulbColors[c] * 1.35f);
+                fairyMats[c] = fm;
+            }
+
+            // 1. Sleek Compact Matte Walnut-Bronze Planter Pot with Brushed Brass Rim (NO bulky white pot!)
+            CreatePart(root.transform, PrimitiveType.Cylinder, "TreePot",    new Vector3(0f, 0.105f, 0f), new Vector3(0.185f, 0.105f, 0.185f), Quaternion.identity, matPot);
+            CreatePart(root.transform, PrimitiveType.Cylinder, "TreePotRim", new Vector3(0f, 0.212f, 0f), new Vector3(0.196f, 0.011f, 0.196f), Quaternion.identity, matPotRim);
+            CreatePart(root.transform, PrimitiveType.Cylinder, "TreeTrunk",  new Vector3(0f, 0.74f, 0f), new Vector3(0.052f, 0.54f, 0.052f), Quaternion.identity, matTrunk);
+
+            // 2. 5 Airier, Slimmer Nordic Pine Tiers (spaced cleanly so the silhouette breathes — NOT overly dense!)
+            (float yBase, float height, float radBot, float radTop, int branches, float rotY)[] tiers =
+            {
+                (0.36f, 0.24f, 0.36f, 0.10f, 10,  0f),
+                (0.58f, 0.23f, 0.30f, 0.085f, 9, 20f),
+                (0.79f, 0.22f, 0.24f, 0.07f,  9, 40f),
+                (0.99f, 0.20f, 0.18f, 0.05f,  8, 15f),
+                (1.17f, 0.19f, 0.12f, 0.01f,  7, 32f)
+            };
+
+            for (int t = 0; t < tiers.Length; t++)
+            {
+                var tr = tiers[t];
+                Mesh boughMesh = BuildPineBoughTierMesh(tr.height, tr.radBot, tr.radTop, tr.branches, 100 + t * 17);
+                Material tierMat = t < 2 ? matPineDark : (t < 4 ? matPineMid : matPineTip);
+                CreateMeshPart(root.transform, $"PineTier_{t}", boughMesh, new Vector3(0f, tr.yBase, 0f), Quaternion.Euler(0f, tr.rotY, 0f), tierMat);
+            }
+
+            // 3. Tasteful Sparse Baubles (wine, champagne gold, pearl — airy and uncluttered)
+            var rng = new System.Random(202612);
+            Material[] baubleMats = { matBaubleW, matBaubleG, matBaubleI, matBaubleG, matBaubleW };
+            int baubleIdx = 0;
+            for (int t = 0; t < tiers.Length - 1; t++)
+            {
+                var tr = tiers[t];
+                int count = Mathf.Max(2, 5 - t);
+                for (int b = 0; b < count; b++)
+                {
+                    float ang = (b / (float)count) * Mathf.PI * 2f + t * 0.75f + (float)(rng.NextDouble() - 0.5) * 0.20f;
+                    float y = tr.yBase + tr.height * (0.16f + (float)rng.NextDouble() * 0.36f);
+                    float rLerp = Mathf.Lerp(tr.radBot, tr.radTop, (y - tr.yBase) / tr.height);
+                    float r = rLerp * 0.94f;
+                    float sz = 0.036f + (float)rng.NextDouble() * 0.012f;
+                    CreatePart(root.transform, PrimitiveType.Sphere, $"Bauble_{t}_{b}",
+                        new Vector3(Mathf.Cos(ang) * r, y, Mathf.Sin(ang) * r),
+                        new Vector3(sz, sz, sz), Quaternion.identity, baubleMats[baubleIdx++ % baubleMats.Length]);
+                }
+            }
+
+            // 4. Spiral Warm Colored Fairy Lights (30 balanced jewel-tone bulbs — zero blinding white hotspots!)
+            const int lightCount = 30;
+            for (int i = 0; i < lightCount; i++)
+            {
+                float u = i / (float)(lightCount - 1);
+                float y = Mathf.Lerp(0.38f, 1.30f, u);
+                float r = Mathf.Lerp(0.35f, 0.06f, u) * 0.96f;
+                float ang = u * Mathf.PI * 2f * 4.4f;
+                CreatePart(root.transform, PrimitiveType.Sphere, $"FairyBulb_{i}",
+                    new Vector3(Mathf.Cos(ang) * r, y, Mathf.Sin(ang) * r),
+                    new Vector3(0.017f, 0.017f, 0.017f), Quaternion.identity, fairyMats[i % fairyMats.Length]);
+            }
+
+            // 5. Refined Slim Velvet Burgundy Topper Bow
+            GameObject bowRoot = new GameObject("VelvetTopperBow");
+            bowRoot.transform.SetParent(root.transform, false);
+            bowRoot.transform.localPosition = new Vector3(0f, 1.36f, 0f);
+            CreatePart(bowRoot.transform, PrimitiveType.Sphere, "BowKnot",  Vector3.zero,                     new Vector3(0.034f, 0.032f, 0.030f), Quaternion.identity, matWineBow);
+            CreatePart(bowRoot.transform, PrimitiveType.Cube,   "BowLoopL", new Vector3(-0.048f, 0.018f, 0f), new Vector3(0.078f, 0.044f, 0.016f), Quaternion.Euler(0f, 0f,  18f), matWineBow);
+            CreatePart(bowRoot.transform, PrimitiveType.Cube,   "BowLoopR", new Vector3( 0.048f, 0.018f, 0f), new Vector3(0.078f, 0.044f, 0.016f), Quaternion.Euler(0f, 0f, -18f), matWineBow);
+            CreatePart(bowRoot.transform, PrimitiveType.Cube,   "BowTailL", new Vector3(-0.022f,-0.058f, 0.010f), new Vector3(0.022f, 0.115f, 0.007f), Quaternion.Euler(6f, 0f, -14f), matWineBow);
+            CreatePart(bowRoot.transform, PrimitiveType.Cube,   "BowTailR", new Vector3( 0.022f,-0.058f, 0.010f), new Vector3(0.022f, 0.115f, 0.007f), Quaternion.Euler(6f, 0f,  14f), matWineBow);
+
+            // 6. Gentle Warm Ambient Light placed OUTSIDE the branches (ZERO green hotspots on the pine tiers!)
+            AddStudioLight(root.transform, "DecemberTreeWarmGlow", new Vector3(0f, 0.90f, 0.55f), new Color(1.00f, 0.86f, 0.62f), 0.24f, 2.2f);
+        }
+
+        private static void BuildWrappedGiftBox(Transform parent, string name, Vector3 pos, Vector3 size, float yaw, Material boxMat, Material ribbonMat)
+        {
+            GameObject g = new GameObject(name);
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = pos;
+            g.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            CreatePart(g.transform, PrimitiveType.Cube, "Box",  Vector3.zero, size, Quaternion.identity, boxMat);
+            CreatePart(g.transform, PrimitiveType.Cube, "RibX", Vector3.zero, new Vector3(size.x + 0.006f, size.y + 0.006f, 0.022f), Quaternion.identity, ribbonMat);
+            CreatePart(g.transform, PrimitiveType.Cube, "RibZ", Vector3.zero, new Vector3(0.022f, size.y + 0.006f, size.z + 0.006f), Quaternion.identity, ribbonMat);
+        }
+
+        private static Mesh BuildPineBoughTierMesh(float height, float radBottom, float radTop, int branchCount, int seed)
+        {
+            // Organic fluted star-cone with drooping serrated pine bough tips (looks lush & natural!)
+            int segs = branchCount * 2;
+            var rng = new System.Random(seed);
+            Vector3[] verts = new Vector3[(segs + 1) * 2 + 2];
+            int bottomCenter = (segs + 1) * 2;
+            int topCenter    = bottomCenter + 1;
+
+            for (int i = 0; i <= segs; i++)
+            {
+                float ang = (i % segs) / (float)segs * Mathf.PI * 2f;
+                bool isTip = (i % 2 == 0);
+                float jitter = 0.92f + (float)rng.NextDouble() * 0.16f;
+                float rB = radBottom * (isTip ? 1.08f * jitter : 0.72f);
+                float droopY = isTip ? -0.028f : 0.012f;
+                float rT = radTop * (isTip ? 1.05f : 0.85f);
+
+                verts[i]            = new Vector3(Mathf.Cos(ang) * rB, droopY, Mathf.Sin(ang) * rB);
+                verts[segs + 1 + i] = new Vector3(Mathf.Cos(ang) * rT, height, Mathf.Sin(ang) * rT);
+            }
+            verts[bottomCenter] = new Vector3(0f, 0.02f, 0f);
+            verts[topCenter]    = new Vector3(0f, height + 0.015f, 0f);
+
+            var tris = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < segs; i++)
+            {
+                int b0 = i, b1 = i + 1;
+                int t0 = segs + 1 + i, t1 = segs + 1 + i + 1;
+                // Outer pine bough slopes
+                tris.Add(b0); tris.Add(t0); tris.Add(t1);
+                tris.Add(b0); tris.Add(t1); tris.Add(b1);
+                // Underside bough shadow cap
+                tris.Add(bottomCenter); tris.Add(b0); tris.Add(b1);
+                // Top cap
+                tris.Add(topCenter); tris.Add(t1); tris.Add(t0);
+            }
+
+            Mesh m = new Mesh { name = "PineBoughTierMesh" };
+            m.vertices = verts;
+            m.triangles = tris.ToArray();
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
         }
 
         private static void PolishArchitecturalDoorPlaque(string plaqueName, string textName, string roomTitle, string roomNum)
