@@ -1680,6 +1680,58 @@ namespace HealthFiles
                     if (changed) r.sharedMaterials = mats;
                 }
             }
+
+            // 5. Upgrade corridor door plaques (Room 505 & Room 504) from flat blue-gray to architectural Walnut Wood + Brass Strip (#3)
+            PolishArchitecturalDoorPlaque("AcrossDoor_Plaque", "AcrossDoor_PlaqueText", "MEETING ROOM", "505");
+            PolishArchitecturalDoorPlaque("DoorPlaque",        "DoorPlaqueText",        "INVESTIGATION OFFICE", "504");
+        }
+
+        private static void PolishArchitecturalDoorPlaque(string plaqueName, string textName, string roomTitle, string roomNum)
+        {
+            GameObject plaque = GameObject.Find(plaqueName);
+            if (plaque != null)
+            {
+                Renderer pr = plaque.GetComponent<Renderer>();
+                if (pr != null)
+                {
+                    // Warm dark walnut architectural wood plaque (zero red overload, harmonizes with frames!)
+                    pr.sharedMaterial = MakeMat(new Color(0.20f, 0.14f, 0.10f), 0.24f, 0.04f);
+                }
+
+                // Add thin brushed brass trim strip along the left edge of the walnut plaque (if not already added)
+                if (plaque.transform.Find("BrassAccentBar") == null)
+                {
+                    GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    bar.name = "BrassAccentBar";
+                    bar.transform.SetParent(plaque.transform, false);
+                    bar.transform.localPosition = new Vector3(-0.44f, 0f, -0.58f);
+                    bar.transform.localScale = new Vector3(0.032f, 0.72f, 0.22f);
+                    Destroy(bar.GetComponent<Collider>());
+                    Renderer br = bar.GetComponent<Renderer>();
+                    if (br != null) br.sharedMaterial = MakeMat(new Color(0.76f, 0.60f, 0.28f), 0.50f, 0.55f);
+                }
+            }
+
+            GameObject txtObj = GameObject.Find(textName);
+            if (txtObj != null)
+            {
+                UnityEngine.UI.Text uiTxt = txtObj.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                if (uiTxt != null)
+                {
+                    Font serif = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Cambria", "Times New Roman" }, 24);
+                    if (serif != null) uiTxt.font = serif;
+                    uiTxt.supportRichText = true;
+                    uiTxt.alignment = TextAnchor.MiddleLeft;
+                    uiTxt.lineSpacing = 1.18f;
+                    uiTxt.text = $"<color=#F5EFE2><b>{roomTitle}</b></color>   <color=#E8C985><b>{roomNum}</b></color>\n<size=14><color=#BFA995>MEDORA HEALTH AUTHORITY</color></size>";
+                    RectTransform rt = uiTxt.GetComponent<RectTransform>();
+                    if (rt != null)
+                    {
+                        rt.offsetMin = new Vector2(26f, 4f);
+                        rt.offsetMax = new Vector2(-12f, -4f);
+                    }
+                }
+            }
         }
 
         private static void BuildDesignerOfficePlant(Transform parent, Vector3 worldPos)

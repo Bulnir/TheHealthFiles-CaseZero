@@ -308,12 +308,13 @@ namespace HealthFiles
             if (supTex != null && briefingPortrait != null) briefingPortrait.texture = supTex;
 
             var sb = new StringBuilder();
-            sb.AppendLine("<b><color=#631F2C>TODAY'S OBJECTIVES (ADDED TO HUD):</color></b>");
+            sb.AppendLine("<b><color=#631F2C>TODAY'S OBJECTIVES</color></b>");
+            sb.AppendLine();
             if (dayGoals != null)
             {
                 for (int i = 0; i < dayGoals.Length; i++)
                 {
-                    sb.AppendLine($"  <color=#631F2C><b>▸</b></color>  {dayGoals[i].label}");
+                    sb.AppendLine($"<b><color=#631F2C>[{i + 1:00}]</color></b>   {dayGoals[i].label}");
                 }
             }
             briefingGoalsText.text = sb.ToString().TrimEnd();
@@ -685,114 +686,172 @@ namespace HealthFiles
 
         private void BuildBriefingPanel(Transform parent, Sprite rounded)
         {
-            briefingPanel = CreateParchmentShell(parent, "MorningBriefingPanel", 1000f, 640f, rounded, PaperBase, PaperBorder, out _);
+            Color warmInk   = new Color(0.11f, 0.08f, 0.09f, 1f);
+            Color warmCream = new Color(0.980f, 0.965f, 0.933f, 1f);
+
+            briefingPanel = CreateParchmentShell(parent, "MorningBriefingPanel", 1080f, 650f, rounded, PaperBase, PaperBorder, out _);
 
             VerticalLayoutGroup outerV = briefingPanel.AddComponent<VerticalLayoutGroup>();
             outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0;
             outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
             outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
 
-            // Burgundy Meeting Room Header Strip
+            // Fixed 46px Wine Meeting Room Header Strip
             GameObject topStrip = new GameObject("BriefingRibbon");
             topStrip.transform.SetParent(briefingPanel.transform, false);
             topStrip.AddComponent<RectTransform>();
-            topStrip.AddComponent<LayoutElement>().preferredHeight = 46f;
+            LayoutElement tsLe = topStrip.AddComponent<LayoutElement>();
+            tsLe.minHeight = 46f; tsLe.preferredHeight = 46f; tsLe.flexibleHeight = 0f;
             topStrip.AddComponent<Image>().color = AccentBurgundy;
-            briefingDayBadge = MakeText(topStrip.transform, monoFont, 15, FontStyle.Bold, PaperWhite, TextAnchor.MiddleLeft, 44f);
-            RectTransform bdbRt = briefingDayBadge.GetComponent<RectTransform>();
-            bdbRt.anchorMin = Vector2.zero; bdbRt.anchorMax = Vector2.one;
-            bdbRt.offsetMin = new Vector2(28f, 4f); bdbRt.offsetMax = new Vector2(-28f, -4f);
+            HorizontalLayoutGroup tsH = topStrip.AddComponent<HorizontalLayoutGroup>();
+            tsH.padding = new RectOffset(28, 28, 4, 4); tsH.spacing = 12;
+            tsH.childControlWidth = true; tsH.childControlHeight = true;
+            tsH.childForceExpandWidth = false; tsH.childForceExpandHeight = true;
 
-            MakeRule(briefingPanel.transform, GoldTrim, 3f);
+            briefingDayBadge = MakeText(topStrip.transform, monoFont, 15, FontStyle.Bold, warmCream, TextAnchor.MiddleLeft, 36f);
+            briefingDayBadge.GetComponent<LayoutElement>().flexibleWidth = 1f;
+
+            Text mbTag = MakeText(topStrip.transform, monoFont, 12, FontStyle.Bold, new Color(0.95f, 0.80f, 0.48f, 1f), TextAnchor.MiddleRight, 36f);
+            mbTag.text = "MORNING BRIEFING";
+            LayoutElement mbtLe = mbTag.GetComponent<LayoutElement>();
+            mbtLe.minWidth = 160f; mbtLe.preferredWidth = 170f; mbtLe.flexibleWidth = 0f;
+
+            MakeRule(briefingPanel.transform, GoldTrim, 2.5f);
 
             GameObject content = new GameObject("BriefingContent");
             content.transform.SetParent(briefingPanel.transform, false);
             content.AddComponent<RectTransform>();
             LayoutElement cLe = content.AddComponent<LayoutElement>();
-            cLe.flexibleHeight = 1f; cLe.preferredHeight = 580f;
+            cLe.flexibleHeight = 1f; cLe.preferredHeight = 590f;
             VerticalLayoutGroup v = content.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(34, 34, 20, 22); v.spacing = 14;
+            v.padding = new RectOffset(30, 30, 18, 18); v.spacing = 14;
             v.childControlWidth = true; v.childForceExpandWidth = true;
             v.childControlHeight = true; v.childForceExpandHeight = false;
 
-            briefingHeaderText = MakeText(content.transform, headingFont, 28, FontStyle.Bold, InkPrimary, TextAnchor.MiddleLeft, 38f);
+            briefingHeaderText = MakeText(content.transform, headingFont, 26, FontStyle.Bold, warmInk, TextAnchor.MiddleLeft, 36f);
+            briefingHeaderText.GetComponent<LayoutElement>().flexibleHeight = 0f;
             MakeRule(content.transform, PaperBorder, 1.5f);
 
-            // Speaker Portrait + Quote Box Row
-            GameObject topRow = new GameObject("BriefingTopRow");
-            topRow.transform.SetParent(content.transform, false);
-            topRow.AddComponent<RectTransform>();
-            topRow.AddComponent<LayoutElement>().preferredHeight = 205f;
-            HorizontalLayoutGroup th = topRow.AddComponent<HorizontalLayoutGroup>();
-            th.spacing = 20; th.childControlWidth = true; th.childControlHeight = true;
-            th.childForceExpandWidth = false; th.childForceExpandHeight = true;
+            // 2 Spacious Side-by-Side Columns: Left = Ferretti Portrait + Quote | Right = Numbered Objectives Checklist
+            GameObject splitRow = new GameObject("BriefingColumns");
+            splitRow.transform.SetParent(content.transform, false);
+            splitRow.AddComponent<RectTransform>();
+            LayoutElement srLe = splitRow.AddComponent<LayoutElement>();
+            srLe.flexibleHeight = 1f; srLe.preferredHeight = 432f;
+            HorizontalLayoutGroup sh = splitRow.AddComponent<HorizontalLayoutGroup>();
+            sh.spacing = 20; sh.childControlWidth = true; sh.childControlHeight = true;
+            sh.childForceExpandWidth = true; sh.childForceExpandHeight = true;
+
+            // LEFT COLUMN: Crisp Ivory Director Briefing Card
+            GameObject leftCol = new GameObject("QuoteBox");
+            leftCol.transform.SetParent(splitRow.transform, false);
+            leftCol.AddComponent<RectTransform>();
+            leftCol.AddComponent<LayoutElement>().flexibleWidth = 0.49f;
+            Image qBg = leftCol.AddComponent<Image>();
+            if (rounded != null) { qBg.sprite = rounded; qBg.type = Image.Type.Sliced; }
+            qBg.color = warmCream;
+            AddBorder(leftCol, PaperBorder);
+            Shadow qSh = leftCol.AddComponent<Shadow>();
+            qSh.effectColor = new Color(0f, 0f, 0f, 0.12f); qSh.effectDistance = new Vector2(2f, -3f);
+
+            VerticalLayoutGroup lv = leftCol.AddComponent<VerticalLayoutGroup>();
+            lv.padding = new RectOffset(22, 22, 18, 18); lv.spacing = 12;
+            lv.childControlWidth = true; lv.childForceExpandWidth = true;
+            lv.childControlHeight = true; lv.childForceExpandHeight = false;
+
+            // Compact 1:1 Square Portrait + Speaker Title Row
+            GameObject spkRow = new GameObject("SpeakerRow");
+            spkRow.transform.SetParent(leftCol.transform, false);
+            spkRow.AddComponent<RectTransform>();
+            LayoutElement spkRowLe = spkRow.AddComponent<LayoutElement>();
+            spkRowLe.minHeight = 96f; spkRowLe.preferredHeight = 96f; spkRowLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup spkH = spkRow.AddComponent<HorizontalLayoutGroup>();
+            spkH.spacing = 16; spkH.childAlignment = TextAnchor.MiddleLeft;
+            spkH.childControlWidth = true; spkH.childControlHeight = false;
+            spkH.childForceExpandWidth = false; spkH.childForceExpandHeight = false;
 
             GameObject pWrap = new GameObject("FerrettiPortraitWrap");
-            pWrap.transform.SetParent(topRow.transform, false);
-            pWrap.AddComponent<RectTransform>();
+            pWrap.transform.SetParent(spkRow.transform, false);
+            pWrap.AddComponent<RectTransform>().sizeDelta = new Vector2(92f, 92f);
             LayoutElement pwLe = pWrap.AddComponent<LayoutElement>();
-            pwLe.preferredWidth = 190f; pwLe.minWidth = 190f; pwLe.flexibleWidth = 0f;
+            pwLe.minWidth = 92f; pwLe.preferredWidth = 92f; pwLe.flexibleWidth = 0f;
+            pwLe.minHeight = 92f; pwLe.preferredHeight = 92f; pwLe.flexibleHeight = 0f;
             pWrap.AddComponent<Image>().color = PaperWhite;
             AddBorder(pWrap, PaperBorder);
-            Shadow pSh = pWrap.AddComponent<Shadow>();
-            pSh.effectColor = new Color(0f, 0f, 0f, 0.16f); pSh.effectDistance = new Vector2(2f, -3f);
 
             GameObject pr = new GameObject("Portrait");
             pr.transform.SetParent(pWrap.transform, false);
             RectTransform prRt = pr.AddComponent<RectTransform>();
             prRt.anchorMin = Vector2.zero; prRt.anchorMax = Vector2.one;
-            prRt.offsetMin = new Vector2(6f, 6f); prRt.offsetMax = new Vector2(-6f, -6f);
+            prRt.offsetMin = new Vector2(4f, 4f); prRt.offsetMax = new Vector2(-4f, -4f);
             briefingPortrait = pr.AddComponent<RawImage>();
             AspectRatioFitter bArf = pr.AddComponent<AspectRatioFitter>();
             bArf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             bArf.aspectRatio = 1f;
 
-            GameObject qBox = new GameObject("QuoteBox");
-            qBox.transform.SetParent(topRow.transform, false);
-            qBox.AddComponent<RectTransform>();
-            qBox.AddComponent<LayoutElement>().flexibleWidth = 1f;
-            Image qBg = qBox.AddComponent<Image>();
-            if (rounded != null) { qBg.sprite = rounded; qBg.type = Image.Type.Sliced; }
-            qBg.color = PaperWhite;
-            AddBorder(qBox, PaperBorder);
-            VerticalLayoutGroup qv = qBox.AddComponent<VerticalLayoutGroup>();
-            qv.padding = new RectOffset(22, 22, 14, 14); qv.spacing = 8;
-            qv.childControlWidth = true; qv.childForceExpandWidth = true;
-            qv.childControlHeight = true; qv.childForceExpandHeight = false;
+            briefingSpeakerText = MakeText(spkRow.transform, monoFont, 13, FontStyle.Bold, AccentBurgundy, TextAnchor.MiddleLeft, 64f);
+            briefingSpeakerText.lineSpacing = 1.3f;
+            briefingSpeakerText.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
-            Color warmInk = new Color(0.11f, 0.08f, 0.09f, 1f);
-            briefingSpeakerText = MakeText(qBox.transform, monoFont, 14, FontStyle.Bold, AccentBurgundy, TextAnchor.MiddleLeft, 22f);
-            MakeRule(qBox.transform, new Color(0.76f, 0.60f, 0.28f, 0.45f), 1.2f);
-            briefingQuoteText = MakeText(qBox.transform, uiFont, 19, FontStyle.Normal, warmInk, TextAnchor.UpperLeft, 142f);
-            briefingQuoteText.lineSpacing = 1.24f;
+            MakeRule(leftCol.transform, new Color(0.76f, 0.60f, 0.28f, 0.50f), 1.5f);
 
-            // Inset Crisp Ivory Daily Objectives Box with Wine Left Accent
-            GameObject gBox = new GameObject("GoalsBox");
-            gBox.transform.SetParent(content.transform, false);
-            gBox.AddComponent<RectTransform>();
-            LayoutElement gLe = gBox.AddComponent<LayoutElement>();
-            gLe.preferredHeight = 184f; gLe.flexibleHeight = 1f;
-            Image gBg = gBox.AddComponent<Image>();
+            briefingQuoteText = MakeText(leftCol.transform, uiFont, 17, FontStyle.Normal, warmInk, TextAnchor.UpperLeft, 280f);
+            briefingQuoteText.lineSpacing = 1.28f;
+            briefingQuoteText.GetComponent<LayoutElement>().flexibleHeight = 1f;
+
+            // RIGHT COLUMN: Numbered Objectives Checklist Card with Wine Top Stripe
+            GameObject rightCol = new GameObject("GoalsBox");
+            rightCol.transform.SetParent(splitRow.transform, false);
+            rightCol.AddComponent<RectTransform>();
+            rightCol.AddComponent<LayoutElement>().flexibleWidth = 0.51f;
+            Image gBg = rightCol.AddComponent<Image>();
             if (rounded != null) { gBg.sprite = rounded; gBg.type = Image.Type.Sliced; }
             gBg.color = PaperWhite;
-            AddBorder(gBox, PaperBorder);
+            AddBorder(rightCol, PaperBorder);
+            Shadow gSh = rightCol.AddComponent<Shadow>();
+            gSh.effectColor = new Color(0f, 0f, 0f, 0.12f); gSh.effectDistance = new Vector2(2f, -3f);
 
-            GameObject gAccent = new GameObject("GoalsLeftAccent");
-            gAccent.transform.SetParent(gBox.transform, false);
-            RectTransform gaRt = gAccent.AddComponent<RectTransform>();
-            gaRt.anchorMin = new Vector2(0f, 0.08f); gaRt.anchorMax = new Vector2(0f, 0.92f);
-            gaRt.offsetMin = Vector2.zero; gaRt.offsetMax = new Vector2(5f, 0f);
-            Image gaImg = gAccent.AddComponent<Image>();
-            gaImg.color = AccentBurgundy; gaImg.raycastTarget = false;
-            gAccent.AddComponent<LayoutElement>().ignoreLayout = true;
+            VerticalLayoutGroup rv = rightCol.AddComponent<VerticalLayoutGroup>();
+            rv.padding = new RectOffset(0, 0, 0, 0); rv.spacing = 0;
+            rv.childControlWidth = true; rv.childForceExpandWidth = true;
+            rv.childControlHeight = true; rv.childForceExpandHeight = false;
 
-            VerticalLayoutGroup gv = gBox.AddComponent<VerticalLayoutGroup>();
-            gv.padding = new RectOffset(24, 22, 14, 14);
-            gv.childControlWidth = true; gv.childControlHeight = true;
-            briefingGoalsText = MakeText(gBox.transform, uiFont, 17, FontStyle.Normal, warmInk, TextAnchor.UpperLeft, 152f);
-            briefingGoalsText.lineSpacing = 1.28f;
+            MakeRule(rightCol.transform, AccentBurgundy, 4f);
 
-            briefingStartBtn = MakeButton(content.transform, uiFont, rounded, "START SHIFT  →", AccentSage, PaperWhite, 52f, () =>
+            GameObject gInner = new GameObject("GoalsInner");
+            gInner.transform.SetParent(rightCol.transform, false);
+            gInner.AddComponent<RectTransform>();
+            gInner.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            VerticalLayoutGroup gv = gInner.AddComponent<VerticalLayoutGroup>();
+            gv.padding = new RectOffset(22, 22, 16, 14); gv.spacing = 10;
+            gv.childControlWidth = true; gv.childForceExpandWidth = true;
+            gv.childControlHeight = true; gv.childForceExpandHeight = false;
+
+            briefingGoalsText = MakeText(gInner.transform, uiFont, 16, FontStyle.Normal, warmInk, TextAnchor.UpperLeft, 330f);
+            briefingGoalsText.lineSpacing = 1.38f;
+            briefingGoalsText.GetComponent<LayoutElement>().flexibleHeight = 1f;
+
+            MakeRule(gInner.transform, new Color(0.76f, 0.68f, 0.58f, 0.75f), 1f);
+            Text hudNote = MakeText(gInner.transform, monoFont, 11, FontStyle.Bold, new Color(0.42f, 0.34f, 0.35f, 1f), TextAnchor.MiddleLeft, 20f);
+            hudNote.text = "●  Added automatically to your HUD tracker";
+            hudNote.GetComponent<LayoutElement>().flexibleHeight = 0f;
+
+            // Balanced Footer Row: Left Shift Hours | Right Sleek Wine CTA Button
+            GameObject footRow = new GameObject("BriefingFooter");
+            footRow.transform.SetParent(content.transform, false);
+            footRow.AddComponent<RectTransform>();
+            LayoutElement frLe = footRow.AddComponent<LayoutElement>();
+            frLe.minHeight = 46f; frLe.preferredHeight = 46f; frLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup fh = footRow.AddComponent<HorizontalLayoutGroup>();
+            fh.spacing = 16; fh.childAlignment = TextAnchor.MiddleLeft;
+            fh.childControlWidth = true; fh.childForceExpandWidth = false;
+            fh.childControlHeight = false; fh.childForceExpandHeight = false;
+
+            Text shiftHrs = MakeText(footRow.transform, monoFont, 13, FontStyle.Bold, new Color(0.36f, 0.28f, 0.30f, 1f), TextAnchor.MiddleLeft, 36f);
+            shiftHrs.text = "SHIFT HOURS:  09:00 – 17:00  ·  MDHA ROOM 504";
+            shiftHrs.GetComponent<LayoutElement>().flexibleWidth = 1f;
+
+            briefingStartBtn = MakeButton(footRow.transform, uiFont, rounded, "START SHIFT  →", AccentSage, warmCream, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.65f);
                 Action cb = currentPrimaryCallback;
@@ -800,7 +859,13 @@ namespace HealthFiles
                 CloseOverlayInternal();
                 cb?.Invoke();
             });
+            briefingStartBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(290f, 44f);
+            LayoutElement bsLe = briefingStartBtn.GetComponent<LayoutElement>();
+            bsLe.minWidth = 280f; bsLe.preferredWidth = 296f; bsLe.flexibleWidth = 0f;
+            bsLe.minHeight = 44f; bsLe.preferredHeight = 44f; bsLe.flexibleHeight = 0f;
+            AddBorder(briefingStartBtn.gameObject, new Color(0.76f, 0.60f, 0.28f, 0.72f));
             briefingStartBtnLabel = briefingStartBtn.GetComponentInChildren<Text>();
+            if (briefingStartBtnLabel != null) briefingStartBtnLabel.fontSize = 15;
         }
 
         private void BuildHallwayTvPanel(Transform parent, Sprite rounded)
