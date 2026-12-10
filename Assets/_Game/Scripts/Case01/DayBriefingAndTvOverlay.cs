@@ -517,6 +517,7 @@ namespace HealthFiles
             overlayCanvas = cGo.AddComponent<Canvas>();
             overlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             overlayCanvas.sortingOrder = 45;
+            overlayCanvas.pixelPerfect = true;
 
             CanvasScaler scaler = cGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -1094,7 +1095,7 @@ namespace HealthFiles
             Image upBg = urlPill.AddComponent<Image>();
             if (rounded != null) { upBg.sprite = rounded; upBg.type = Image.Type.Sliced; }
             upBg.color = warmCream;
-            Text urlTxt = MakeText(urlPill.transform, monoFont, 11, FontStyle.Normal, new Color(0.32f, 0.25f, 0.26f, 1f), TextAnchor.MiddleLeft, 20f);
+            Text urlTxt = MakeText(urlPill.transform, uiFont, 13, FontStyle.Normal, new Color(0.20f, 0.14f, 0.16f, 1f), TextAnchor.MiddleLeft, 20f);
             urlTxt.text = "  medora-news.eu / health / vitapulse-trending";
             RectTransform utRt = urlTxt.GetComponent<RectTransform>();
             utRt.anchorMin = Vector2.zero; utRt.anchorMax = Vector2.one;
@@ -1116,24 +1117,24 @@ namespace HealthFiles
             livePill.transform.SetParent(tvTopBar.transform, false);
             livePill.AddComponent<RectTransform>();
             LayoutElement lpLe = livePill.AddComponent<LayoutElement>();
-            lpLe.preferredWidth = 86f; lpLe.minWidth = 86f; lpLe.flexibleWidth = 0f;
+            lpLe.preferredWidth = 88f; lpLe.minWidth = 88f; lpLe.flexibleWidth = 0f;
             Image lpBg = livePill.AddComponent<Image>();
             if (rounded != null) { lpBg.sprite = rounded; lpBg.type = Image.Type.Sliced; }
             lpBg.color = execBtn;
-            AddBorder(livePill, new Color(0.88f, 0.72f, 0.40f, 0.70f));
-            Text liveTxt = MakeText(livePill.transform, monoFont, 11, FontStyle.Bold, new Color(0.99f, 0.91f, 0.72f, 1f), TextAnchor.MiddleCenter, 22f);
+            AddBorder(livePill, new Color(0.88f, 0.72f, 0.40f, 0.75f));
+            Text liveTxt = MakeText(livePill.transform, uiFont, 13, FontStyle.Bold, new Color(0.99f, 0.94f, 0.80f, 1f), TextAnchor.MiddleCenter, 22f);
             liveTxt.text = "● LIVE";
             RectTransform ltRt = liveTxt.GetComponent<RectTransform>();
             ltRt.anchorMin = Vector2.zero; ltRt.anchorMax = Vector2.one;
             ltRt.offsetMin = Vector2.zero; ltRt.offsetMax = Vector2.zero;
 
-            tvChannelBadge = MakeText(tvTopBar.transform, monoFont, 13, FontStyle.Bold, warmCream, TextAnchor.MiddleLeft, 24f);
+            tvChannelBadge = MakeText(tvTopBar.transform, uiFont, 15, FontStyle.Bold, warmCream, TextAnchor.MiddleLeft, 24f);
             tvChannelBadge.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
-            Text trendTag = MakeText(tvTopBar.transform, monoFont, 11, FontStyle.Bold, new Color(0.95f, 0.80f, 0.48f, 1f), TextAnchor.MiddleRight, 24f);
+            Text trendTag = MakeText(tvTopBar.transform, uiFont, 14, FontStyle.Bold, new Color(0.98f, 0.85f, 0.54f, 1f), TextAnchor.MiddleRight, 24f);
             trendTag.text = "#1 TRENDING";
             LayoutElement trtLe = trendTag.GetComponent<LayoutElement>();
-            trtLe.minWidth = 90f; trtLe.preferredWidth = 96f; trtLe.flexibleWidth = 0f;
+            trtLe.minWidth = 112f; trtLe.preferredWidth = 118f; trtLe.flexibleWidth = 0f;
 
             MakeRule(tvScreen.transform, GoldTrim, 2.5f);
 
@@ -1152,17 +1153,31 @@ namespace HealthFiles
             tvHeadlineText.lineSpacing = 1.12f;
             tvHeadlineText.GetComponent<LayoutElement>().flexibleHeight = 0f;
 
-            // Compact 26px Trend Metric Pills Row (flexibleHeight = 0f -> NEVER stretches!)
+            // High-Contrast 34px Trend Metric Pills Row (crisp uiFont, no BestFit shrink -> razor sharp!)
             GameObject metricRow = new GameObject("TrendMetricRow");
             metricRow.transform.SetParent(tvBody.transform, false);
             metricRow.AddComponent<RectTransform>();
             LayoutElement mrLe = metricRow.AddComponent<LayoutElement>();
-            mrLe.minHeight = 26f; mrLe.preferredHeight = 26f; mrLe.flexibleHeight = 0f;
+            mrLe.minHeight = 34f; mrLe.preferredHeight = 34f; mrLe.flexibleHeight = 0f;
             HorizontalLayoutGroup mH = metricRow.AddComponent<HorizontalLayoutGroup>();
             mH.spacing = 8; mH.childControlWidth = true; mH.childControlHeight = true;
             mH.childForceExpandWidth = true; mH.childForceExpandHeight = true;
 
-            Color[] mColors = { execPlum, new Color(0.56f, 0.36f, 0.10f, 1f), new Color(0.11f, 0.42f, 0.30f, 1f) };
+            Color[] mBgColors = {
+                execPlum,                                    // Primary viral count: solid wine
+                new Color(0.96f, 0.90f, 0.76f, 1f),          // Secondary alert: warm amber cream
+                new Color(0.87f, 0.93f, 0.89f, 1f)           // Category tag: soft sage cream
+            };
+            Color[] mBorderColors = {
+                new Color(0.84f, 0.67f, 0.34f, 0.90f),       // Gold rim on wine
+                new Color(0.72f, 0.50f, 0.16f, 0.88f),       // Ochre rim
+                new Color(0.16f, 0.48f, 0.34f, 0.85f)        // Emerald rim
+            };
+            Color[] mTextColors = {
+                Color.white,                                 // Pure crisp white on dark wine
+                new Color(0.36f, 0.20f, 0.02f, 1f),          // Deep espresso-amber
+                new Color(0.05f, 0.28f, 0.18f, 1f)           // Deep forest emerald
+            };
             for (int m = 0; m < 3; m++)
             {
                 GameObject mp = new GameObject($"MetricPill_{m}");
@@ -1170,20 +1185,21 @@ namespace HealthFiles
                 mp.AddComponent<RectTransform>();
                 Image mpBg = mp.AddComponent<Image>();
                 if (rounded != null) { mpBg.sprite = rounded; mpBg.type = Image.Type.Sliced; }
-                mpBg.color = new Color(0.937f, 0.894f, 0.808f, 1f);
+                mpBg.color = mBgColors[m];
                 mpBg.raycastTarget = false;
-                tvMetricPillTexts[m] = MakeText(mp.transform, monoFont, 11, FontStyle.Bold, mColors[m], TextAnchor.MiddleCenter, 24f);
+                AddBorder(mp, mBorderColors[m]);
+                tvMetricPillTexts[m] = MakeText(mp.transform, uiFont, 14, FontStyle.Bold, mTextColors[m], TextAnchor.MiddleCenter, 30f);
                 RectTransform mRt = tvMetricPillTexts[m].GetComponent<RectTransform>();
                 mRt.anchorMin = Vector2.zero; mRt.anchorMax = Vector2.one;
-                mRt.offsetMin = new Vector2(4f, 0f); mRt.offsetMax = new Vector2(-4f, 0f);
+                mRt.offsetMin = new Vector2(6f, 0f); mRt.offsetMax = new Vector2(-6f, 0f);
             }
 
-            tvSublineText = MakeText(tvBody.transform, uiFont, 15, FontStyle.Normal, new Color(0.18f, 0.13f, 0.15f, 1f), TextAnchor.UpperLeft, 50f);
-            tvSublineText.lineSpacing = 1.24f;
+            tvSublineText = MakeText(tvBody.transform, uiFont, 17, FontStyle.Normal, new Color(0.08f, 0.05f, 0.06f, 1f), TextAnchor.UpperLeft, 50f);
+            tvSublineText.lineSpacing = 1.22f;
             tvSublineText.GetComponent<LayoutElement>().flexibleHeight = 0f;
 
             // Reader Comments Header + Compact Card
-            Text cmtHdr = MakeText(tvBody.transform, monoFont, 11, FontStyle.Bold, execBtn, TextAnchor.MiddleLeft, 16f);
+            Text cmtHdr = MakeText(tvBody.transform, uiFont, 13, FontStyle.Bold, execPlum, TextAnchor.MiddleLeft, 20f);
             cmtHdr.text = "READER COMMENTS  ·  LIVE THREAD (2)";
             cmtHdr.GetComponent<LayoutElement>().flexibleHeight = 0f;
 
@@ -1195,7 +1211,7 @@ namespace HealthFiles
             Image pcBg = pulseCard.AddComponent<Image>();
             if (rounded != null) { pcBg.sprite = rounded; pcBg.type = Image.Type.Sliced; }
             pcBg.color = PaperWhite;
-            AddBorder(pulseCard, new Color(0.76f, 0.68f, 0.58f, 0.85f));
+            AddBorder(pulseCard, new Color(0.68f, 0.59f, 0.49f, 0.90f));
 
             GameObject pcAccent = new GameObject("PulseAccent");
             pcAccent.transform.SetParent(pulseCard.transform, false);
@@ -1207,17 +1223,17 @@ namespace HealthFiles
             pcAccent.AddComponent<LayoutElement>().ignoreLayout = true;
 
             VerticalLayoutGroup pcV = pulseCard.AddComponent<VerticalLayoutGroup>();
-            pcV.padding = new RectOffset(16, 14, 8, 8);
+            pcV.padding = new RectOffset(16, 14, 10, 10);
             pcV.childControlWidth = true; pcV.childControlHeight = true;
-            tvPulseCommentsText = MakeText(pulseCard.transform, uiFont, 14, FontStyle.Normal, warmInk, TextAnchor.MiddleLeft, 64f);
+            tvPulseCommentsText = MakeText(pulseCard.transform, uiFont, 17, FontStyle.Normal, new Color(0.08f, 0.05f, 0.06f, 1f), TextAnchor.MiddleLeft, 64f);
             tvPulseCommentsText.lineSpacing = 1.32f;
 
-            // Golden-Bordered Next Shift Hook Strip (fixed 52px height)
+            // Golden-Bordered Next Shift Hook Strip (fixed 54px height)
             tvNextShiftStrip = new GameObject("NextShiftHookStrip");
             tvNextShiftStrip.transform.SetParent(tvBody.transform, false);
             tvNextShiftStrip.AddComponent<RectTransform>();
             LayoutElement nsStripLe = tvNextShiftStrip.AddComponent<LayoutElement>();
-            nsStripLe.minHeight = 52f; nsStripLe.preferredHeight = 52f; nsStripLe.flexibleHeight = 0f;
+            nsStripLe.minHeight = 54f; nsStripLe.preferredHeight = 54f; nsStripLe.flexibleHeight = 0f;
             Image nsBg = tvNextShiftStrip.AddComponent<Image>();
             if (rounded != null) { nsBg.sprite = rounded; nsBg.type = Image.Type.Sliced; }
             nsBg.color = new Color(0.937f, 0.894f, 0.808f, 1f);
@@ -1233,22 +1249,22 @@ namespace HealthFiles
             nsCol.transform.SetParent(tvNextShiftStrip.transform, false);
             nsCol.AddComponent<RectTransform>();
             LayoutElement nscLe = nsCol.AddComponent<LayoutElement>();
-            nscLe.flexibleWidth = 1f; nscLe.preferredHeight = 42f;
+            nscLe.flexibleWidth = 1f; nscLe.preferredHeight = 44f;
             VerticalLayoutGroup nsV = nsCol.AddComponent<VerticalLayoutGroup>();
             nsV.spacing = 2; nsV.childControlWidth = true; nsV.childForceExpandWidth = true;
             nsV.childControlHeight = true; nsV.childForceExpandHeight = false;
-            tvNextShiftEyebrow = MakeText(nsCol.transform, monoFont, 11, FontStyle.Bold, execBtn, TextAnchor.MiddleLeft, 15f);
-            tvNextShiftTitle = MakeText(nsCol.transform, headingFont, 16, FontStyle.Bold, warmInk, TextAnchor.MiddleLeft, 22f);
+            tvNextShiftEyebrow = MakeText(nsCol.transform, uiFont, 13, FontStyle.Bold, execPlum, TextAnchor.MiddleLeft, 17f);
+            tvNextShiftTitle = MakeText(nsCol.transform, headingFont, 18, FontStyle.Bold, warmInk, TextAnchor.MiddleLeft, 24f);
 
             GameObject leadBadge = new GameObject("NewLeadBadge");
             leadBadge.transform.SetParent(tvNextShiftStrip.transform, false);
             leadBadge.AddComponent<RectTransform>();
             LayoutElement lbLe = leadBadge.AddComponent<LayoutElement>();
-            lbLe.preferredWidth = 92f; lbLe.minWidth = 92f; lbLe.preferredHeight = 26f;
+            lbLe.preferredWidth = 100f; lbLe.minWidth = 100f; lbLe.preferredHeight = 28f;
             Image lbBg = leadBadge.AddComponent<Image>();
             if (rounded != null) { lbBg.sprite = rounded; lbBg.type = Image.Type.Sliced; }
             lbBg.color = execPlum;
-            Text lbTxt = MakeText(leadBadge.transform, monoFont, 11, FontStyle.Bold, warmCream, TextAnchor.MiddleCenter, 24f);
+            Text lbTxt = MakeText(leadBadge.transform, uiFont, 13, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, 26f);
             lbTxt.text = "NEW LEAD";
             RectTransform lbRt = lbTxt.GetComponent<RectTransform>();
             lbRt.anchorMin = Vector2.zero; lbRt.anchorMax = Vector2.one;
@@ -1261,14 +1277,14 @@ namespace HealthFiles
             tickerBand.AddComponent<RectTransform>();
             tickerBand.AddComponent<LayoutElement>().preferredHeight = 34f;
             tickerBand.AddComponent<Image>().color = PaperCard;
-            tvTickerText = MakeText(tickerBand.transform, monoFont, 12, FontStyle.Bold, execPlum, TextAnchor.MiddleLeft, 32f);
+            tvTickerText = MakeText(tickerBand.transform, uiFont, 13, FontStyle.Bold, execPlum, TextAnchor.MiddleLeft, 32f);
             tvTickerText.text = "EVENING DISPATCH  ·  MDHA CORRIDOR DISPLAY";
             RectTransform tkRt = tvTickerText.GetComponent<RectTransform>();
             tkRt.anchorMin = Vector2.zero; tkRt.anchorMax = Vector2.one;
             tkRt.offsetMin = new Vector2(14f, 2f); tkRt.offsetMax = new Vector2(-14f, -2f);
 
             // Subtle warm gold frame brand label
-            Text bezelBrand = MakeText(tvBezel.transform, monoFont, 11, FontStyle.Bold, new Color(0.86f, 0.74f, 0.50f, 0.90f), TextAnchor.MiddleCenter, 16f);
+            Text bezelBrand = MakeText(tvBezel.transform, uiFont, 12, FontStyle.Bold, new Color(0.90f, 0.78f, 0.54f, 0.95f), TextAnchor.MiddleCenter, 17f);
             bezelBrand.text = "MDHA CORRIDOR DISPATCH  ·  CH-04  ●";
 
             // Bottom Action Row

@@ -5,28 +5,43 @@ using UnityEngine.UI;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Detective Cork Evidence Board with:
-    /// - Central 'VITAPULSE — CASE ZERO' investigation hub pinned from Day 1
-    /// - Crisp WorldSpace readable 3D Evidence Cards with red pushpins as clues are collected
-    /// - Taut 3D Red Detective Yarn Strings connecting every collected clue's pin to the central hub!
+    /// WP2/WP3: Detective Cork Evidence Board with:
+    /// - Central 'VITAPULSE — CASE ZERO' investigation hub with procedural EKG emblem
+    /// - 14 spacious, zero-overlap WorldSpace 3D Document Evidence Cards (Alex, Sofia, Daniel, Luca, Marta)
+    /// - Physical document styling per evidence type (Letter, Official Policy, Web Printout, Social Frame, Ad Clipping, Clinical Brief)
+    /// - Taut 3D Red Detective Yarn Strings connecting strictly pushpin-to-pushpin (never crossing text!)
     /// </summary>
     public class EvidenceBoardVisual : MonoBehaviour
     {
         public static EvidenceBoardVisual Instance { get; private set; }
 
         // Board native front is -Z (rotated -90 around Y on left wall so -Z faces +X into the room)
-        private static readonly Vector3 HubPinLocalPos = new Vector3(0f, 0.56f, -0.068f);
+        private static readonly Vector3 HubCardLocalPos = new Vector3(0f, 0.54f, -0.055f);
+        private static readonly Vector2 HubCardSize     = new Vector2(0.30f, 0.23f);
+        private static readonly Vector2 ClueCardSize    = new Vector2(0.28f, 0.18f);
 
+        // Updated dynamically to the exact top pushpin position of the Central Hub card
+        private Vector3 hubPinLocalPos = new Vector3(0f, 0.632f, -0.067f);
+
+        // 12 general slots + 2 dedicated Day-1 continuity slots (policy_42 at -0.39, affiliate_link at +0.39) = 14 zero-overlap slots!
         [SerializeField] private Vector3[] pinSlots =
         {
-            new Vector3(-0.52f, 0.86f, -0.055f),
-            new Vector3( 0.52f, 0.86f, -0.055f),
-            new Vector3(-0.56f, 0.54f, -0.055f),
-            new Vector3( 0.56f, 0.54f, -0.055f),
-            new Vector3(-0.46f, 0.24f, -0.055f),
-            new Vector3( 0.00f, 0.22f, -0.055f),
-            new Vector3( 0.46f, 0.24f, -0.055f),
-            new Vector3( 0.00f, 0.88f, -0.055f)
+            // Top outer flanks (well below the y=1.02 header plaque)
+            new Vector3(-0.76f, 0.82f, -0.055f),
+            new Vector3( 0.76f, 0.82f, -0.055f),
+            // Middle flanks around the Central VitaPulse Hub
+            new Vector3(-0.76f, 0.54f, -0.055f),
+            new Vector3( 0.76f, 0.54f, -0.055f),
+            new Vector3(-0.41f, 0.54f, -0.055f),
+            new Vector3( 0.41f, 0.54f, -0.055f),
+            // Bottom row (generous vertical & horizontal breathing room)
+            new Vector3(-0.76f, 0.25f, -0.055f),
+            new Vector3( 0.74f, 0.25f, -0.055f),
+            new Vector3(-0.38f, 0.25f, -0.055f),
+            new Vector3( 0.38f, 0.25f, -0.055f),
+            new Vector3( 0.00f, 0.24f, -0.055f),
+            // Top center slot (above hub, below plaque) for 14th clue if all optional clues are collected
+            new Vector3( 0.00f, 0.82f, -0.055f)
         };
 
         private readonly HashSet<string> pinnedIds = new HashSet<string>();
@@ -36,12 +51,25 @@ namespace HealthFiles
         private Font uiFont;
         private Shader litShader;
         private bool photocopyPinned;
+        private Texture2D vitaPulseLogoTex;
 
         private void Awake()
         {
             Instance = this;
-            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            uiFont = LoadBestFont(new[] { "Segoe UI", "Calibri", "Arial" }, 18);
             litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            vitaPulseLogoTex = CreateVitaPulseEmblemTexture(96);
+        }
+
+        private static Font LoadBestFont(string[] candidates, int size)
+        {
+            try
+            {
+                Font f = Font.CreateDynamicFontFromOSFont(candidates, size);
+                if (f != null) return f;
+            }
+            catch { }
+            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
         private void Start()
@@ -74,6 +102,10 @@ namespace HealthFiles
             {
                 PrinterJamEffect.Instance.OnJamCleared -= HandlePrinterJamCleared;
             }
+            if (vitaPulseLogoTex != null)
+            {
+                Destroy(vitaPulseLogoTex);
+            }
         }
 
         private void HandlePrinterJamCleared()
@@ -84,21 +116,18 @@ namespace HealthFiles
             Texture2D tex = Resources.Load<Texture2D>("Textures/printer_photocopy_jam");
             if (tex == null) return;
 
-            // Pin the rescued crumpled A4 photocopy casually tucked into the very bottom-right corner (barely takes space!)
+            // Tucked casually into the far bottom-right edge without overlapping any evidence slots
             GameObject frame = new GameObject("Pinned_PhotocopySouvenir");
             frame.transform.SetParent(transform, false);
-            frame.transform.localPosition = new Vector3(0.78f, 0.14f, -0.056f);
-            frame.transform.localRotation = Quaternion.Euler(0f, 0f, -8.5f);
+            frame.transform.localPosition = new Vector3(0.86f, 0.11f, -0.056f);
+            frame.transform.localRotation = Quaternion.Euler(0f, 0f, -9.5f);
 
             GameObject paper = GameObject.CreatePrimitive(PrimitiveType.Cube);
             paper.name = "A4PaperBacking";
             paper.transform.SetParent(frame.transform, false);
-            paper.transform.localScale = new Vector3(0.17f, 0.23f, 0.007f);
+            paper.transform.localScale = new Vector3(0.14f, 0.19f, 0.007f);
             Destroy(paper.GetComponent<Collider>());
-            Material pMat = new Material(litShader);
-            if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", new Color(0.95f, 0.94f, 0.90f));
-            else pMat.color = new Color(0.95f, 0.94f, 0.90f);
-            paper.GetComponent<Renderer>().material = pMat;
+            ApplyMatteColor(paper.GetComponent<Renderer>(), new Color(0.95f, 0.94f, 0.90f));
 
             GameObject canvasGo = new GameObject("PhotocopyCanvas");
             canvasGo.transform.SetParent(frame.transform, false);
@@ -106,8 +135,8 @@ namespace HealthFiles
             Canvas c = canvasGo.AddComponent<Canvas>();
             c.renderMode = RenderMode.WorldSpace;
             RectTransform crt = canvasGo.GetComponent<RectTransform>();
-            crt.sizeDelta = new Vector2(170f, 230f);
-            crt.localScale = new Vector3(0.162f / 170f, 0.222f / 230f, 1f);
+            crt.sizeDelta = new Vector2(140f, 190f);
+            crt.localScale = new Vector3(0.132f / 140f, 0.182f / 190f, 1f);
 
             GameObject imgGo = new GameObject("RawPhoto");
             imgGo.transform.SetParent(canvasGo.transform, false);
@@ -118,22 +147,11 @@ namespace HealthFiles
             ri.texture = tex;
             ri.raycastTarget = false;
 
-            // Red pushpin holding the photocopy souvenir!
-            GameObject pin = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            pin.name = "SouvenirPushPin";
-            pin.transform.SetParent(frame.transform, false);
-            pin.transform.localPosition = new Vector3(0f, 0.102f, -0.011f);
-            pin.transform.localScale = new Vector3(0.020f, 0.020f, 0.015f);
-            Destroy(pin.GetComponent<Collider>());
-            Material pinMat = new Material(litShader);
-            if (pinMat.HasProperty("_BaseColor")) pinMat.SetColor("_BaseColor", new Color(0.86f, 0.10f, 0.10f));
-            else pinMat.color = new Color(0.86f, 0.10f, 0.10f);
-            pin.GetComponent<Renderer>().material = pinMat;
+            CreatePushPin(frame.transform, new Vector3(0f, 0.084f, -0.011f), 0.018f, new Color(0.84f, 0.11f, 0.12f));
         }
 
         private void PolishCorkboardSurface()
         {
-            // Keep the board's authentic original cork texture intact — only remove the harsh plastic specular glare!
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
             {
                 if (r == null) continue;
@@ -163,31 +181,66 @@ namespace HealthFiles
             if (brassMat.HasProperty("_Smoothness")) brassMat.SetFloat("_Smoothness", 0.42f);
             brassRim.GetComponent<Renderer>().material = brassMat;
 
-            // Warm deep burgundy-wine matte header plaque matching our entire editorial palette!
-            CreateReadableCard(
+            // Warm deep burgundy-wine matte header plaque
+            CreateSimpleBanner(
                 "BoardHeaderBanner",
                 new Vector3(0f, 1.02f, -0.053f),
                 new Vector2(0.86f, 0.11f),
                 new Color(0.388f, 0.122f, 0.173f),
                 new Color(0.98f, 0.95f, 0.89f),
                 "<b>VITAPULSE — CASE ZERO</b>",
-                19,
-                0f,
-                addPin: false
+                22
             );
 
-            // Central VitaPulse target card with warm matte archival card stock & red pushpin
-            CreateReadableCard(
-                "CentralHub_VitaPulse",
-                new Vector3(0f, 0.56f, -0.055f),
-                new Vector2(0.32f, 0.22f),
-                new Color(0.96f, 0.94f, 0.88f),
-                new Color(0.11f, 0.08f, 0.09f),
-                "<color=#631F2C><b>TARGET APP</b></color>\n<b>VITAPULSE</b>\n<i>Claims vs. Facts</i>",
-                26,
-                -1.2f,
-                addPin: true
-            );
+            // Central VitaPulse Dossier Card with Emerald Heartbeat Emblem + Gold Rim + Exact Pin Anchor
+            GameObject hub = new GameObject("CentralHub_VitaPulse");
+            hub.transform.SetParent(transform, false);
+            hub.transform.localPosition = HubCardLocalPos;
+            hub.transform.localRotation = Quaternion.Euler(0f, 0f, -1.0f);
+
+            // Subtle drop shadow + brushed-gold rim + cream archival card backing
+            CreateCardShadow(hub.transform, HubCardSize);
+
+            GameObject goldRim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            goldRim.name = "GoldRim";
+            goldRim.transform.SetParent(hub.transform, false);
+            goldRim.transform.localPosition = new Vector3(0f, 0f, 0.001f);
+            goldRim.transform.localScale = new Vector3(HubCardSize.x + 0.012f, HubCardSize.y + 0.012f, 0.006f);
+            Destroy(goldRim.GetComponent<Collider>());
+            ApplyMatteColor(goldRim.GetComponent<Renderer>(), new Color(0.76f, 0.60f, 0.28f));
+
+            GameObject mesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mesh.name = "PaperMesh";
+            mesh.transform.SetParent(hub.transform, false);
+            mesh.transform.localScale = new Vector3(HubCardSize.x, HubCardSize.y, 0.008f);
+            Destroy(mesh.GetComponent<Collider>());
+            ApplyMatteColor(mesh.GetComponent<Renderer>(), new Color(0.980f, 0.960f, 0.918f));
+
+            // WorldSpace Canvas on front (-Z) face
+            Canvas c = CreateCardCanvas(hub.transform, HubCardSize, out RectTransform crt);
+
+            // Emerald Pulse Emblem at top-center (below pin)
+            GameObject logoGo = new GameObject("VitaPulseEmblem");
+            logoGo.transform.SetParent(c.transform, false);
+            RectTransform lrt = logoGo.AddComponent<RectTransform>();
+            lrt.anchorMin = new Vector2(0.5f, 1f); lrt.anchorMax = new Vector2(0.5f, 1f); lrt.pivot = new Vector2(0.5f, 1f);
+            lrt.sizeDelta = new Vector2(76f, 76f);
+            lrt.anchoredPosition = new Vector2(0f, -34f);
+            RawImage logoImg = logoGo.AddComponent<RawImage>();
+            logoImg.texture = vitaPulseLogoTex;
+            logoImg.raycastTarget = false;
+
+            // Crisp text stack below emblem
+            AddCanvasText(c.transform, "Eyebrow", "TARGET APP", 16, FontStyle.Bold, new Color(0.388f, 0.122f, 0.173f),
+                new Vector2(0f, 0.34f), new Vector2(1f, 0.48f), TextAnchor.MiddleCenter);
+            AddCanvasText(c.transform, "Title", "VITAPULSE", 34, FontStyle.Bold, new Color(0.10f, 0.07f, 0.08f),
+                new Vector2(0f, 0.16f), new Vector2(1f, 0.35f), TextAnchor.MiddleCenter);
+            AddCanvasText(c.transform, "Sub", "Claims vs. Facts", 18, FontStyle.Italic, new Color(0.34f, 0.27f, 0.24f),
+                new Vector2(0f, 0.04f), new Vector2(1f, 0.17f), TextAnchor.MiddleCenter);
+
+            // Glossy red pushpin at the exact top of the hub card -> all red strings connect HERE!
+            GameObject pin = CreatePushPin(hub.transform, new Vector3(0f, HubCardSize.y * 0.42f, -0.012f), 0.025f, new Color(0.84f, 0.10f, 0.12f));
+            hubPinLocalPos = transform.InverseTransformPoint(pin.transform.position);
         }
 
         private void HandleEvidenceCollected(EvidenceItem item)
@@ -218,121 +271,332 @@ namespace HealthFiles
         {
             if (pinSlots == null || pinSlots.Length == 0) return;
             Vector3 localPos;
-            // Pin policy_42 and affiliate_link side by side on the top row (Day 1 continuity spec)
+            // Pin policy_42 and affiliate_link side by side on the top row with generous clearance from outer slots (-0.76 / +0.76)
             if (item.id == "policy_42")
-                localPos = new Vector3(-0.34f, 0.86f, -0.055f);
+                localPos = new Vector3(-0.39f, 0.82f, -0.055f);
             else if (item.id == "affiliate_link")
-                localPos = new Vector3(0.34f, 0.86f, -0.055f);
+                localPos = new Vector3( 0.39f, 0.82f, -0.055f);
             else
             {
                 localPos = pinSlots[nextSlot % pinSlots.Length];
                 nextSlot++;
             }
 
-            Color noteColor = item.caseOwner switch
-            {
-                "alex" => new Color(1.00f, 0.93f, 0.62f),
-                "sofia" => new Color(0.80f, 0.92f, 1.00f),
-                "daniel" => new Color(0.80f, 0.96f, 0.84f),
-                _ => new Color(0.96f, 0.95f, 0.90f)
-            };
-
+            GetDocumentStyle(item, out Color paperBg, out Color headerBg, out string docTypeTag, out string stampTag, out Color stampColor);
             string ownerTag = string.IsNullOrEmpty(item.caseOwner) ? "CLUE" : item.caseOwner.ToUpperInvariant();
-            string label = $"<color=#8C1A1A><b>[{ownerTag}]</b></color>\n<b>{item.title}</b>";
+            float tilt = ((item.id.GetHashCode() & 7) - 3.5f) * 0.9f; // subtle natural ±3° editorial tilt
 
-            Vector3 cardPinPos = CreateReadableCard(
+            Vector3 cardPinPos = CreateDocumentEvidenceCard(
                 $"PinnedCard_{item.id}",
                 localPos,
-                new Vector2(0.34f, 0.21f),
-                noteColor,
-                new Color(0.12f, 0.13f, 0.16f),
-                label,
-                22,
-                Random.Range(-4.5f, 4.5f),
-                addPin: true
+                ClueCardSize,
+                paperBg,
+                headerBg,
+                $"{ownerTag}  ·  {docTypeTag}",
+                item.title,
+                stampTag,
+                stampColor,
+                tilt
             );
 
             cardPinPositions[item.id] = cardPinPos;
 
-            // Connect this clue's red pushpin to the central VitaPulse hub with taut 3D red detective yarn!
-            CreateRedString(HubPinLocalPos, cardPinPos, $"String_{item.id}");
+            // Connect strictly pushpin-to-pushpin so red yarn never crosses over card text!
+            CreateRedString(hubPinLocalPos, cardPinPos, $"String_{item.id}");
         }
 
-        private Vector3 CreateReadableCard(
+        private static void GetDocumentStyle(
+            EvidenceItem item,
+            out Color paperBg,
+            out Color headerBg,
+            out string docTypeTag,
+            out string stampTag,
+            out Color stampColor)
+        {
+            string id = item.id ?? "";
+            if (id == "letter_alex" || id == "archive_warning_2024")
+            {
+                paperBg    = new Color(0.984f, 0.949f, 0.847f); // warm cream letter stock
+                headerBg   = new Color(0.388f, 0.122f, 0.173f); // institutional burgundy
+                docTypeTag = "LETTER";
+                stampTag   = "SIGNED";
+                stampColor = new Color(0.48f, 0.14f, 0.18f);
+            }
+            else if (id == "policy_42" || id == "portal_verified")
+            {
+                paperBg    = new Color(0.976f, 0.980f, 0.984f); // crisp official A4 paper
+                headerBg   = new Color(0.180f, 0.220f, 0.260f); // matte charcoal-slate
+                docTypeTag = "OFFICIAL DOC";
+                stampTag   = "OFFICIAL";
+                stampColor = new Color(0.11f, 0.45f, 0.30f);
+            }
+            else if (id == "blog_unverified" || id == "search_ads")
+            {
+                paperBg    = new Color(0.950f, 0.980f, 0.965f); // light mint web printout
+                headerBg   = new Color(0.110f, 0.369f, 0.290f); // natural health green
+                docTypeTag = "WEB PRINTOUT";
+                stampTag   = "ONLINE";
+                stampColor = new Color(0.11f, 0.37f, 0.29f);
+            }
+            else if (id == "affiliate_link")
+            {
+                paperBg    = new Color(0.992f, 0.949f, 0.784f); // warm amber ad clipping
+                headerBg   = new Color(0.478f, 0.271f, 0.102f); // warm copper-amber
+                docTypeTag = "AD CLIPPING";
+                stampTag   = "SPONSORED";
+                stampColor = new Color(0.62f, 0.32f, 0.06f);
+            }
+            else if (id == "promo_agreement" || id == "fake_engagement" || id == "hospital_claim")
+            {
+                paperBg    = new Color(0.969f, 0.953f, 0.988f); // soft lavender media card
+                headerBg   = new Color(0.230f, 0.120f, 0.340f); // deeper matte plum-purple
+                docTypeTag = "SOCIAL MEDIA";
+                stampTag   = "VIRAL";
+                stampColor = new Color(0.32f, 0.16f, 0.46f);
+            }
+            else
+            {
+                paperBg    = new Color(0.945f, 0.969f, 0.988f); // light clinical blue paper
+                headerBg   = new Color(0.102f, 0.271f, 0.400f); // academic navy
+                docTypeTag = "CASE FILE";
+                stampTag   = "RECORD";
+                stampColor = new Color(0.12f, 0.30f, 0.46f);
+            }
+        }
+
+        private Vector3 CreateDocumentEvidenceCard(
             string cardName,
             Vector3 localPos,
             Vector2 sizeMeters,
-            Color bgColor,
-            Color textColor,
-            string textContent,
-            int fontSize,
-            float tiltDeg,
-            bool addPin)
+            Color paperBg,
+            Color headerBg,
+            string headerLabel,
+            string title,
+            string stampTag,
+            Color stampColor,
+            float tiltDeg)
         {
             GameObject card = new GameObject(cardName);
             card.transform.SetParent(transform, false);
             card.transform.localPosition = localPos;
             card.transform.localRotation = Quaternion.Euler(0f, 0f, tiltDeg);
 
-            // Thin 3D cardstock backing
+            // Subtle drop shadow + 3D cardstock backing
+            CreateCardShadow(card.transform, sizeMeters);
+
             GameObject mesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
             mesh.name = "PaperMesh";
             mesh.transform.SetParent(card.transform, false);
             mesh.transform.localScale = new Vector3(sizeMeters.x, sizeMeters.y, 0.008f);
             Destroy(mesh.GetComponent<Collider>());
-            Material mat = new Material(litShader);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", bgColor);
-            else mat.color = bgColor;
-            mesh.GetComponent<Renderer>().material = mat;
+            ApplyMatteColor(mesh.GetComponent<Renderer>(), paperBg);
 
-            // Crisp WorldSpace Canvas text on the -Z face (facing out into the office!)
-            GameObject canvasGo = new GameObject("CardTextCanvas");
-            canvasGo.transform.SetParent(card.transform, false);
-            canvasGo.transform.localPosition = new Vector3(0f, 0f, -0.006f);
+            // Crisp WorldSpace Document Canvas
+            Canvas c = CreateCardCanvas(card.transform, sizeMeters, out _);
+
+            // Top colored category header strip (below the pushpin clearance)
+            AddCanvasBar(c.transform, "HeaderStrip", headerBg, new Vector2(0.05f, 0.66f), new Vector2(0.95f, 0.84f));
+            AddCanvasText(c.transform, "HeaderTxt", headerLabel, 15, FontStyle.Bold, new Color(0.98f, 0.96f, 0.92f),
+                new Vector2(0.08f, 0.66f), new Vector2(0.92f, 0.84f), TextAnchor.MiddleLeft);
+
+            // Main Bold Evidence Title
+            Text titleTxt = AddCanvasText(c.transform, "TitleTxt", title, 22, FontStyle.Bold, new Color(0.11f, 0.08f, 0.09f),
+                new Vector2(0.06f, 0.24f), new Vector2(0.94f, 0.64f), TextAnchor.MiddleLeft);
+            titleTxt.resizeTextForBestFit = true;
+            titleTxt.resizeTextMinSize = 15;
+            titleTxt.resizeTextMaxSize = 22;
+
+            // Subtle graphic document lines on bottom-left + angled ink stamp on bottom-right
+            Color lineCol = new Color(0.28f, 0.24f, 0.22f, 0.30f);
+            AddCanvasBar(c.transform, "Line1", lineCol, new Vector2(0.06f, 0.16f), new Vector2(0.54f, 0.185f));
+            AddCanvasBar(c.transform, "Line2", lineCol, new Vector2(0.06f, 0.10f), new Vector2(0.40f, 0.125f));
+
+            GameObject stampGo = AddCanvasBar(c.transform, "StampBox", new Color(stampColor.r, stampColor.g, stampColor.b, 0.12f),
+                new Vector2(0.58f, 0.06f), new Vector2(0.94f, 0.22f));
+            Outline stOl = stampGo.AddComponent<Outline>();
+            stOl.effectColor = stampColor;
+            stOl.effectDistance = new Vector2(1.5f, -1.5f);
+            stampGo.GetComponent<RectTransform>().localRotation = Quaternion.Euler(0f, 0f, -4f);
+            AddCanvasText(stampGo.transform, "StampLbl", stampTag, 13, FontStyle.Bold, stampColor,
+                Vector2.zero, Vector2.one, TextAnchor.MiddleCenter);
+
+            // Red PushPin at top-center
+            GameObject pin = CreatePushPin(card.transform, new Vector3(0f, sizeMeters.y * 0.42f, -0.012f), 0.021f, new Color(0.84f, 0.10f, 0.12f));
+            return transform.InverseTransformPoint(pin.transform.position);
+        }
+
+        private void CreateSimpleBanner(string cardName, Vector3 localPos, Vector2 sizeMeters, Color bgColor, Color textColor, string textContent, int fontSize)
+        {
+            GameObject card = new GameObject(cardName);
+            card.transform.SetParent(transform, false);
+            card.transform.localPosition = localPos;
+
+            GameObject mesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mesh.name = "BannerMesh";
+            mesh.transform.SetParent(card.transform, false);
+            mesh.transform.localScale = new Vector3(sizeMeters.x, sizeMeters.y, 0.008f);
+            Destroy(mesh.GetComponent<Collider>());
+            ApplyMatteColor(mesh.GetComponent<Renderer>(), bgColor);
+
+            Canvas c = CreateCardCanvas(card.transform, sizeMeters, out _);
+            AddCanvasText(c.transform, "Label", textContent, fontSize, FontStyle.Bold, textColor,
+                new Vector2(0.04f, 0.08f), new Vector2(0.96f, 0.92f), TextAnchor.MiddleCenter);
+        }
+
+        private void CreateCardShadow(Transform parent, Vector2 sizeMeters)
+        {
+            GameObject sh = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sh.name = "DropShadow";
+            sh.transform.SetParent(parent, false);
+            sh.transform.localPosition = new Vector3(0.007f, -0.007f, 0.004f);
+            sh.transform.localScale = new Vector3(sizeMeters.x, sizeMeters.y, 0.004f);
+            Destroy(sh.GetComponent<Collider>());
+            ApplyMatteColor(sh.GetComponent<Renderer>(), new Color(0.18f, 0.11f, 0.06f));
+        }
+
+        private Canvas CreateCardCanvas(Transform parent, Vector2 sizeMeters, out RectTransform crt)
+        {
+            GameObject canvasGo = new GameObject("CardCanvas");
+            canvasGo.transform.SetParent(parent, false);
+            canvasGo.transform.localPosition = new Vector3(0f, 0f, -0.0055f);
             canvasGo.transform.localRotation = Quaternion.identity;
 
             Canvas c = canvasGo.AddComponent<Canvas>();
             c.renderMode = RenderMode.WorldSpace;
-            RectTransform crt = canvasGo.GetComponent<RectTransform>();
-            float resW = 340f;
+            crt = canvasGo.GetComponent<RectTransform>();
+            float resW = 360f;
             float resH = Mathf.Max(80f, resW * (sizeMeters.y / sizeMeters.x));
             crt.sizeDelta = new Vector2(resW, resH);
             crt.localScale = new Vector3(sizeMeters.x / resW, sizeMeters.y / resH, 1f);
+            return c;
+        }
 
-            GameObject txtGo = new GameObject("Label");
-            txtGo.transform.SetParent(canvasGo.transform, false);
-            RectTransform trt = txtGo.AddComponent<RectTransform>();
-            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
-            trt.offsetMin = new Vector2(16f, 10f); trt.offsetMax = new Vector2(-16f, -14f);
+        private GameObject AddCanvasBar(Transform parent, string name, Color col, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin; rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            Image img = go.AddComponent<Image>();
+            img.color = col;
+            img.raycastTarget = false;
+            return go;
+        }
 
-            Text txt = txtGo.AddComponent<Text>();
+        private Text AddCanvasText(Transform parent, string name, string content, int fontSize, FontStyle style, Color col, Vector2 anchorMin, Vector2 anchorMax, TextAnchor align)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin; rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            Text txt = go.AddComponent<Text>();
             txt.font = uiFont;
-            txt.text = textContent;
+            txt.text = content;
             txt.fontSize = fontSize;
-            txt.color = textColor;
-            txt.alignment = TextAnchor.MiddleCenter;
+            txt.fontStyle = style;
+            txt.color = col;
+            txt.alignment = align;
             txt.supportRichText = true;
             txt.raycastTarget = false;
+            return txt;
+        }
 
-            Vector3 pinLocalOnBoard = localPos + new Vector3(0f, sizeMeters.y * 0.38f, -0.014f);
-            if (addPin)
+        private GameObject CreatePushPin(Transform parent, Vector3 localPos, float diameter, Color color)
+        {
+            GameObject pin = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            pin.name = "RedPushPin";
+            pin.transform.SetParent(parent, false);
+            pin.transform.localPosition = localPos;
+            pin.transform.localScale = new Vector3(diameter, diameter, diameter * 0.72f);
+            Destroy(pin.GetComponent<Collider>());
+            Material pinMat = new Material(litShader);
+            if (pinMat.HasProperty("_BaseColor")) pinMat.SetColor("_BaseColor", color);
+            else pinMat.color = color;
+            if (pinMat.HasProperty("_Smoothness")) pinMat.SetFloat("_Smoothness", 0.55f);
+            pin.GetComponent<Renderer>().material = pinMat;
+            return pin;
+        }
+
+        private void ApplyMatteColor(Renderer r, Color col)
+        {
+            if (r == null) return;
+            Material mat = new Material(litShader);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+            else mat.color = col;
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.08f);
+            if (mat.HasProperty("_Metallic"))   mat.SetFloat("_Metallic", 0f);
+            r.material = mat;
+        }
+
+        private static Texture2D CreateVitaPulseEmblemTexture(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            Color bgEmerald = new Color(0.110f, 0.369f, 0.290f, 1f);
+            Color rimGold   = new Color(0.76f, 0.60f, 0.28f, 1f);
+            Color clear     = new Color(0f, 0f, 0f, 0f);
+            float half = size * 0.5f;
+            float rOuter = half - 2f;
+            float rInner = half - 5.5f;
+
+            for (int y = 0; y < size; y++)
             {
-                GameObject pin = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                pin.name = "RedPushPin";
-                pin.transform.SetParent(card.transform, false);
-                pin.transform.localPosition = new Vector3(0f, sizeMeters.y * 0.40f, -0.012f);
-                pin.transform.localScale = new Vector3(0.024f, 0.024f, 0.018f);
-                Destroy(pin.GetComponent<Collider>());
-
-                Material pinMat = new Material(litShader);
-                if (pinMat.HasProperty("_BaseColor")) pinMat.SetColor("_BaseColor", new Color(0.86f, 0.10f, 0.10f));
-                else pinMat.color = new Color(0.86f, 0.10f, 0.10f);
-                pin.GetComponent<Renderer>().material = pinMat;
-
-                pinLocalOnBoard = transform.InverseTransformPoint(pin.transform.position);
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half + 0.5f;
+                    float dy = y - half + 0.5f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d > rOuter) tex.SetPixel(x, y, clear);
+                    else if (d > rInner) tex.SetPixel(x, y, rimGold);
+                    else tex.SetPixel(x, y, bgEmerald);
+                }
             }
 
-            return pinLocalOnBoard;
+            // Crisp white EKG heartbeat waveform across the emerald circle
+            Vector2[] pts =
+            {
+                new Vector2(0.14f, 0.50f),
+                new Vector2(0.32f, 0.50f),
+                new Vector2(0.41f, 0.74f),
+                new Vector2(0.51f, 0.24f),
+                new Vector2(0.61f, 0.62f),
+                new Vector2(0.69f, 0.50f),
+                new Vector2(0.86f, 0.50f)
+            };
+            for (int i = 0; i < pts.Length - 1; i++)
+            {
+                DrawThickLine(tex, pts[i] * size, pts[i + 1] * size, 3.2f, Color.white);
+            }
+
+            tex.Apply();
+            return tex;
+        }
+
+        private static void DrawThickLine(Texture2D tex, Vector2 a, Vector2 b, float thickness, Color col)
+        {
+            int steps = Mathf.CeilToInt(Vector2.Distance(a, b) * 2.5f);
+            int r = Mathf.CeilToInt(thickness * 0.5f);
+            for (int s = 0; s <= steps; s++)
+            {
+                Vector2 p = Vector2.Lerp(a, b, s / (float)Mathf.Max(1, steps));
+                int cx = Mathf.RoundToInt(p.x);
+                int cy = Mathf.RoundToInt(p.y);
+                for (int oy = -r; oy <= r; oy++)
+                {
+                    for (int ox = -r; ox <= r; ox++)
+                    {
+                        if (ox * ox + oy * oy <= thickness * thickness * 0.30f)
+                        {
+                            int px = cx + ox;
+                            int py = cy + oy;
+                            if (px >= 0 && px < tex.width && py >= 0 && py < tex.height)
+                                tex.SetPixel(px, py, col);
+                        }
+                    }
+                }
+            }
         }
 
         private void CreateRedString(Vector3 startLocal, Vector3 endLocal, string stringName)
@@ -344,15 +608,11 @@ namespace HealthFiles
             GameObject yarn = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             yarn.name = stringName;
             yarn.transform.SetParent(transform, false);
-            yarn.transform.localPosition = (startLocal + endLocal) * 0.5f + new Vector3(0f, 0f, -0.004f);
+            yarn.transform.localPosition = (startLocal + endLocal) * 0.5f + new Vector3(0f, 0f, -0.003f);
             yarn.transform.localRotation = Quaternion.FromToRotation(Vector3.up, diff.normalized);
-            yarn.transform.localScale = new Vector3(0.0055f, dist * 0.5f, 0.0055f);
+            yarn.transform.localScale = new Vector3(0.0048f, dist * 0.5f, 0.0048f);
             Destroy(yarn.GetComponent<Collider>());
-
-            Material yarnMat = new Material(litShader);
-            if (yarnMat.HasProperty("_BaseColor")) yarnMat.SetColor("_BaseColor", new Color(0.82f, 0.11f, 0.11f));
-            else yarnMat.color = new Color(0.82f, 0.11f, 0.11f);
-            yarn.GetComponent<Renderer>().material = yarnMat;
+            ApplyMatteColor(yarn.GetComponent<Renderer>(), new Color(0.76f, 0.11f, 0.12f));
         }
     }
 }

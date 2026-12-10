@@ -194,6 +194,7 @@ namespace HealthFiles
         private GameObject docModalPanel;
         private Text docModalTitle;
         private Text docModalBody;
+        private ScrollRect docModalScrollRect;
 
         // Interactive Two-Page Open Book Reader + Sticky Notes (WP2)
         private GameObject bookModalPanel;
@@ -1968,6 +1969,13 @@ namespace HealthFiles
             docModalTitle.text = title;
             docModalBody.text = body;
             docModalPanel.SetActive(true);
+            if (docModalScrollRect != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                if (docModalScrollRect.content != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(docModalScrollRect.content);
+                docModalScrollRect.verticalNormalizedPosition = 1f;
+            }
             AnimateModalPopIn(docModalPanel);
             SyncModalLock();
         }
@@ -3568,27 +3576,109 @@ namespace HealthFiles
         {
             RectTransform modal = CreatePanel(parent, "DocModal", PaperBase, raycast: true);
             AddSubtleBorder(modal.gameObject, PaperBorder);
-            modal.anchorMin = new Vector2(0.22f, 0.24f); modal.anchorMax = new Vector2(0.78f, 0.76f);
+            modal.anchorMin = new Vector2(0.20f, 0.14f); modal.anchorMax = new Vector2(0.80f, 0.86f);
             modal.offsetMin = Vector2.zero; modal.offsetMax = Vector2.zero;
 
             VerticalLayoutGroup lay = modal.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(28, 28, 22, 22); lay.spacing = 12;
-            lay.childControlHeight = false; lay.childForceExpandHeight = false;
+            lay.padding = new RectOffset(28, 28, 22, 20); lay.spacing = 12;
+            lay.childControlWidth = true; lay.childForceExpandWidth = true;
+            lay.childControlHeight = true; lay.childForceExpandHeight = false;
 
             docModalTitle = CreateText(modal, "T", "DOCUMENT", 19, AccentBurgundy, TextAnchor.MiddleLeft, false);
-            docModalTitle.fontStyle = FontStyle.Bold; docModalTitle.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 30f);
+            docModalTitle.fontStyle = FontStyle.Bold;
+            LayoutElement titleLe = docModalTitle.gameObject.AddComponent<LayoutElement>();
+            titleLe.minHeight = 32f; titleLe.preferredHeight = 32f; titleLe.flexibleHeight = 0f;
 
-            CreateDividerLine(modal, PaperBorder);
+            RectTransform divider = CreatePanel(modal, "Divider", PaperBorder, raycast: false, rounded: false);
+            LayoutElement divLe = divider.gameObject.AddComponent<LayoutElement>();
+            divLe.minHeight = 2f; divLe.preferredHeight = 2f; divLe.flexibleHeight = 0f;
 
-            docModalBody = CreateText(modal, "B", "", 15, InkPrimary, TextAnchor.UpperLeft, false);
-            docModalBody.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 205f);
+            // Scrollable Parchment Sheet Container (never overflows over Close button!)
+            RectTransform scrollBox = CreatePanel(modal, "DocScrollBox", PaperWhite, raycast: true);
+            AddSubtleBorder(scrollBox.gameObject, new Color(0.76f, 0.69f, 0.59f, 0.85f));
+            LayoutElement sbLe = scrollBox.gameObject.AddComponent<LayoutElement>();
+            sbLe.minHeight = 180f; sbLe.flexibleHeight = 1f;
 
-            CreateButton(modal, "CloseDoc", "Close", PaperBtn, 38f, () =>
+            ScrollRect sr = scrollBox.gameObject.AddComponent<ScrollRect>();
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped;
+            sr.scrollSensitivity = 32f;
+            sr.inertia = true;
+
+            GameObject viewportGo = new GameObject("Viewport");
+            viewportGo.transform.SetParent(scrollBox, false);
+            RectTransform vpRt = viewportGo.AddComponent<RectTransform>();
+            vpRt.anchorMin = Vector2.zero; vpRt.anchorMax = Vector2.one;
+            vpRt.offsetMin = new Vector2(2f, 2f); vpRt.offsetMax = new Vector2(-14f, -2f);
+            viewportGo.AddComponent<RectMask2D>();
+            Image vpHit = viewportGo.AddComponent<Image>();
+            vpHit.color = new Color(0f, 0f, 0f, 0f);
+            vpHit.raycastTarget = true;
+
+            GameObject contentGo = new GameObject("Content");
+            contentGo.transform.SetParent(viewportGo.transform, false);
+            RectTransform ctRt = contentGo.AddComponent<RectTransform>();
+            ctRt.anchorMin = new Vector2(0f, 1f); ctRt.anchorMax = new Vector2(1f, 1f);
+            ctRt.pivot = new Vector2(0.5f, 1f);
+            ctRt.offsetMin = Vector2.zero; ctRt.offsetMax = Vector2.zero;
+
+            VerticalLayoutGroup ctLay = contentGo.AddComponent<VerticalLayoutGroup>();
+            ctLay.padding = new RectOffset(18, 16, 14, 16);
+            ctLay.childControlWidth = true; ctLay.childForceExpandWidth = true;
+            ctLay.childControlHeight = true; ctLay.childForceExpandHeight = false;
+
+            ContentSizeFitter ctFitter = contentGo.AddComponent<ContentSizeFitter>();
+            ctFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            ctFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            docModalBody = CreateText(contentGo.transform, "B", "", 15, InkPrimary, TextAnchor.UpperLeft, false);
+            docModalBody.lineSpacing = 1.28f;
+
+            // Visible Vertical Scrollbar on right edge of the paper sheet
+            GameObject sbTrackGo = new GameObject("VerticalScrollbar");
+            sbTrackGo.transform.SetParent(scrollBox, false);
+            RectTransform sbTrackRt = sbTrackGo.AddComponent<RectTransform>();
+            sbTrackRt.anchorMin = new Vector2(1f, 0f); sbTrackRt.anchorMax = new Vector2(1f, 1f);
+            sbTrackRt.pivot = new Vector2(1f, 0.5f);
+            sbTrackRt.offsetMin = new Vector2(-12f, 6f); sbTrackRt.offsetMax = new Vector2(-4f, -6f);
+            Image sbTrackImg = sbTrackGo.AddComponent<Image>();
+            sbTrackImg.color = new Color(0.86f, 0.80f, 0.70f, 0.75f);
+
+            GameObject sbSlideGo = new GameObject("SlidingArea");
+            sbSlideGo.transform.SetParent(sbTrackGo.transform, false);
+            RectTransform sbSlideRt = sbSlideGo.AddComponent<RectTransform>();
+            sbSlideRt.anchorMin = Vector2.zero; sbSlideRt.anchorMax = Vector2.one;
+            sbSlideRt.offsetMin = Vector2.zero; sbSlideRt.offsetMax = Vector2.zero;
+
+            GameObject sbHandleGo = new GameObject("Handle");
+            sbHandleGo.transform.SetParent(sbSlideGo.transform, false);
+            RectTransform sbHandleRt = sbHandleGo.AddComponent<RectTransform>();
+            sbHandleRt.anchorMin = Vector2.zero; sbHandleRt.anchorMax = Vector2.one;
+            sbHandleRt.offsetMin = Vector2.zero; sbHandleRt.offsetMax = Vector2.zero;
+            Image sbHandleImg = sbHandleGo.AddComponent<Image>();
+            sbHandleImg.color = new Color(0.50f, 0.17f, 0.23f, 0.80f);
+
+            Scrollbar vBar = sbTrackGo.AddComponent<Scrollbar>();
+            vBar.direction = Scrollbar.Direction.BottomToTop;
+            vBar.handleRect = sbHandleRt;
+            vBar.targetGraphic = sbHandleImg;
+
+            sr.viewport = vpRt;
+            sr.content = ctRt;
+            sr.verticalScrollbar = vBar;
+            sr.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            docModalScrollRect = sr;
+
+            Button closeBtn = CreateButton(modal, "CloseDoc", "Close", new Color(0.502f, 0.169f, 0.231f, 1f), 40f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
                 docModalPanel.SetActive(false);
                 SyncModalLock();
-            }, InkPrimary);
+            }, PaperWhite);
+            closeBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            LayoutElement closeLe = closeBtn.GetComponent<LayoutElement>();
+            if (closeLe != null) closeLe.flexibleHeight = 0f;
 
             docModalPanel = modal.gameObject;
             docModalPanel.SetActive(false);

@@ -144,6 +144,8 @@ namespace HealthFiles
         private Image webSslChipBg;
         private Text webSslChipText;
         private Text webDisclosureText;
+        private Text webSidebarTitleText;
+        private Text webSidebarNavText;
         private Text webFooterText;
         private readonly Button[] leftFieldBtns = new Button[4];
         private readonly Image[] leftFieldBgs = new Image[4];
@@ -1605,8 +1607,42 @@ namespace HealthFiles
             {
                 string trialTag = string.IsNullOrEmpty(file.clinicalTrialId)
                     ? ""
-                    : $"   |   <color=#7C3AED><b>Trial: {file.clinicalTrialId}</b></color>";
-                webDisclosureText.text = $"WHOIS: <b>{file.whoisAge}</b>{trialTag}";
+                    : $"\n<color=#631F2C><b>Trial: {file.clinicalTrialId}</b></color>";
+                webDisclosureText.text = $"<b>WHOIS</b>\n{file.whoisAge}{trialTag}";
+            }
+            if (webSidebarTitleText != null && webSidebarNavText != null)
+            {
+                string tpl = string.IsNullOrEmpty(file.webTemplate) ? "portal" : file.webTemplate.ToLowerInvariant();
+                if (tpl == "blog")
+                {
+                    webSidebarTitleText.text = "BLOG INFO";
+                    webSidebarNavText.text = "•  <b>Latest Posts</b>\n•  Archive\n•  Community Tips\n•  About Author";
+                }
+                else if (tpl == "social" || tpl == "reel")
+                {
+                    webSidebarTitleText.text = "CREATOR INFO";
+                    webSidebarNavText.text = "•  <b>Featured Reel</b>\n•  Comments\n•  Sponsor Info\n•  Profile Bio";
+                }
+                else if (tpl == "ad" || tpl == "promo" || tpl == "shop")
+                {
+                    webSidebarTitleText.text = "OFFER INFO";
+                    webSidebarNavText.text = "•  <b>Product Page</b>\n•  Reviews\n•  Disclaimers\n•  Terms of Sale";
+                }
+                else if (tpl == "news")
+                {
+                    webSidebarTitleText.text = "NEWS DESK";
+                    webSidebarNavText.text = "•  <b>Health Desk</b>\n•  EU Bulletins\n•  Fact Checks\n•  Corrections";
+                }
+                else if (tpl == "forum")
+                {
+                    webSidebarTitleText.text = "THREAD INFO";
+                    webSidebarNavText.text = "•  <b>Pinned Post</b>\n•  Replies\n•  Community Rules\n•  Moderator Log";
+                }
+                else
+                {
+                    webSidebarTitleText.text = "SITE INFO";
+                    webSidebarNavText.text = "•  Overview\n•  <b>Privacy FAQ</b>\n•  Data Rights\n•  EU Registry";
+                }
             }
             if (webFooterText != null) webFooterText.text = file.engagementFooter;
             RefreshNovaSleepBanner(file);
@@ -1871,33 +1907,33 @@ namespace HealthFiles
             switch (file.webTemplate)
             {
                 case "portal":
-                    webHeroBg.color = new Color(0.93f, 0.97f, 0.99f, 1f);
-                    SetWebRibbon(true, new Color(0.07f, 0.36f, 0.52f, 1f), "◈  OFFICIAL DIRECTORY  ›  COMPLIANCE RECORD");
+                    webHeroBg.color = new Color(0.955f, 0.965f, 0.975f, 1f);
+                    SetWebRibbon(true, new Color(0.24f, 0.29f, 0.34f, 1f), "◈  OFFICIAL DIRECTORY  ›  COMPLIANCE RECORD");
                     SetTemplateAside(false, Color.clear, "", "");
                     break;
                 case "social":
-                    webHeroBg.color = new Color(0.97f, 0.94f, 0.99f, 1f);
+                    webHeroBg.color = new Color(0.97f, 0.95f, 0.99f, 1f);
                     bool disclosed = (file.disclosureBadge ?? "").Contains("#PaidPartner");
                     SetWebRibbon(true,
-                        disclosed ? new Color(0.08f, 0.48f, 0.38f, 1f) : new Color(0.46f, 0.18f, 0.62f, 1f),
+                        disclosed ? new Color(0.11f, 0.45f, 0.36f, 1f) : new Color(0.31f, 0.15f, 0.44f, 1f),
                         disclosed ? "▶  HEALTHGRAM REEL  •  #PAIDPARTNER LABELED" : "▶  TRENDING HEALTHGRAM REEL  •  NO AD TAG");
                     SetTemplateAside(true, new Color(0.12f, 0.08f, 0.20f, 1f), "▶  0:30", disclosed ? "NURSE REVIEW" : "4.2M VIEWS");
                     break;
                 case "blog":
-                    webHeroBg.color = new Color(0.99f, 0.94f, 0.94f, 1f);
-                    SetWebRibbon(true, new Color(0.68f, 0.12f, 0.15f, 1f), "⚡  BREAKING EXPOSÉ  •  VIRAL COMMUNITY BLOG");
+                    webHeroBg.color = new Color(0.945f, 0.978f, 0.962f, 1f);
+                    SetWebRibbon(true, new Color(0.12f, 0.42f, 0.33f, 1f), "✦  HEALTH BLOG  •  COMMUNITY EDITORIAL");
                     SetTemplateAside(false, Color.clear, "", "");
                     break;
                 case "forum":
-                    webHeroBg.color = new Color(0.99f, 0.96f, 0.91f, 1f);
+                    webHeroBg.color = new Color(0.985f, 0.965f, 0.935f, 1f);
                     bool isMirror = (file.categoryTag ?? "").Contains("MIRROR");
-                    SetWebRibbon(true, new Color(0.72f, 0.36f, 0.06f, 1f),
-                        isMirror ? "⚠  EXTERNAL FAST MIRROR  •  URGENT DOWNLOAD" : "★  HOT FORUM THREAD  •  FLASH COUNTDOWN");
+                    SetWebRibbon(true, new Color(0.55f, 0.32f, 0.11f, 1f),
+                        isMirror ? "⚠  EXTERNAL FAST MIRROR  •  URGENT DOWNLOAD" : "★  HOT FORUM THREAD  •  COMMUNITY DISCUSSION");
                     SetTemplateAside(true, new Color(0.22f, 0.14f, 0.06f, 1f), isMirror ? "⬇ APK" : "▲ 19K", isMirror ? "MIRROR" : "UPVOTES");
                     break;
                 default: // brief
-                    webHeroBg.color = new Color(0.93f, 0.98f, 0.96f, 1f);
-                    SetWebRibbon(true, new Color(0.09f, 0.42f, 0.32f, 1f), "✦  INDEPENDENT TECHNICAL BRIEF  •  PEER REVIEWED");
+                    webHeroBg.color = new Color(0.94f, 0.97f, 0.99f, 1f);
+                    SetWebRibbon(true, new Color(0.12f, 0.32f, 0.48f, 1f), "✦  INDEPENDENT TECHNICAL BRIEF  •  PEER REVIEWED");
                     SetTemplateAside(false, Color.clear, "", "");
                     break;
             }
@@ -2015,11 +2051,11 @@ namespace HealthFiles
         {
             switch (tpl)
             {
-                case "portal": return new Color(0.08f, 0.32f, 0.48f, 1f);
-                case "social": return new Color(0.36f, 0.18f, 0.52f, 1f);
-                case "blog":   return new Color(0.58f, 0.14f, 0.16f, 1f);
-                case "forum":  return new Color(0.62f, 0.34f, 0.08f, 1f);
-                default:       return new Color(0.11f, 0.38f, 0.30f, 1f);
+                case "portal": return new Color(0.18f, 0.22f, 0.26f, 1f); // Matte institutional charcoal-slate (distinct from UI burgundy)
+                case "social": return new Color(0.23f, 0.12f, 0.34f, 1f); // Deeper matte plum-purple
+                case "blog":   return new Color(0.11f, 0.37f, 0.29f, 1f); // Natural health-blog emerald green
+                case "forum":  return new Color(0.48f, 0.27f, 0.10f, 1f); // Warm copper-amber community forum
+                default:       return new Color(0.10f, 0.27f, 0.40f, 1f); // Academic / technical brief navy
             }
         }
 
@@ -3005,13 +3041,88 @@ namespace HealthFiles
             LayoutElement mcLe = webCategoryBadgeText.gameObject.AddComponent<LayoutElement>();
             mcLe.minWidth = 210f; mcLe.preferredWidth = 225f; mcLe.flexibleWidth = 0f;
 
-            // 2. Template-Aware Hero Box (Ribbon + optional Social/Forum Aside + Headline/Author + Interactive TLS/WHOIS bar)
-            RectTransform heroBox = MakePanel(leftSite, "HeroBox", Case01Palette.WebSurface, false, false);
+            // 2. Two-Column Editorial Website Body (Left SITE INFO Sidebar + Right Hero & 4 Interactive Claim Cards)
+            GameObject webBodySplit = new GameObject("WebBodySplit");
+            webBodySplit.transform.SetParent(leftSite, false);
+            webBodySplit.AddComponent<RectTransform>();
+            LayoutElement wbsLe = webBodySplit.AddComponent<LayoutElement>();
+            wbsLe.minHeight = 320f; wbsLe.flexibleHeight = 1f;
+            HorizontalLayoutGroup wbsLay = webBodySplit.AddComponent<HorizontalLayoutGroup>();
+            wbsLay.spacing = 0;
+            wbsLay.childControlWidth = true; wbsLay.childForceExpandWidth = false;
+            wbsLay.childControlHeight = true; wbsLay.childForceExpandHeight = true;
+
+            // Left Site Info & Navigation Sidebar (Spoiler-Free Neutral Portal Chrome)
+            RectTransform siteSidebar = MakePanel(webBodySplit.transform, "SiteSidebar", new Color(0.953f, 0.933f, 0.894f, 1f), false, false);
+            LayoutElement ssLe = siteSidebar.gameObject.AddComponent<LayoutElement>();
+            ssLe.minWidth = 196f; ssLe.preferredWidth = 204f; ssLe.flexibleWidth = 0f;
+            VerticalLayoutGroup ssLay = siteSidebar.gameObject.AddComponent<VerticalLayoutGroup>();
+            ssLay.padding = new RectOffset(12, 12, 12, 12); ssLay.spacing = 8;
+            ssLay.childControlWidth = true; ssLay.childForceExpandWidth = true;
+            ssLay.childControlHeight = true; ssLay.childForceExpandHeight = false;
+
+            webSidebarTitleText = MakeText(siteSidebar, "SideTitle", "SITE INFO", 12, new Color(0.388f, 0.122f, 0.173f, 1f), TextAnchor.MiddleLeft, true);
+            LayoutElement sttLe = webSidebarTitleText.gameObject.AddComponent<LayoutElement>();
+            sttLe.minHeight = 20f; sttLe.preferredHeight = 20f; sttLe.flexibleHeight = 0f;
+
+            // Interactive TLS Inspect Button (remains neutral until clicked — zero spoilers!)
+            webSslChipBtn = MakeButton(siteSidebar, "WebSslChip", "[TLS] Inspect Cert", new Color(0.86f, 0.93f, 0.96f, 1f), new Color(0.10f, 0.30f, 0.44f, 1f), 12, ToggleSslPopover);
+            LayoutElement sslLe = webSslChipBtn.gameObject.AddComponent<LayoutElement>();
+            sslLe.minHeight = 32f; sslLe.preferredHeight = 32f; sslLe.flexibleHeight = 0f;
+            webSslChipBg = webSslChipBtn.GetComponent<Image>();
+            webSslChipText = webSslChipBtn.GetComponentInChildren<Text>();
+
+            // Neutral WHOIS & Trial Info Box
+            RectTransform whoisBox = MakePanel(siteSidebar, "WhoisBox", new Color(0.992f, 0.988f, 0.976f, 1f), false, true);
+            Outline wbOl = whoisBox.gameObject.AddComponent<Outline>();
+            wbOl.effectColor = new Color(0.82f, 0.76f, 0.67f, 0.90f); wbOl.effectDistance = new Vector2(1.2f, -1.2f);
+            LayoutElement wbLe = whoisBox.gameObject.AddComponent<LayoutElement>();
+            wbLe.minHeight = 52f; wbLe.preferredHeight = 58f; wbLe.flexibleHeight = 0f;
+            webDisclosureText = MakeText(whoisBox, "HD", "<b>WHOIS</b>\nRegistered 5y ago", 12, new Color(0.20f, 0.17f, 0.16f, 1f), TextAnchor.MiddleLeft, false);
+            webDisclosureText.lineSpacing = 1.20f;
+            SetFill(webDisclosureText.GetComponent<RectTransform>(), 8f, 4f);
+
+            // Subtle Sidebar Divider
+            RectTransform sideRule = MakePanel(siteSidebar, "SideRule", new Color(0.82f, 0.76f, 0.67f, 0.85f), false, false);
+            LayoutElement srLe = sideRule.gameObject.AddComponent<LayoutElement>();
+            srLe.minHeight = 1.5f; srLe.preferredHeight = 1.5f; srLe.flexibleHeight = 0f;
+
+            // Realistic Site Navigation Links (adapts per webTemplate)
+            webSidebarNavText = MakeText(siteSidebar, "SideNav", "•  Overview\n•  <b>Privacy FAQ</b>\n•  Data Rights\n•  EU Registry", 13, new Color(0.30f, 0.24f, 0.21f, 1f), TextAnchor.UpperLeft, false);
+            webSidebarNavText.lineSpacing = 1.48f;
+            LayoutElement snLe = webSidebarNavText.gameObject.AddComponent<LayoutElement>();
+            snLe.minHeight = 96f; snLe.flexibleHeight = 1f;
+
+            // Subtle Footer Hint inside Sidebar
+            RectTransform sideTip = MakePanel(siteSidebar, "SideTip", new Color(0.90f, 0.85f, 0.76f, 1f), false, true);
+            LayoutElement tipLe = sideTip.gameObject.AddComponent<LayoutElement>();
+            tipLe.minHeight = 32f; tipLe.preferredHeight = 34f; tipLe.flexibleHeight = 0f;
+            Text sideTipTxt = MakeText(sideTip, "TipTxt", "Click [TLS] to verify cert", 11, new Color(0.388f, 0.122f, 0.173f, 1f), TextAnchor.MiddleCenter, true);
+            SetFill(sideTipTxt.GetComponent<RectTransform>(), 6f, 2f);
+
+            // Crisp Vertical Divider between Sidebar & Main Article Column
+            RectTransform sideVertDivider = MakePanel(webBodySplit.transform, "SideVertDiv", new Color(0.84f, 0.79f, 0.71f, 1f), false, false);
+            LayoutElement svdLe = sideVertDivider.gameObject.AddComponent<LayoutElement>();
+            svdLe.minWidth = 1.5f; svdLe.preferredWidth = 1.5f; svdLe.flexibleWidth = 0f;
+
+            // Right Main Article Column (Hero + 4 Interactive Claim Cards)
+            GameObject siteMainCol = new GameObject("SiteMainCol");
+            siteMainCol.transform.SetParent(webBodySplit.transform, false);
+            siteMainCol.AddComponent<RectTransform>();
+            LayoutElement smcLe = siteMainCol.AddComponent<LayoutElement>();
+            smcLe.minWidth = 0f; smcLe.preferredWidth = 0f; smcLe.flexibleWidth = 1f;
+            VerticalLayoutGroup smcLay = siteMainCol.AddComponent<VerticalLayoutGroup>();
+            smcLay.padding = new RectOffset(0, 0, 0, 0); smcLay.spacing = 4;
+            smcLay.childControlWidth = true; smcLay.childForceExpandWidth = true;
+            smcLay.childControlHeight = true; smcLay.childForceExpandHeight = false;
+
+            // Template-Aware Hero Box (Ribbon + optional Social/Forum Aside + Headline/Author)
+            RectTransform heroBox = MakePanel(siteMainCol.transform, "HeroBox", Case01Palette.WebSurface, false, false);
             webHeroBg = heroBox.GetComponent<Image>();
             LayoutElement hbLe = heroBox.gameObject.AddComponent<LayoutElement>();
-            hbLe.preferredHeight = 134f; hbLe.minHeight = 124f; hbLe.flexibleHeight = 0f;
+            hbLe.preferredHeight = 110f; hbLe.minHeight = 104f; hbLe.flexibleHeight = 0f;
             VerticalLayoutGroup hbLay = heroBox.gameObject.AddComponent<VerticalLayoutGroup>();
-            hbLay.padding = new RectOffset(16, 16, 6, 6); hbLay.spacing = 4;
+            hbLay.padding = new RectOffset(14, 14, 8, 6); hbLay.spacing = 4;
             hbLay.childControlWidth = true; hbLay.childForceExpandWidth = true;
             hbLay.childControlHeight = true; hbLay.childForceExpandHeight = false;
 
@@ -3029,22 +3140,22 @@ namespace HealthFiles
             heroMid.transform.SetParent(heroBox, false);
             heroMid.AddComponent<RectTransform>();
             LayoutElement hmLe = heroMid.AddComponent<LayoutElement>();
-            hmLe.preferredHeight = 72f; hmLe.minHeight = 68f; hmLe.flexibleHeight = 0f;
+            hmLe.preferredHeight = 68f; hmLe.minHeight = 64f; hmLe.flexibleHeight = 0f;
             HorizontalLayoutGroup hmLay = heroMid.AddComponent<HorizontalLayoutGroup>();
-            hmLay.spacing = 12; hmLay.childControlWidth = true; hmLay.childForceExpandWidth = false;
+            hmLay.spacing = 10; hmLay.childControlWidth = true; hmLay.childForceExpandWidth = false;
             hmLay.childControlHeight = true; hmLay.childForceExpandHeight = true;
 
             // Aside Card (Social Reel Video Frame or Forum Upvote Box)
             RectTransform aside = MakePanel(heroMid.transform, "TemplateAside", new Color(0.14f, 0.10f, 0.22f, 1f), false, true);
             LayoutElement asLe = aside.gameObject.AddComponent<LayoutElement>();
-            asLe.minWidth = 92f; asLe.preferredWidth = 92f; asLe.flexibleWidth = 0f;
+            asLe.minWidth = 86f; asLe.preferredWidth = 86f; asLe.flexibleWidth = 0f;
             VerticalLayoutGroup asLay = aside.gameObject.AddComponent<VerticalLayoutGroup>();
-            asLay.padding = new RectOffset(6, 6, 8, 8); asLay.spacing = 2;
+            asLay.padding = new RectOffset(6, 6, 6, 6); asLay.spacing = 2;
             asLay.childAlignment = TextAnchor.MiddleCenter;
             asLay.childControlWidth = true; asLay.childForceExpandWidth = true;
             asLay.childControlHeight = false; asLay.childForceExpandHeight = false;
-            webTemplateAsideTitle = MakeText(aside, "AsideTitle", "▶ 0:30", 16, Color.white, TextAnchor.MiddleCenter, true);
-            webTemplateAsideTitle.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
+            webTemplateAsideTitle = MakeText(aside, "AsideTitle", "▶ 0:30", 15, Color.white, TextAnchor.MiddleCenter, true);
+            webTemplateAsideTitle.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
             webTemplateAsideSub = MakeText(aside, "AsideSub", "4.2M VIEWS", 10, new Color(0.85f, 0.90f, 1f, 1f), TextAnchor.MiddleCenter, true);
             webTemplateAsideSub.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
             webTemplateAsideObj = aside.gameObject;
@@ -3057,39 +3168,19 @@ namespace HealthFiles
             heroTexts.AddComponent<RectTransform>();
             heroTexts.AddComponent<LayoutElement>().flexibleWidth = 1f;
             VerticalLayoutGroup htLay = heroTexts.AddComponent<VerticalLayoutGroup>();
-            htLay.spacing = 2; htLay.childControlWidth = true; htLay.childForceExpandWidth = true;
+            htLay.spacing = 3; htLay.childControlWidth = true; htLay.childForceExpandWidth = true;
             htLay.childControlHeight = false; htLay.childForceExpandHeight = false;
-            webHeroHeadlineText = MakeText(heroTexts.transform, "HH", "", 19, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
-            webHeroHeadlineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
-            webHeroSublineText = MakeText(heroTexts.transform, "HS", "", 14, Case01Palette.WebMuted, TextAnchor.MiddleLeft, false);
-            webHeroSublineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 20f);
-            webAuthorText = MakeText(heroTexts.transform, "HA", "", 13, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
-            webAuthorText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
-
-            // Quick Metadata Bar (Interactive TLS Chip + WHOIS / Clinical Trial ID)
-            GameObject metaBar = new GameObject("HeroMetaBar");
-            metaBar.transform.SetParent(heroBox, false);
-            metaBar.AddComponent<RectTransform>();
-            LayoutElement metaLe = metaBar.AddComponent<LayoutElement>();
-            metaLe.preferredHeight = 24f; metaLe.minHeight = 22f; metaLe.flexibleHeight = 0f;
-            HorizontalLayoutGroup metaLay = metaBar.AddComponent<HorizontalLayoutGroup>();
-            metaLay.spacing = 10; metaLay.childControlWidth = true; metaLay.childForceExpandWidth = false;
-            metaLay.childControlHeight = true; metaLay.childForceExpandHeight = true;
-
-            webSslChipBtn = MakeButton(metaBar.transform, "WebSslChip", "[TLS] Inspect Cert", new Color(0.86f, 0.93f, 0.96f, 1f), new Color(0.10f, 0.30f, 0.44f, 1f), 12, ToggleSslPopover);
-            LayoutElement sslLe = webSslChipBtn.gameObject.AddComponent<LayoutElement>();
-            sslLe.minWidth = 178f; sslLe.preferredWidth = 186f; sslLe.flexibleWidth = 0f;
-            webSslChipBg = webSslChipBtn.GetComponent<Image>();
-            webSslChipText = webSslChipBtn.GetComponentInChildren<Text>();
-
-            webDisclosureText = MakeText(metaBar.transform, "HD", "", 12, Case01Palette.WebBlue, TextAnchor.MiddleLeft, false);
-            LayoutElement discLe = webDisclosureText.gameObject.AddComponent<LayoutElement>();
-            discLe.minWidth = 0f; discLe.preferredWidth = 0f; discLe.flexibleWidth = 1f;
+            webHeroHeadlineText = MakeText(heroTexts.transform, "HH", "", 19, new Color(0.08f, 0.06f, 0.07f, 1f), TextAnchor.MiddleLeft, true);
+            webHeroHeadlineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 25f);
+            webHeroSublineText = MakeText(heroTexts.transform, "HS", "", 14, new Color(0.18f, 0.14f, 0.16f, 1f), TextAnchor.MiddleLeft, false);
+            webHeroSublineText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 21f);
+            webAuthorText = MakeText(heroTexts.transform, "HA", "", 13, new Color(0.15f, 0.11f, 0.13f, 1f), TextAnchor.MiddleLeft, false);
+            webAuthorText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 19f);
 
             // 3. 4 Inspectable Webpage Content Cards inside responsive ScrollRect
-            RectTransform fieldsWrap = MakeScrollArea(leftSite, "FieldsScroll", new Color(0f, 0f, 0f, 0f), false, out _);
+            RectTransform fieldsWrap = MakeScrollArea(siteMainCol.transform, "FieldsScroll", new Color(0f, 0f, 0f, 0f), false, out _);
             VerticalLayoutGroup fwLay = fieldsWrap.gameObject.AddComponent<VerticalLayoutGroup>();
-            fwLay.padding = new RectOffset(14, 14, 4, 8); fwLay.spacing = 7;
+            fwLay.padding = new RectOffset(12, 12, 4, 8); fwLay.spacing = 7;
             fwLay.childControlWidth = true; fwLay.childForceExpandWidth = true;
             fwLay.childControlHeight = true; fwLay.childForceExpandHeight = false;
 
@@ -3198,11 +3289,11 @@ namespace HealthFiles
                 leftFieldStatusGlyphs[i] = glyphTxt;
             }
 
-            RectTransform footPanel = MakePanel(leftSite, "Footer", new Color(0.93f, 0.95f, 0.97f, 1f), false, false);
+            RectTransform footPanel = MakePanel(leftSite, "Footer", new Color(0.933f, 0.902f, 0.847f, 1f), false, false);
             LayoutElement fpLe = footPanel.gameObject.AddComponent<LayoutElement>();
             fpLe.preferredHeight = 28f; fpLe.minHeight = 26f; fpLe.flexibleHeight = 0f;
-            webFooterText = MakeText(footPanel, "FootTxt", "", 13, Case01Palette.WebMuted, TextAnchor.MiddleLeft, false);
-            SetFill(webFooterText.GetComponent<RectTransform>(), 16f, 2f);
+            webFooterText = MakeText(footPanel, "FootTxt", "", 12, new Color(0.36f, 0.29f, 0.25f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(webFooterText.GetComponent<RectTransform>(), 14f, 2f);
 
             // Big Rotated Double-Frame Rubber Stamp Overlay
             RectTransform stOv = MakePanel(leftSite, "StampOverlay", Case01Palette.AlertCrimson, false, true);
@@ -3255,9 +3346,22 @@ namespace HealthFiles
             rLayRoot.childControlWidth = true; rLayRoot.childForceExpandWidth = true;
             rLayRoot.childControlHeight = true; rLayRoot.childForceExpandHeight = false;
 
-            Text binderHdr = MakeText(rightBinder, "BinderHdr", "▤  DHIO OFFICIAL REFERENCE BINDER  (KEYS 1 · 2 · 3)", 13, Case01Palette.InkSecondary, TextAnchor.MiddleLeft, true);
+            // Wine & Gold Editorial Dossier Header Bar
+            RectTransform binderHdrBar = MakePanel(rightBinder, "BinderHdrBar", new Color(0.388f, 0.122f, 0.173f, 1f), false, true);
+            LayoutElement bhbLe = binderHdrBar.gameObject.AddComponent<LayoutElement>();
+            bhbLe.preferredHeight = 32f; bhbLe.minHeight = 30f; bhbLe.flexibleHeight = 0f;
+            HorizontalLayoutGroup bhbLay = binderHdrBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            bhbLay.padding = new RectOffset(12, 12, 4, 4); bhbLay.spacing = 8;
+            bhbLay.childControlWidth = true; bhbLay.childForceExpandWidth = false;
+            bhbLay.childControlHeight = true; bhbLay.childForceExpandHeight = true;
+
+            Text binderHdr = MakeText(binderHdrBar, "BinderHdr", "DHIO AUDIT DOSSIER", 13, new Color(0.980f, 0.965f, 0.933f, 1f), TextAnchor.MiddleLeft, true);
             LayoutElement bhLe = binderHdr.gameObject.AddComponent<LayoutElement>();
-            bhLe.preferredHeight = 18f; bhLe.minHeight = 18f; bhLe.flexibleHeight = 0f;
+            bhLe.minWidth = 0f; bhLe.preferredWidth = 0f; bhLe.flexibleWidth = 1f;
+
+            Text binderKeys = MakeText(binderHdrBar, "BinderKeys", "KEYS 1 · 2 · 3", 12, new Color(0.95f, 0.80f, 0.48f, 1f), TextAnchor.MiddleRight, true);
+            LayoutElement bkLe = binderKeys.gameObject.AddComponent<LayoutElement>();
+            bkLe.minWidth = 96f; bkLe.preferredWidth = 104f; bkLe.flexibleWidth = 0f;
 
             // Live Two-Way Linking Status Banner
             RectTransform linkBan = MakePanel(rightBinder, "BinderLinkBanner", new Color(0.84f, 0.78f, 0.68f, 1f), false, true);
