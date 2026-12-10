@@ -78,6 +78,7 @@ namespace HealthFiles
                       || state == MissionState.Alex_AnswerFirstCall
                       || state == MissionState.Alex_ObjectionCall
                       || state == MissionState.Sofia_Ready
+                      || state == MissionState.FinalBoard_Ready
                       || supPending;
 
             if (shouldRing)
@@ -102,6 +103,10 @@ namespace HealthFiles
             bool ringNow = shouldRing;
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready)
                 ringNow = HealthFiles.WP4.SofiaCaseController.Instance != null && HealthFiles.WP4.SofiaCaseController.Instance.IsPhoneRinging;
+
+            // Day 4 (Final Day): ring only while the final day has a call waiting (morning calls, epilogue).
+            if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.FinalBoard_Ready)
+                ringNow = HealthFiles.Day4.FinalDayController.Instance != null && HealthFiles.Day4.FinalDayController.Instance.IsPhoneRinging;
 
             // Day 0 (Monday Tutorial): ring only for Ferretti's Manual Pop Quiz and Final Call.
             if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsActive)
@@ -200,6 +205,8 @@ namespace HealthFiles
                     return ("INCOMING · EXT.", "+39 347 812 4092", "A. MORETTI");
                 case MissionState.Sofia_Ready:
                     return ("INCOMING · EXT.", "+39 339 604 1825", "EXTERNAL CALL");
+                case MissionState.FinalBoard_Ready:
+                    return ("INCOMING · EXT.", "MEDORA", "CITIZEN LINE");
                 case MissionState.Daniel_Ready:
                     return ("INCOMING · EXT.", "+39 02 8941 3318", "EXTERNAL CALL");
                 default:
