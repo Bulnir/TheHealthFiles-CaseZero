@@ -122,3 +122,25 @@ MissionManager.Instance.OnCase01Completed += () => { /* Triggered when policy_42
 1. **WP2** is the primary owner of `Assets/_Game/Scenes/OfficeScene.unity`.
 2. **WP3, WP4, WP5** should build new UI panels in their own Prefabs (`Assets/_Game/Prefabs/`) and test scenes before wiring them into `OfficeScene.unity`.
 3. Always follow: **1. Commit -> 2. Pull -> 3. Push** in GitHub Desktop.
+
+---
+
+## 6. Day 4 (Final Day) Hooks
+
+Code: `Assets/_Game/Scripts/Day4/` (namespace `HealthFiles.Day4`). Content (connections, statements, Vito lines) lives in `FinalDayData.cs`.
+
+```csharp
+// Day 3 (Daniel) ends by starting the final day:
+MissionManager.Instance.SetState(MissionState.FinalBoard_Ready);
+
+// Day 4 reads these from the shared state (set them on Days 2-3):
+CampaignStateManager.Instance.SetNpcOutcome("luca", good);    // Day 2 search sort
+CampaignStateManager.Instance.SetNpcOutcome("daniel", good);  // Day 3 teach-back
+CampaignStateManager.Instance.SetMartaReplyChoice("B");       // Day 3: "C" = Marta does not call on Day 4
+
+// Optional events:
+FinalDayController.Instance.OnReportPublished += ending => { /* 'A', 'B' or 'C' */ };
+FinalDayController.Instance.OnCaseZeroClosed += () => { /* MissionState.CaseClosed */ };
+```
+
+Editor menu: **HealthFiles > Day 4 (Final Day)** > *Play Final Day in Office* (skips Days 0-3 with all week evidence) or *Create Final Day Test Scene* (no 3D office; outcomes, Marta's reply and Rumor Meter editable in the Inspector).

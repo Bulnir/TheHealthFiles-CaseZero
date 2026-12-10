@@ -86,6 +86,10 @@ namespace HealthFiles
         /// </summary>
         public void HandleInteractableClicked(string interactableId)
         {
+            // Day 4 (Final Day): while the final day runs, the phone, board, computer and door open its steps.
+            if (HealthFiles.Day4.FinalDayController.Instance != null &&
+                HealthFiles.Day4.FinalDayController.Instance.TryHandleInteractable(interactableId)) return;
+
             // WP4 (Sofia, Case 02): while Sofia's case runs, the desk phone, computer and manual open her steps.
             if (HealthFiles.WP4.SofiaCaseController.Instance != null &&
                 HealthFiles.WP4.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
@@ -688,7 +692,7 @@ namespace HealthFiles
                 case MissionState.Daniel_Ready:
                     return "CASE 03 (DANIEL): Check the Printer tray and Verified Health Portal (WP5).";
                 case MissionState.FinalBoard_Ready:
-                    return "FINAL CASE: Connect all evidence pairs on the Evidence Board and publish the report (WP5).";
+                    return "DAY 4 (FINAL DAY): Connect the evidence on the board, sort the report and publish before noon.";
                 case MissionState.CaseClosed:
                     return "THE HEALTH FILES: CASE ZERO - CASE CLOSED.";
                 default:
