@@ -475,7 +475,7 @@ namespace HealthFiles.Day4
             string body = good
                 ? "(Coffee cups, a laptop fan)\n\n" + line + "\n\nMy sleep is just... exam sleep. I owe you a coffee."
                 : "(Late-night voice, very tired)\n\n" + line + "\n\nIt says 79 now. Is 79 good? Sorry. Sorry.";
-            call.Show("Luca Ferri  ·  Engineering student", "", body);
+            call.Show("Luca Ferri  ·  Engineering student", "luca", body);
             call.SetFeedback(good
                 ? "Luca followed the official advice instead of the sponsored results."
                 : "Luca still trusts the score more than his GP. The sponsored results won on Wednesday.", WP4UI.AccentOchre);
@@ -528,7 +528,7 @@ namespace HealthFiles.Day4
                 string line = Line("marta", "callback_good", "A relative asked me how to check a message before sharing it.");
                 body = "(A kitchen radio, something in the oven)\n\n" + line + "\n\nMy nephew asked me how to check a message. Me! Imagine.";
             }
-            call.Show("Marta Bianchi  ·  Retired teacher", "", body);
+            call.Show("Marta Bianchi  ·  Retired teacher", "marta", body);
             call.AddChoice("Hang up", () => { call.Hide(); FinishCalls(); });
         }
 
