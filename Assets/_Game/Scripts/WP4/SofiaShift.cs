@@ -30,6 +30,19 @@ namespace HealthFiles.WP4
         [Tooltip("Test only: fixed real-time length in seconds for the whole case (0 = DHLI-adaptive).")]
         public float OverrideTotalSeconds;
 
+        [Tooltip("Name used in the coffee messages (WP5 reuses this shift for Daniel's case).")]
+        public string CaseLabel = "Sofia's case";
+
+        /// <summary>
+        /// True while a conversation, call or document is open: the shift clock and the passive rumor rise wait
+        /// (Gameplay Spec: the clock pauses in conversations). The shared CampaignStateManager pause counts too.
+        /// </summary>
+        public Func<bool> IsClockHeld;
+
+        public bool IsClockPaused =>
+            (IsClockHeld != null && IsClockHeld()) ||
+            (CampaignStateManager.Instance != null && CampaignStateManager.Instance.IsClockPaused);
+
         [Tooltip("Rumor Meter points added per second while the case runs.")]
         public float RumorRisePerSecond = 0.15f;
 
@@ -73,7 +86,17 @@ namespace HealthFiles.WP4
             if (Instance == this) Instance = null;
         }
 
-        /// <summary>Starts the Day 2 clock at 09:05.</summary>
+        /// <summary>
+        /// Makes this shift the one that drives SoftTimer and Caffeine Focus. The office scene holds both Sofia's (WP4)
+        /// and Daniel's (WP5) shift; each case calls this when it begins.
+        /// </summary>
+        public void MakeCurrent()
+        {
+            Instance = this;
+            SoftTimer.TimeScaleProvider = () => CurrentTimeScale;
+        }
+
+        /// <summary>Starts the shift clock at 09:05.</summary>
         public void Begin()
         {
             ClockMinutes = StartMinutes;
@@ -89,7 +112,9 @@ namespace HealthFiles.WP4
             if (OverrideTotalSeconds > 0f) budget = OverrideTotalSeconds;
             minutesPerSecond = (DeadlineMinutes - ClockMinutes) / budget;
 
-            Rumor = 20f;
+            // One shared Rumor Meter for the whole week (CampaignStateManager, Days 1-4); 20 in test scenes.
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            Rumor = campaign != null && campaign.IsRumorMeterEnabled ? campaign.RumorMeter : 20f;
             Mistakes = 0;
             InOvertime = false;
             FocusTimeRemaining = 0f;
@@ -119,10 +144,20 @@ namespace HealthFiles.WP4
         /// <summary>Desk coffee. Returns whether focus started, plus a status message.</summary>
         public (bool activated, string message) ActivateCoffeeFocus()
         {
-            if (!IsRunning) return (false, "Fresh espresso! Save it for when Sofia's case is running.");
+            if (!IsRunning) return (false, $"Fresh espresso! Save it for when {CaseLabel} is running.");
             if (IsFocusActive) return (false, $"Caffeine Focus already active ({Mathf.CeilToInt(FocusTimeRemaining)}s left)!");
             if (FocusCooldownRemaining > 0.5f)
+            {
+                // Caffè Aurora takeaway cup (Day 2+): one extra Focus while the espresso machine reheats.
+                CampaignStateManager campaign = CampaignStateManager.Instance;
+                if (campaign != null && campaign.ConsumeCafeTakeawayCup())
+                {
+                    FocusTimeRemaining = FocusDurationSec;
+                    OnFocusChanged?.Invoke(true);
+                    return (true, "Caffè Aurora takeaway cup: CAFFEINE FOCUS (20 s), the clock and every timer slow down to 0.4x.");
+                }
                 return (false, $"Espresso machine reheating. Focus ready in {Mathf.CeilToInt(FocusCooldownRemaining)}s.");
+            }
 
             FocusTimeRemaining = FocusDurationSec;
             FocusCooldownRemaining = FocusCooldownSec;
@@ -149,7 +184,7 @@ namespace HealthFiles.WP4
                 if (FocusTimeRemaining <= 0.001f) OnFocusChanged?.Invoke(false);
             }
 
-            if (!IsRunning) return;
+            if (!IsRunning || IsClockPaused) return;
 
             float dt = realDt * CurrentTimeScale;
             ClockMinutes += minutesPerSecond * dt;

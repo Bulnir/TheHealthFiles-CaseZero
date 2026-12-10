@@ -9,19 +9,28 @@ namespace HealthFiles.WP4
     /// WP4: runs Case 02 (Sofia Romano: The Viral Trap), following the agreed game flow
     /// ("Case 02 · Sofia Romano: The Viral Trap · Game flow proposal", 29 Nov 2026).
     ///
-    ///   Rules            Day 2, 08:55. Director Ferretti calls on the desk phone, then the player opens the Manual on the
-    ///                    bookshelf: two new MDHA pages (Rule #7 popularity, Rule #8 permissions).
-    ///   FirstCall        The phone rings until answered. Sofia (spin class) sends the viral video and hangs up.
+    /// Updated to the Case Zero Gameplay Spec, Day 2 (9 Dec 2026): morning briefing, Alex's callback, Sofia in person,
+    /// archive drawer C, Caffè Aurora with Luca, Vito as a real objection round, evening TV. Shared week systems come from
+    /// CampaignStateManager (Rumor Meter, callbacks, objectives, clock pause, café cup) and DayBriefingAndTvOverlay.
+    ///
+    ///   Rules            Day 2 title card + Ferretti's morning briefing (Day 2 goals), then the Manual on the bookshelf:
+    ///                    two new MDHA pages (Rule #7 popularity, Rule #8 permissions). Test scene: the pages open at once.
+    ///   AlexCallback     Alex calls: callback_good / callback_bad from how Day 1 went.
+    ///   FirstCall        Sofia rushes into Room 504 (in person, 10 minutes before spin class), shares the reel, leaves.
     ///   InvestigateVideo Act 1: HealthGram reel, profile, older posts, hidden #ad -> "promo_agreement".
     ///                    Timed: the video keeps spreading.
     ///   AuditComments    Act 2: label 10 comments Real or Bot (timed) -> "fake_engagement".
-    ///   Interrogation    Act 3: Sofia's patience bar, 2 rounds. Round 1 "Millions watched it!" -> fake_engagement.
-    ///                    Vito interrupts to defend the video. Round 2 "It's not even an ad!" -> promo_agreement.
+    ///   ArchiveDrawer    Ferretti remembers Giulia's name: drawer C, 2024 MDHA warning letter -> "archive_warning_2024".
+    ///   Cafe             Lunch at Caffè Aurora (office door): mark the 2 ads in Luca's search -> "search_ads" + takeaway cup.
+    ///   Interrogation    Act 3, Sofia back at the desk: patience bar, 3 rounds. 1 Sofia "Millions watched it!" ->
+    ///                    fake_engagement. 2 Vito "Giulia never did paid posts" -> archive_warning_2024.
+    ///                    3 Sofia "It's not even an ad!" -> promo_agreement.
     ///   FixPermissions   Act 4: phone settings puzzle with Vito's pleas and a live data leak -> "permissions_corrected".
     ///   LinkToAlex       Act 5a: connect "Allow All" to Alex's Section 4.2 ("policy_42").
     ///   SecondLook       Act 5b: Sofia calls again; the hospital logo is visible only in two frames of the reel
     ///                    -> "hospital_claim".
-    ///   Complete         Shift slip (grade S/A/B/C, DHLI, views stopped, data leaked) -> MissionManager Daniel_Ready.
+    ///   Complete         Office: evening report (expected vs done) + hallway TV teaser. Test scene: shift slip.
+    ///                    Then MissionManager Daniel_Ready.
     ///
     /// Pressure (SofiaShift): Day 2 shift clock 09:00 -> 17:00, Rumor Meter, Caffeine Focus.
     /// Mistakes raise the Rumor Meter and lower the grade; the case never fails.
@@ -42,9 +51,12 @@ namespace HealthFiles.WP4
         {
             NotStarted,
             Rules,
+            AlexCallback,
             FirstCall,
             InvestigateVideo,
             AuditComments,
+            ArchiveDrawer,
+            Cafe,
             Interrogation,
             FixPermissions,
             LinkToAlex,
@@ -89,6 +101,8 @@ namespace HealthFiles.WP4
         private SofiaCommentSorter sorter;
         private SofiaPermissionsPanel permissions;
         private SoftTimer spreadTimer;
+        private LucaCafePanel cafe;
+        private GameObject archivePanel;
 
         private GameObject actionBar;
         private Text objectiveText;
@@ -115,7 +129,8 @@ namespace HealthFiles.WP4
         private bool subscribed;
         private bool incomingCall;      // phone is ringing and waiting to be answered
         private bool hasOffice;         // the 3D office is in the scene (clickable InteractableObjects)
-        private bool ferrettiCallDone;  // Day 2 morning call from the Director has been answered
+        private bool ferrettiCallDone;  // Day 2 morning briefing / call from the Director is done
+        private bool archiveCallDone;   // Ferretti's "check drawer C" call has been answered
         private Text hudObjectiveText;  // the office HUD's objective pill (CaseZeroHUD "ObjectivePill/ObjText")
         private string lastHudObjective;
 
@@ -123,11 +138,12 @@ namespace HealthFiles.WP4
         public bool IsPhoneRinging => incomingCall;
 
         // Interrogation state
-        private int round;              // 0 = popularity, 1 = "not an ad"
+        private int round;              // 0 = popularity (Sofia), 1 = "never paid" (Vito), 2 = "not an ad" (Sofia)
         private float patience = 1f;
         private float roundGrace;       // seconds before patience starts to drain in a round
         private bool awaitingAnswer;
         private bool pressedRound0;
+        private bool sofiaWalkedOut;    // she lost patience and left: the player calls her back on the phone
         private const float ReadingGrace = 6f;   // seconds to read after Sofia stops typing
 
         // Permissions state
@@ -172,12 +188,17 @@ namespace HealthFiles.WP4
             social.ConfigurePopups(false, 0f, null, null); // no trap pop-ups in the agreed flow
             sorter = SofiaCommentSorter.Create(canvas.transform);
             permissions = SofiaPermissionsPanel.Create(canvas.transform);
+            cafe = LucaCafePanel.Create(canvas.transform);
             call = SofiaCallPanel.Create(canvas.transform);
+            BuildArchivePanel();
             BuildRulesPanel();
             BuildLinkPanel();
             BuildMistakeSlip();
             BuildSummaryPanel();
             BuildSplash();
+
+            // The shift clock waits while someone is talking or a document is open (Gameplay Spec).
+            Shift.IsClockHeld = () => call.IsOpen || cafe.IsOpen || archivePanel.activeSelf || rulesPanel.activeSelf;
 
             actionBar.SetActive(false);
             shiftStrip.SetActive(false);
@@ -249,6 +270,7 @@ namespace HealthFiles.WP4
                 EvidenceManager.Instance.AddEvidence("letter_alex");
                 EvidenceManager.Instance.AddEvidence("blog_unverified");
                 EvidenceManager.Instance.AddEvidence("policy_42");
+                EvidenceManager.Instance.AddEvidence("affiliate_link");
             }
 
             MissionManager mm = MissionManager.Instance;
@@ -306,17 +328,60 @@ namespace HealthFiles.WP4
         public void Begin()
         {
             if (CurrentStep != Step.NotStarted) return;
+            Shift.MakeCurrent(); // the office also holds Daniel's shift (WP5); this one drives the timers today
+            CampaignStateManager.Instance?.SetActiveDay(2);
             actionBar.SetActive(showActionBar && !hasOffice);
             SetStep(Step.Rules);
-            if (hasOffice)
+            if (hasOffice && DayBriefingAndTvOverlay.Instance != null)
+            {
+                ShowDay2Briefing();
+            }
+            else if (hasOffice)
             {
                 ferrettiCallDone = false;
                 RingPhone("Day 2  ·  08:55. Your desk phone is ringing.");
             }
             else
             {
+                CampaignStateManager.Instance?.SetDayObjectives(2, Day2Goals);
                 ShowRules(true);
             }
+        }
+
+        /// <summary>Day 2 goals for the HUD list and the 17:00 report (expected vs done).</summary>
+        private static readonly (string id, string label)[] Day2Goals =
+        {
+            ("d2_reel",        "Find out who is behind Giulia's viral reel"),
+            ("d2_comments",    "Sort the comments: real people or bots"),
+            ("d2_archive",     "Find the 2024 warning letter in Drawer C"),
+            ("d2_cafe",        "Lunch at Caffè Aurora: spot the ads in Luca's search"),
+            ("d2_objection",   "Answer Sofia and Vito with evidence"),
+            ("d2_permissions", "Fix Sofia's app permissions"),
+            ("d2_logo",        "Take a second look at the reel")
+        };
+
+        /// <summary>Office: Day 2 title card, then Ferretti's briefing in the meeting room (DayBriefingAndTvOverlay).</summary>
+        private void ShowDay2Briefing()
+        {
+            DayBriefingAndTvOverlay overlay = DayBriefingAndTvOverlay.Instance;
+            overlay.ShowDayTitleCard(2, "Wednesday · Sofia: The Viral Trap", "DAY 2: SOFIA ROMANO", () =>
+            {
+                overlay.ShowMorningBriefing(
+                    2,
+                    "\"VITAPULSE SAVED MY LIFE?\"",
+                    "\"Morning. Everyone is sharing this reel: Giulia Vale says VitaPulse caught a disease her doctors missed. " +
+                    "Two million views since midnight.\n\n" +
+                    "Overnight the MDHA added two pages to your Investigation Manual, one on popularity and one on app permissions. " +
+                    "Read them first: the calls are coming. And remember, popular isn't proven.\"",
+                    Day2Goals,
+                    () =>
+                    {
+                        ferrettiCallDone = true;
+                        SetStep(Step.Rules); // refresh the objective
+                        Toast("Turn right to the bookshelf and open the Investigation Manual: 2 new MDHA pages.");
+                    },
+                    "BACK TO ROOM 504  →");
+            });
         }
 
         /// <summary>
@@ -344,6 +409,14 @@ namespace HealthFiles.WP4
                 case "desk_phone": HandlePhone(); return true;
                 case "desk_computer": HandleComputer(); return true;
                 case "bookshelf_manual": HandleManual(); return true;
+                case "cabinet_drawer_3":                       // Drawer C: the archive
+                    if (CurrentStep != Step.ArchiveDrawer) return false;
+                    HandleDrawerC();
+                    return true;
+                case "office_door":                            // lunch at Caffè Aurora
+                    if (CurrentStep != Step.Cafe) return false;
+                    HandleCafe();
+                    return true;
                 default: return false;
             }
         }
@@ -392,19 +465,43 @@ namespace HealthFiles.WP4
                     }
                     break;
 
+                case Step.AlexCallback:
+                    AlexCallbackCall();
+                    break;
+
                 case Step.FirstCall:
-                    call.Show(SofiaName, Npc, "(Loud spin-class music)\n\n" +
-                        "Have you seen the VitaPulse video? It has millions of views! It saved someone's life by detecting a disease early. " +
-                        "I downloaded it and shared it with everyone!\n\n" +
-                        SofiaLines.Get("intro", null, ""));
-                    call.SetFeedback("Sofia hangs up before you can ask anything. She sent you the link to the video.", WP4UI.AccentOchre);
-                    call.AddChoice("Hang up and open the video", () => { call.Hide(); StartInvestigation(); });
+                    SofiaArrives();
                     break;
 
                 case Step.InvestigateVideo:
                 case Step.AuditComments:
                     call.Show(SofiaName, Npc, "(Clinking glasses)\n\nDid you watch it yet?! Sorry, brunch. Gotta go!");
                     call.AddChoice("Hang up", call.Hide);
+                    break;
+
+                case Step.ArchiveDrawer:
+                    if (!archiveCallDone)
+                    {
+                        call.Show("Director Elena Ferretti  ·  EXT. 5001", "supervisor",
+                            "Giulia Vale... I know that name. We wrote to her once, I'm sure of it. " +
+                            "Check the archive: filing cabinet, drawer C, under 2024.");
+                        call.AddChoice("Hang up and open drawer C", () =>
+                        {
+                            call.Hide();
+                            archiveCallDone = true;
+                            SetStep(Step.ArchiveDrawer); // refresh the objective
+                            Toast(hasOffice ? "Open drawer C of the filing cabinet (the bottom drawer)."
+                                            : "Click \"Drawer C\" to open the archive.");
+                        });
+                    }
+                    else
+                    {
+                        Toast("No one is on the line. Open drawer C of the filing cabinet.");
+                    }
+                    break;
+
+                case Step.Cafe:
+                    Toast("It's lunch time. Caffè Aurora reopened today: click the Glass Office Door.");
                     break;
 
                 case Step.Interrogation:
@@ -486,9 +583,54 @@ namespace HealthFiles.WP4
             rulesPanel.SetActive(false);
             if (CurrentStep == Step.Rules)
             {
-                SetStep(Step.FirstCall);
-                RingPhone("The phone is ringing: Sofia Romano.");
+                SetStep(Step.AlexCallback);
+                RingPhone("The phone is ringing: Alex Moretti.");
             }
+        }
+
+        // ------------------------------------------------------------------ morning: Alex calls back, Sofia rushes in
+
+        /// <summary>Alex's callback (WP1 callback_good / callback_bad from how his Day 1 objection went).</summary>
+        private void AlexCallbackCall()
+        {
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            bool good = campaign == null || campaign.GetNpcOutcome("alex", true);
+            string line = DialogueManager.Instance != null
+                ? DialogueManager.Instance.GetLineOrFallback("alex", good ? "callback_good" : "callback_bad",
+                    good ? "Before I believe anything on the internet, I check who posted it first."
+                         : "You can't trust those videos, they're all fake. I didn't even look at them.")
+                : "";
+            call.Show("Alex Moretti", "alex", "(About Giulia's reel)\n\n" + line);
+            call.SetFeedback(good ? "Yesterday worked: Alex checks who posted a video before he believes it."
+                                  : "Alex is as sure as ever, only the other way round. The rumor gets a push.",
+                             good ? WP4UI.AccentSage : WP4UI.AccentBurgundy);
+            if (!good) campaign?.AddRumor(4f, "Alex still believes the panic blog");
+            call.AddChoice("Hang up", () =>
+            {
+                call.Hide();
+                SetStep(Step.FirstCall);
+                StartCoroutine(AfterDelay(2.2f, SofiaArrives));
+            });
+        }
+
+        /// <summary>Sofia comes into Room 504 in person (Gameplay Spec, Day 2), shares the reel and leaves for spin class.</summary>
+        private void SofiaArrives()
+        {
+            if (CurrentStep != Step.FirstCall || call.IsOpen || BlockingPanelOpen()) return;
+            incomingCall = false;
+            WP4Audio.StopRinging();
+            call.SetHeader(SofiaCallPanel.DeskHeader);
+            call.Show(SofiaName, Npc,
+                "(The glass door swings open. Sofia rushes in, gym bag on her shoulder, phone in hand.)\n\n" +
+                SofiaLines.Get("intro", null, "I shared the VitaPulse video because I thought it was important for people to know about it.") +
+                "\n\nI've got ten minutes before spin class, I'll be back later. Tell me it's real, okay? Everyone loves it!");
+            call.SetFeedback("Sofia leaves before you can ask anything. She sent you the link to the reel.", WP4UI.AccentOchre);
+            call.AddChoice("Open the reel she sent", () =>
+            {
+                call.Hide();
+                call.SetHeader(SofiaCallPanel.PhoneHeader);
+                StartInvestigation();
+            });
         }
 
         // ------------------------------------------------------------------ Act 1: the video
@@ -515,6 +657,7 @@ namespace HealthFiles.WP4
         private void OnPromoCollected()
         {
             if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("promo_agreement");
+            CampaignStateManager.Instance?.CompleteObjective("d2_reel");
             WP4Audio.Play("evidence_unlock", 0.85f);
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 15);
             Shift.AddRumor(-5f);
@@ -544,20 +687,98 @@ namespace HealthFiles.WP4
         private void OnCommentsSolved()
         {
             if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("fake_engagement");
+            CampaignStateManager.Instance?.CompleteObjective("d2_comments");
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 12);
             Shift.AddRumor(-8f);
+            SetStep(Step.ArchiveDrawer);
+            archiveCallDone = false;
+            StartCoroutine(AfterDelay(2.6f, () =>
+            {
+                sorter.Close();
+                RingPhone("Evidence: Fake Engagement Report. The desk phone is ringing: Director Ferretti.");
+            }));
+        }
+
+        // ------------------------------------------------------------------ drawer C and Caffè Aurora
+
+        /// <summary>Drawer C of the filing cabinet: the 2024 MDHA warning letter to Giulia Vale.</summary>
+        public void HandleDrawerC()
+        {
+            if (BlockingPanelOpen()) return;
+            if (CurrentStep != Step.ArchiveDrawer)
+            {
+                Toast("Old files. Nothing you need right now.");
+                return;
+            }
+            if (!archiveCallDone)
+            {
+                Toast("The desk phone is ringing first.");
+                return;
+            }
+            archivePanel.SetActive(true);
+            archivePanel.transform.SetAsLastSibling();
+            WP4Audio.Play("paper_rustle", 0.8f);
+        }
+
+        private void CollectArchiveLetter()
+        {
+            archivePanel.SetActive(false);
+            if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("archive_warning_2024");
+            CampaignStateManager.Instance?.CompleteObjective("d2_archive");
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 8);
+            WP4Audio.Play("evidence_unlock", 0.85f);
+            Shift.AddRumor(-4f);
+            SetStep(Step.Cafe);
+            Toast(hasOffice ? "Evidence: 2024 Warning Letter. Lunch time: Caffè Aurora reopened today. Click the Glass Office Door."
+                            : "Evidence: 2024 Warning Letter. Lunch time: click \"Caffè Aurora\".");
+        }
+
+        /// <summary>Lunch at Caffè Aurora (office door): Luca's search results.</summary>
+        public void HandleCafe()
+        {
+            if (BlockingPanelOpen()) return;
+            if (CurrentStep != Step.Cafe)
+            {
+                Toast(CurrentStep < Step.Cafe ? "Not yet: there is work on your desk." : "You already had lunch.");
+                return;
+            }
+            cafe.Open(OnLucaSolved, OnLucaWrongPick, OnLeaveCafe);
+        }
+
+        private void OnLucaSolved()
+        {
+            if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("search_ads");
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            campaign?.CompleteObjective("d2_cafe");
+            campaign?.SetNpcOutcome("luca", cafe.Mistakes <= 1);
+            campaign?.GrantCafeTakeawayCup();
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 10);
+            Shift.AddRumor(-4f);
+        }
+
+        private void OnLucaWrongPick()
+        {
+            PersonalizationManager.Instance?.RecordMistake(DhliDomain.Navigation, 4);
+            Shift.RegisterMistake("Marked a search result that is not an ad.", 3f);
+        }
+
+        private void OnLeaveCafe()
+        {
             SetStep(Step.Interrogation);
             round = 0;
             pressedRound0 = false;
             patience = 1f;
-            StartCoroutine(AfterDelay(2.6f, () =>
+            sofiaWalkedOut = false;
+            Toast(CampaignStateManager.Instance != null && CampaignStateManager.Instance.HasCafeTakeawayCup
+                ? "Back in Room 504 with a takeaway cup (one extra Caffeine Focus). Sofia is back at your desk."
+                : "Back in Room 504. Sofia is back at your desk.");
+            StartCoroutine(AfterDelay(2.4f, () =>
             {
-                sorter.Close();
-                Toast("Evidence: Fake Engagement Report. Call Sofia back and question her!");
+                if (CurrentStep == Step.Interrogation && !call.IsOpen) StartInterrogationCall();
             }));
         }
 
-        // ------------------------------------------------------------------ Act 3: interrogation (2 rounds + Vito)
+        // ------------------------------------------------------------------ Act 3: interrogation (Sofia, Vito, Sofia)
 
         private float PatienceDrainPerSecond()
         {
@@ -569,6 +790,7 @@ namespace HealthFiles.WP4
         {
             social.Close();
             if (patience < 0.6f) patience = 0.6f; // calling back after she hung up
+            call.SetHeader(sofiaWalkedOut ? SofiaCallPanel.PhoneHeader : SofiaCallPanel.DeskHeader);
             call.Show(SofiaName, Npc, "");
             call.ShowPatience(true);
             call.SetPatience(patience);
@@ -577,18 +799,18 @@ namespace HealthFiles.WP4
 
         private void ShowRound()
         {
-            call.SetFeedback($"INTERROGATION  ·  ROUND {round + 1}/2", WP4UI.AccentBurgundy);
+            call.SetFeedback($"INTERROGATION  ·  ROUND {round + 1}/3", WP4UI.AccentBurgundy);
             roundGrace = ReadingGrace;
             awaitingAnswer = true;
 
             if (round == 0)
             {
-                call.Say("(Brunch noises)\n\nMillions of people watched it. There's no way so many people would believe something fake!", Npc);
+                call.Say("(Sofia drops into the chair across your desk.)\n\nMillions of people watched it. There's no way so many people would believe something fake!", Npc);
                 ShowRoundChoices();
             }
             else
             {
-                call.Say("Vito's right! And Giulia is just sharing a personal experience. It's not even an advertisement!", Npc);
+                call.Say("Okay, okay, that was 2024. But this video is just Giulia sharing a personal experience. It's not even an advertisement!", Npc);
                 ShowRoundChoices();
             }
         }
@@ -613,10 +835,13 @@ namespace HealthFiles.WP4
         private void PresentEvidence(string evidenceId)
         {
             if (!awaitingAnswer) return;
-            string needed = round == 0 ? "fake_engagement" : "promo_agreement";
+            string needed = round == 0 ? "fake_engagement" : (round == 1 ? "archive_warning_2024" : "promo_agreement");
             if (evidenceId != needed)
             {
-                WrongMove(SofiaLines.Get("wrong_answer", null, "I don't see how that's related."), RoundHint());
+                if (round == 1)
+                    WrongMove("Vito: \"Hehe, that has nothing to do with Giulia! She's 100% organic, always has been! :)\"", RoundHint());
+                else
+                    WrongMove(SofiaLines.Get("wrong_answer", null, "I don't see how that's related."), RoundHint());
                 return;
             }
 
@@ -627,6 +852,31 @@ namespace HealthFiles.WP4
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 10);
                 Shift.AddRumor(-8f);
                 VitoInterrupts();
+            }
+            else if (round == 1)
+            {
+                // Vito is out of answers; Sofia reacts to the 2024 warning (WP1 reaction_correct), then round 3.
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 10);
+                Shift.AddRumor(-6f);
+                awaitingAnswer = false;
+                call.ClearChoices();
+                call.Say("Vito: \"Uh... that letter is from... before my time! Bye!\"", "Avatars/vito");
+                StartCoroutine(AfterDelay(2.4f, () =>
+                {
+                    if (!call.IsOpen || CurrentStep != Step.Interrogation) return;
+                    round = 2;
+                    patience = Mathf.Min(1f, patience + 0.15f);
+                    call.Show(SofiaName, Npc, "");
+                    call.ShowPatience(true);
+                    call.SetPatience(patience);
+                    call.Say(SofiaLines.Get("reaction_correct", "archive_warning_2024",
+                        "I didn't realize she'd been warned about hidden paid posts before."), Npc);
+                    StartCoroutine(AfterDelay(2.6f, () =>
+                    {
+                        if (!call.IsOpen || CurrentStep != Step.Interrogation || round != 2) return;
+                        ShowRound();
+                    }));
+                }));
             }
             else
             {
@@ -648,19 +898,15 @@ namespace HealthFiles.WP4
             StartCoroutine(AfterDelay(2.2f, () =>
             {
                 if (!call.IsOpen || CurrentStep != Step.Interrogation) return;
+                round = 1;
                 call.Show(VitoName, "Avatars/vito",
-                    "Hiii! Vito here, VitaPulse's assistant! Some of those accounts are just shy! :)\n" +
-                    "Millions of happy users can't be wrong. And Giulia? 100% organic. She's just sharing her story!");
-                call.SetFeedback("VitaPulse's chatbot has joined the call...", WP4UI.AccentOchre);
-                call.AddChoice("Let Sofia answer", () =>
-                {
-                    round = 1;
-                    patience = Mathf.Min(1f, patience + 0.15f);
-                    call.Show(SofiaName, Npc, "");
-                    call.ShowPatience(true);
-                    call.SetPatience(patience);
-                    ShowRound();
-                });
+                    "Hiii! Vito here, popping up on Sofia's phone! Some of those accounts are just shy! :)\n" +
+                    "And Giulia? 100% organic. She has NEVER done a paid post in her life. She's just sharing her story!");
+                call.ShowPatience(false); // Vito's round: Sofia's patience waits
+                call.SetFeedback("INTERROGATION  ·  ROUND 2/3  ·  VitaPulse's chatbot has joined in. OBJECTION?", WP4UI.AccentOchre);
+                roundGrace = ReadingGrace;
+                awaitingAnswer = true;
+                call.AddEvidenceChoices(PresentEvidence);
             }));
         }
 
@@ -671,6 +917,9 @@ namespace HealthFiles.WP4
             if (round == 0)
                 return guided ? "Hint: which card shows that many of the people behind the numbers are not real? (Rule #7)"
                               : "Hint: which card answers \"so many people can't be wrong\"?";
+            if (round == 1)
+                return guided ? "Hint: what did you find in drawer C about Giulia's past posts?"
+                              : "Hint: which card answers \"she has never done a paid post\"?";
             return guided ? "Hint: which card shows a paid deal between Giulia and VitaPulse? (Rule #3)"
                           : "Hint: which card answers \"it's not even an advertisement\"?";
         }
@@ -680,6 +929,13 @@ namespace HealthFiles.WP4
             WP4Audio.Play("wrong_buzz", 0.7f);
             PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 6);
             Shift.RegisterMistake("Wrong evidence in Sofia's interrogation.", 6f);
+            if (round == 1)
+            {
+                call.Say(sofiaLine, "Avatars/vito"); // Vito's round: Sofia waits, her patience does not drop
+                call.SetFeedback(hint, WP4UI.AccentBurgundy);
+                roundGrace = ReadingGrace;
+                return;
+            }
             patience = Mathf.Max(0f, patience - 0.3f);
             call.SetPatience(patience);
             call.Say(sofiaLine, Npc);
@@ -690,6 +946,7 @@ namespace HealthFiles.WP4
 
         private void FinishInterrogation()
         {
+            CampaignStateManager.Instance?.CompleteObjective("d2_objection");
             awaitingAnswer = false;
             call.ShowPatience(false);
             call.ClearChoices();
@@ -716,7 +973,7 @@ namespace HealthFiles.WP4
 
         private void UpdateInterrogation()
         {
-            if (CurrentStep != Step.Interrogation || !awaitingAnswer || !call.IsOpen) return;
+            if (CurrentStep != Step.Interrogation || !awaitingAnswer || !call.IsOpen || round == 1) return;
             // Patience only drains after Sofia has finished typing and the player had time to read
             if (call.IsTyping) return;
             float dt = Time.deltaTime * SofiaShift.CurrentTimeScale;
@@ -731,7 +988,8 @@ namespace HealthFiles.WP4
         {
             awaitingAnswer = false;
             call.Hide();
-            Toast("Sofia: \"Ugh, I'm late. Call me when you have something real!\" She hung up. Call her back.");
+            sofiaWalkedOut = true;
+            Toast("Sofia: \"Ugh, I'm late. Call me when you have something real!\" She walked out. Call her on the desk phone.");
             Shift.RegisterMistake("Sofia lost patience and hung up.", 8f);
         }
 
@@ -763,6 +1021,7 @@ namespace HealthFiles.WP4
         private void OnPermissionsSolved()
         {
             if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("permissions_corrected");
+            CampaignStateManager.Instance?.CompleteObjective("d2_permissions");
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 15);
             Shift.AddRumor(-10f);
             leakedDataPoints = permissions.LeakedDataPoints;
@@ -842,6 +1101,7 @@ namespace HealthFiles.WP4
         private void OnHospitalCollected()
         {
             if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("hospital_claim");
+            CampaignStateManager.Instance?.CompleteObjective("d2_logo");
             WP4Audio.Play("evidence_unlock", 0.85f);
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 10);
             Shift.AddRumor(-5f);
@@ -861,6 +1121,17 @@ namespace HealthFiles.WP4
         private void ShowSummary()
         {
             string grade = Shift.ComputeGrade();
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            if (campaign != null)
+            {
+                campaign.SetNpcOutcome("sofia", grade != "C"); // Sofia's Day 3 callback and Day 4 epilogue
+                campaign.SetRumor(Shift.Rumor);              // hand the shared Rumor Meter on to Day 3
+            }
+            if (hasOffice && DayBriefingAndTvOverlay.Instance != null)
+            {
+                ShowEveningTv(grade);
+                return;
+            }
             string chief = grade == "S" ? "\"Spotless. Fast, sharp, and the rumor never took off. Take the rest of the coffee.\""
                          : grade == "A" ? "\"Popular isn't proven, and you showed it. Good work.\""
                          : grade == "B" ? "\"Solid. A bit messy, but solid.\""
@@ -889,6 +1160,31 @@ namespace HealthFiles.WP4
             summaryPanel.transform.SetAsLastSibling();
             shiftStrip.SetActive(false);
             WP4Audio.Play("objection_sting", 0.6f);
+        }
+
+        /// <summary>Office: 17:00 report (expected vs done) + the hallway TV teaser for Day 3 (DayBriefingAndTvOverlay).</summary>
+        private void ShowEveningTv(string grade)
+        {
+            shiftStrip.SetActive(false);
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            PersonalizationManager pm = PersonalizationManager.Instance;
+            string report = campaign != null
+                ? campaign.BuildEveningReportRichText(2, Shift.ClockText, Shift.InOvertime)
+                : "<b>DAY 2 EVENING REPORT</b>";
+            report += $"\nShift Grade: <b>{grade}</b>  •  Mistakes: {Shift.Mistakes}  •  Video stopped at {social.CurrentViews:N0} views" +
+                      $"  •  Sofia's data shared before the fix: {leakedDataPoints}";
+            if (pm != null)
+                report += $"\nDHLI ({pm.GetAssignedModeLabel()}): Rel <b>{pm.reliabilityScore}</b> · Priv <b>{pm.privacyScore}</b> · Nav <b>{pm.navigationScore}</b>";
+
+            DayBriefingAndTvOverlay.Instance.ShowHallwayTvTeaser(
+                2,
+                report,
+                "MEDORA LIVE",
+                "\"Screenshot: San Rocco Hospital officially approves VitaPulse?\"",
+                "A screenshot of the hospital's website is spreading across Medora tonight...\n\n" +
+                "Tomorrow (Day 3 · Thursday): Daniel Conti & the hospital portal.",
+                "CONTINUE TO DAY 3 (DANIEL)  →",
+                FinishCase);
         }
 
         private void FinishCase()
@@ -928,12 +1224,14 @@ namespace HealthFiles.WP4
 
         private bool BlockingPanelOpen()
         {
-            return summaryPanel.activeSelf || rulesPanel.activeSelf;
+            return summaryPanel.activeSelf || rulesPanel.activeSelf || archivePanel.activeSelf || cafe.IsOpen ||
+                   (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen);
         }
 
         private void RingPhone(string message)
         {
             incomingCall = true;
+            call.SetHeader(SofiaCallPanel.PhoneHeader); // a ringing phone is always a phone call
             // In the office the real 3D phone rings (WP2 RingingPhoneEffect checks IsPhoneRinging); WP4's own ring is
             // only the fallback for the test scene.
             if (RingingPhoneEffect.Instance != null) RingingPhoneEffect.Instance.TriggerImmediateRing();
@@ -952,20 +1250,25 @@ namespace HealthFiles.WP4
         /// <summary>Short objective for the office HUD's objective pill, in the same style as WP3's Case 01 steps.</summary>
         private string PillObjective()
         {
-            const string tag = "<color=#69F0AE>[CASE 02 · {0}/8]</color>  ";
+            const string tag = "<color=#69F0AE>[CASE 02 · {0}/11]</color>  ";
             switch (CurrentStep)
             {
                 case Step.Rules:
                     return ferrettiCallDone
                         ? string.Format(tag, 1) + "Turn Right (►) → Open the MANUAL: 2 new MDHA pages"
                         : string.Format(tag, 1) + "Day 2 · Answer the ringing Desk Phone";
-                case Step.FirstCall:        return string.Format(tag, 2) + "Answer the Desk Phone: Sofia Romano";
-                case Step.InvestigateVideo: return string.Format(tag, 3) + "Click the 3D Monitor → HealthGram: who is behind the video?";
-                case Step.AuditComments:    return string.Format(tag, 4) + "Click the 3D Monitor → Audit the comments: real or bot?";
-                case Step.Interrogation:    return string.Format(tag, 5) + "Call Sofia back on the Desk Phone → OBJECTION!";
-                case Step.FixPermissions:   return string.Format(tag, 6) + "Desk Phone → Fix Sofia's permissions. Data is leaking!";
-                case Step.LinkToAlex:       return string.Format(tag, 7) + "Desk Phone → Connect \"Allow All\" to Alex's case";
-                case Step.SecondLook:       return string.Format(tag, 8) + "Answer Sofia → rewatch the video on the 3D Monitor";
+                case Step.AlexCallback:     return string.Format(tag, 2) + "Answer the Desk Phone: Alex Moretti";
+                case Step.FirstCall:        return string.Format(tag, 3) + "Sofia Romano is at your desk";
+                case Step.InvestigateVideo: return string.Format(tag, 4) + "Click the 3D Monitor → HealthGram: who is behind the video?";
+                case Step.AuditComments:    return string.Format(tag, 5) + "Click the 3D Monitor → Audit the comments: real or bot?";
+                case Step.ArchiveDrawer:    return archiveCallDone
+                                                ? string.Format(tag, 6) + "Open Drawer C of the filing cabinet (archive, 2024)"
+                                                : string.Format(tag, 6) + "Answer the Desk Phone: Director Ferretti";
+                case Step.Cafe:             return string.Format(tag, 7) + "Lunch: click the Glass Office Door → Caffè Aurora";
+                case Step.Interrogation:    return string.Format(tag, 8) + "Sofia is back → OBJECTION! (call her if she left)";
+                case Step.FixPermissions:   return string.Format(tag, 9) + "Desk Phone → Fix Sofia's permissions. Data is leaking!";
+                case Step.LinkToAlex:       return string.Format(tag, 10) + "Desk Phone → Connect \"Allow All\" to Alex's case";
+                case Step.SecondLook:       return string.Format(tag, 11) + "Answer Sofia → rewatch the video on the 3D Monitor";
                 case Step.Complete:         return "<color=#69F0AE>[CASE 02 ✓]</color>  Sofia's case is closed";
                 default:                    return null;
             }
@@ -1005,10 +1308,13 @@ namespace HealthFiles.WP4
             switch (step)
             {
                 case Step.Rules:            return "CASE 02 (SOFIA): Read the new pages of the manual.";
-                case Step.FirstCall:        return "CASE 02 (SOFIA): The phone is ringing. Answer Sofia's call.";
+                case Step.AlexCallback:     return "CASE 02 (SOFIA): Alex Moretti is calling.";
+                case Step.FirstCall:        return "CASE 02 (SOFIA): Sofia rushes into Room 504.";
                 case Step.InvestigateVideo: return "CASE 02 (SOFIA): HealthGram on the computer. Who is behind the viral video?";
                 case Step.AuditComments:    return "CASE 02 (SOFIA): Are the millions real? Audit the comments on the computer.";
-                case Step.Interrogation:    return "CASE 02 (SOFIA): Call Sofia back. 2 rounds, before her patience runs out!";
+                case Step.ArchiveDrawer:    return "CASE 02 (SOFIA): Ferretti remembers Giulia's name. Answer the phone, then open Drawer C.";
+                case Step.Cafe:             return "CASE 02 (SOFIA): Lunch at Caffè Aurora. Help Luca with his search.";
+                case Step.Interrogation:    return "CASE 02 (SOFIA): Sofia is back. 3 rounds (Sofia, Vito, Sofia) before her patience runs out!";
                 case Step.FixPermissions:   return "CASE 02 (SOFIA): Fix the VitaPulse permissions on Sofia's phone. Her data is leaking!";
                 case Step.LinkToAlex:       return "CASE 02 (SOFIA): Connect Sofia's \"Allow All\" to Alex's case.";
                 case Step.SecondLook:       return "CASE 02 (SOFIA): Answer Sofia, then watch the viral video again. Look at every frame.";
@@ -1093,7 +1399,7 @@ namespace HealthFiles.WP4
             RectTransform bar = WP4UI.MakePanel(canvas.transform, "Case02Bar", new Color(0.08f, 0.10f, 0.14f, 0.9f));
             bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
-            bar.sizeDelta = new Vector2(980f, 96f);
+            bar.sizeDelta = new Vector2(1240f, 96f);
             bar.anchoredPosition = new Vector2(0f, 14f);
             actionBar = bar.gameObject;
 
@@ -1114,6 +1420,8 @@ namespace HealthFiles.WP4
             WP4UI.MakeButton(buttons, "Computer (HealthGram)", WP4UI.AccentSage, WP4UI.PaperWhite, HandleComputer, 34f);
             WP4UI.MakeButton(buttons, "Coffee (Focus)", WP4UI.AccentOchre, WP4UI.PaperWhite, DrinkCoffee, 34f);
             WP4UI.MakeButton(buttons, "Manual (rules)", new Color(0.30f, 0.27f, 0.45f, 1f), WP4UI.PaperWhite, () => ShowRules(false), 34f);
+            WP4UI.MakeButton(buttons, "Drawer C", new Color(0.36f, 0.30f, 0.22f, 1f), WP4UI.PaperWhite, HandleDrawerC, 34f);
+            WP4UI.MakeButton(buttons, "Caffè Aurora", new Color(0.36f, 0.23f, 0.16f, 1f), WP4UI.PaperWhite, HandleCafe, 34f);
             Button mute = WP4UI.MakeButton(buttons, "Sound: ON", new Color(0.25f, 0.27f, 0.32f, 1f), WP4UI.PaperWhite, null, 34f);
             muteLabel = mute.GetComponentInChildren<Text>();
             mute.onClick.AddListener(() => muteLabel.text = WP4Audio.ToggleMute() ? "Sound: OFF" : "Sound: ON");
@@ -1159,6 +1467,43 @@ namespace HealthFiles.WP4
         }
 
         /// <summary>The two new MDHA pages of the Investigation Manual (fictional rules based on real EU rules).</summary>
+        private void BuildArchivePanel()
+        {
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "ArchivePanel", new Color(0f, 0f, 0f, 0.6f));
+            WP4UI.Fill(dim);
+            archivePanel = dim.gameObject;
+
+            RectTransform window = WP4UI.MakePanel(dim, "Letter", WP4UI.PaperWhite);
+            WP4UI.Center(window, new Vector2(700f, 560f));
+            RectTransform header = WP4UI.MakePanel(window, "Header", new Color(0.36f, 0.30f, 0.22f, 1f), false);
+            WP4UI.TopBand(header, 40f);
+            Text h = WP4UI.MakeText(header, "<b>ARCHIVE  ·  DRAWER C  ·  2024</b>", 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            WP4UI.Fill(h.rectTransform, 12f);
+
+            Text body = WP4UI.MakeText(window,
+                "<b>MEDORA DIGITAL HEALTH AUTHORITY</b>\nConsumer Protection Office\n\n" +
+                "To: Giulia Vale (@giulia.glows)\n" +
+                "Re: <b>Warning, undisclosed paid promotion (2024)</b>\n\n" +
+                "Our review found several of your posts promoting a detox tea that were paid for, but shown to your followers as " +
+                "personal stories, with no #ad label. The posts were arranged through your agency, <b>Clickora Media</b>.\n\n" +
+                "Paid posts must be clearly labelled as advertising. This letter is a formal warning.",
+                15, WP4UI.InkPrimary);
+            RectTransform br = body.rectTransform;
+            br.anchorMin = Vector2.zero;
+            br.anchorMax = Vector2.one;
+            br.offsetMin = new Vector2(30f, 84f);
+            br.offsetMax = new Vector2(-30f, -60f);
+
+            Button collect = WP4UI.MakeButton(window, "Collect the letter as evidence", WP4UI.AccentSage, Color.white, CollectArchiveLetter, 44f);
+            RectTransform cr = collect.GetComponent<RectTransform>();
+            cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 0f);
+            cr.pivot = new Vector2(0.5f, 0f);
+            cr.sizeDelta = new Vector2(320f, 44f);
+            cr.anchoredPosition = new Vector2(0f, 22f);
+
+            archivePanel.SetActive(false);
+        }
+
         private void BuildRulesPanel()
         {
             RectTransform dim = WP4UI.MakePanel(canvas.transform, "RulesPanel", new Color(0f, 0f, 0f, 0.6f));

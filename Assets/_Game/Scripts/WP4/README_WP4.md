@@ -1,28 +1,34 @@
 # WP4: Case 02, Sofia Romano (The Viral Trap)
 
-Owner: Ada (WP4). Unity 6000.3.12f1. Branch: `wp4-sofia`.
+Owner: Ada (WP4). Unity 6000.3.12f1. Branch: `wp4-sofia-day2`.
 Flow: "Case 02 · Sofia Romano: The Viral Trap · Game flow proposal" (29 Nov 2026).
 
 ## Game flow
 
+Updated to the Case Zero Gameplay Spec, Day 2 (9 Dec 2026).
+
 | Step | What happens | Evidence |
 | --- | --- | --- |
-| Bridge | Two new MDHA manual pages: **Rule #7 Popularity is not proof**, **Rule #8 Only the permissions a feature needs** (Rule #3 hidden ads is reminded). | |
-| First call | Phone rings until answered. Sofia (spin class) sends the viral video. Clock and Rumor Meter start. | |
-| Act 1 | HealthGram: reel, profile, older posts, "see more", hidden `#ad`, campaign link. Timer: the video keeps spreading. | `promo_agreement` |
-| Act 2 | Comment audit: 10 comments, label Real or Bot (timed). | `fake_engagement` (new) |
-| Act 3 | Interrogation with patience bar. Round 1 "Millions watched it!" -> `fake_engagement`. Vito interrupts. Round 2 "It's not even an ad!" -> `promo_agreement`. | |
-| Act 4 | Permissions puzzle: Allow All, live data leak, Vito pleads on each row. | `permissions_corrected` |
-| Act 5 | Connect "Allow All" to Alex's `policy_42`, then a second look at the reel: the hospital logo is visible only for about 2 seconds. | `hospital_claim` |
-| End | Shift slip: grade S/A/B/C, DHLI, closing time, views stopped, data points leaked. Then `MissionState.Daniel_Ready`. | |
+| Briefing | Office: Day 2 title card + Ferretti's morning briefing (Day 2 goals on the HUD). Then the Manual: **Rule #7 Popularity is not proof**, **Rule #8 Only the permissions a feature needs**. Test scene: the pages open at once. | |
+| Alex callback | Alex calls: WP1 `callback_good` / `callback_bad` from how Day 1 went. | |
+| Sofia in person | Sofia rushes into Room 504 before spin class and shares the reel. Clock and Rumor Meter start. | |
+| Act 1 | HealthGram: reel, profile, older posts, hidden `#ad`. Timer: the video keeps spreading. | `promo_agreement` |
+| Act 2 | Comment audit: 10 comments, label Real or Bot (timed). | `fake_engagement` |
+| Archive | Ferretti remembers Giulia's name. Drawer C (`cabinet_drawer_3`): 2024 MDHA warning letter. | `archive_warning_2024` |
+| Caffè Aurora | Lunch (Glass Office Door, `office_door`): mark the 2 paid ads in Luca's search. Barista gives a takeaway cup (1 extra Focus). WP1 `luca_lines.json`. | `search_ads` |
+| Act 3 | Sofia back at the desk, patience bar, 3 rounds: Sofia "Millions watched it!" -> `fake_engagement`; Vito "Giulia never did paid posts" -> `archive_warning_2024` (Sofia `reaction_correct`); Sofia "It's not even an ad!" -> `promo_agreement`. | |
+| Act 4 | Permissions puzzle: Allow All, live data leak. | `permissions_corrected` |
+| Act 5 | Connect "Allow All" to Alex's `policy_42`, then a second look at the reel: the hospital logo. | `hospital_claim` |
+| End | Office: 17:00 report (expected vs done) + hallway TV "San Rocco approves VitaPulse?". Test scene: shift slip. Then `MissionState.Daniel_Ready`. | |
 
-Day 2: Sofia's case starts on the morning of Day 2, after Alex's case is pinned on the board and the player goes home
-through the Glass Office Door (WP3's day transition). Director Ferretti calls first, then the Manual on the bookshelf shows
-the two new MDHA pages, then Sofia calls.
+Shared week systems (`CampaignStateManager`): one Rumor Meter (Sofia's shift starts from it and hands it on at the end),
+Sofia's and Luca's outcomes for the Day 3 callbacks, the Day 2 objectives `d2_reel`, `d2_comments`, `d2_archive`, `d2_cafe`,
+`d2_objection`, `d2_permissions`, `d2_logo`, the café takeaway cup, and the clock pause: the shift clock waits while a call,
+the café, the letter or the manual is open.
 
-Pressure: Day 2 shift clock 09:05 -> 17:00 (same rhythm as Alex's Day 1). Mistakes and expired timers raise the Rumor Meter
-(#VitaPulse trending %) and lower the grade. Passing 17:00 is overtime. The case never fails. If Sofia's patience runs out she
-hangs up and you call her back. The desk coffee gives Caffeine Focus (20 s, clock and timers at 0.4x, 45 s cooldown).
+Pressure: Day 2 shift clock 09:05 -> 17:00. Mistakes and expired timers raise the Rumor Meter and lower the grade. Passing
+17:00 is overtime. The case never fails. If Sofia's patience runs out she walks out and you call her back. The desk coffee
+gives Caffeine Focus (20 s, clock and timers at 0.4x, 45 s cooldown); the café cup gives one more while the machine reheats.
 
 ## Files
 
@@ -33,7 +39,8 @@ hangs up and you call her back. The desk coffee gives Caffeine Focus (20 s, cloc
 | `SofiaSocialApp.cs` | HealthGram: viral reel with live views, profile, hidden `#ad`, promotional agreement, hospital logo frames. |
 | `SofiaCommentSorter.cs` | Act 2 mini-game: 6 bot and 4 real comments. Guided players get the reason for each mistake. |
 | `SofiaPermissionsPanel.cs` | Phone settings puzzle with Vito's pleas and a leak counter. |
-| `SofiaCallPanel.cs` | Call window: portrait, typewriter text, patience bar, "OBJECTION!" evidence buttons. |
+| `SofiaCallPanel.cs` | Call window (phone call or at your desk): portrait, typewriter text, patience bar, "OBJECTION!" evidence buttons. |
+| `LucaCafePanel.cs` | Caffè Aurora: Luca's search results, mark the 2 paid ads (`search_ads`). |
 | `SoftTimer.cs` | DHLI-scaled timer (Guided x1.5), slowed by Caffeine Focus. |
 | `SofiaLines.cs` | Reads WP1's `sofia_lines.json` (mode + evidence_id). |
 | `WP4Audio.cs` | Ringing phone, key clicks, Mute. |
