@@ -28,8 +28,11 @@ namespace HealthFiles.WP4
         [Tooltip("Which kind of player to simulate. Change it, then press Play again.")]
         [SerializeField] private TestProfile profile = TestProfile.Balanced;
 
-        [Tooltip("Pretend Alex's case is finished (adds letter_alex, blog_unverified, policy_42).")]
+        [Tooltip("Pretend Alex's case is finished (adds letter_alex, blog_unverified, policy_42, affiliate_link).")]
         [SerializeField] private bool giveAlexEvidence = true;
+
+        [Tooltip("Pretend Alex's Day 1 went well (Alex's callback_good) or badly (callback_bad).")]
+        [SerializeField] private bool alexWentWell = true;
 
         [Tooltip("Shorter shift while testing (seconds). 0 = normal DHLI-adaptive length (6 to 10 minutes).")]
         [SerializeField] private float testShiftSeconds = 0f;
@@ -44,6 +47,7 @@ namespace HealthFiles.WP4
             if (EvidenceManager.Instance == null) gameObject.AddComponent<EvidenceManager>();
             if (DialogueManager.Instance == null) gameObject.AddComponent<DialogueManager>();
             if (PersonalizationManager.Instance == null) gameObject.AddComponent<PersonalizationManager>();
+            if (CampaignStateManager.Instance == null) gameObject.AddComponent<CampaignStateManager>();
 
             if (SofiaCaseController.Instance == null)
                 new GameObject("WP4_SofiaCase").AddComponent<SofiaCaseController>();
@@ -60,7 +64,12 @@ namespace HealthFiles.WP4
                 EvidenceManager.Instance.AddEvidence("letter_alex");
                 EvidenceManager.Instance.AddEvidence("blog_unverified");
                 EvidenceManager.Instance.AddEvidence("policy_42");
+                EvidenceManager.Instance.AddEvidence("affiliate_link");
             }
+
+            // Shared week state: Day 2 (Rumor Meter on, café cup allowed) and how Alex's day went.
+            CampaignStateManager.Instance.SetActiveDay(2);
+            CampaignStateManager.Instance.SetNpcOutcome("alex", alexWentWell);
 
             if (testShiftSeconds > 0f)
                 SofiaCaseController.Instance.Shift.OverrideTotalSeconds = testShiftSeconds;

@@ -15,6 +15,10 @@ namespace HealthFiles.WP4
         private RectTransform window;
         private RawImage portraitImage;
         private GameObject portraitFrame;
+        public const string PhoneHeader = "<b>INCOMING CALL</b>  ·  Office line 2";
+        public const string DeskHeader = "<b>AT YOUR DESK</b>  ·  Room 504";
+
+        private Text headerText;
         private Text speakerText;
         private Text bodyText;
         private Text feedbackText;
@@ -43,6 +47,12 @@ namespace HealthFiles.WP4
             return panel;
         }
 
+        /// <summary>Header band text: PhoneHeader for calls, DeskHeader when the person is in the office.</summary>
+        public void SetHeader(string text)
+        {
+            if (headerText != null) headerText.text = text;
+        }
+
         private void Build(RectTransform root)
         {
             window = WP4UI.MakePanel(root, "Window", WP4UI.PaperBase);
@@ -51,7 +61,7 @@ namespace HealthFiles.WP4
             // Header band
             RectTransform header = WP4UI.MakePanel(window, "Header", WP4UI.AccentBurgundy, false);
             WP4UI.TopBand(header, 40f);
-            Text headerText = WP4UI.MakeText(header, "<b>INCOMING CALL</b>  ·  Office line 2", 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            headerText = WP4UI.MakeText(header, PhoneHeader, 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
             WP4UI.Fill(headerText.rectTransform, 12f);
 
             // Patience bar (timed interrogation): hidden unless ShowPatience(true)
