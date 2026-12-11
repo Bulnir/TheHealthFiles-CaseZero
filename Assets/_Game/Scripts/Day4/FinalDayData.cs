@@ -249,6 +249,31 @@ namespace HealthFiles.Day4
             "No new case today. Link the evidence, sort the report, and don't let anyone with a cheerful voice write it for you. " +
             "Publish before noon.\"";
 
+        // Scene 4.1, word for word from the screenplay.
+        public const string BriefingLine1 =
+            "Medora Live goes on air at noon. They want our statement. Not a feeling, not a headline. " +
+            "What we can prove, what we can't, and what's still open.";
+        public const string BriefingLine2 = "Four days of work are on that board. Make it say something.";
+
+        // Scene 4.3, FERRETTI (from the doorway).
+        public const string FerrettiDoorway = "The same agency on both sides of the story. That's why it never calmed down.";
+
+        // FADE OUT. CREDITS. (Add the team's names under each work package before the final build.)
+        public const string Credits =
+            "<size=40><b>THE HEALTH FILES</b></size>\n<size=26>CASE ZERO</size>\n\n\n" +
+            "<i>\"Don't believe anything yet.\"</i>\n\n\n" +
+            "<b>A game by</b>\nGroup 12\nPoliMi  ·  eHealth Methods & Applications  ·  2026/27\n\n\n" +
+            "<b>WP1  ·  Personas and dialogue</b>\nPersona lines generated offline with an LLM\nand reviewed by the team\n\n" +
+            "<b>WP2  ·  The 3D office</b>\nRoom 504, Meeting Room 505, the corridor\n\n" +
+            "<b>WP3  ·  Systems, Day 0 and Day 1</b>\nDirector Ferretti, Alex Moretti, the audit desk\n\n" +
+            "<b>WP4  ·  Day 2</b>\nSofia Romano, Vito, Caffè Aurora\n\n" +
+            "<b>Day 3</b>\nDaniel Conti, Marta Bianchi\n\n" +
+            "<b>Day 4  ·  The Case Zero report</b>\nThe board, the report, Vito's last pitch, Medora Live\n\n\n" +
+            "<b>Starring</b>\nDirector Elena Ferretti\nAlex Moretti  ·  Sofia Romano  ·  Daniel Conti\nLuca Ferri  ·  Marta Bianchi\n" +
+            "and Vito, in a tiny tie\n\n\n" +
+            "Medora, its people, VitaPulse, NovaSleep and Clickora Media are fictional.\n\n\n\n" +
+            "<size=30><b>CASE ZERO  ·  CLOSED</b></size>\n\nCase One arrives Monday.";
+
         public const string FerrettiClickora =
             "(From the doorway, coffee in hand)\n\nThe same agency on both sides of the story. That's why it never calmed down.\n\n" +
             "Now write it down. The meeting room screen is yours: eight statements, three piles. What we can prove, what we can't, what's still open.";

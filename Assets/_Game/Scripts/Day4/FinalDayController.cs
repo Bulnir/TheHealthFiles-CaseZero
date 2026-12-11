@@ -86,7 +86,9 @@ namespace HealthFiles.Day4
 
         // ---- UI
         private Canvas canvas;
-        private SofiaCallPanel call;
+        private SofiaCallPanel call;          // phone calls (4.2, 4.7)
+        private FinalDayDialogBar bar;        // people in the room (Ferretti 4.1 / 4.3 / 4.7, Vito 4.5)
+        private FinalDayStage3D stage;        // everything 3D (meeting room, doorway, screens, evening, walk out)
         private FinalBoardPanel board;
         private ReportSortPanel report;
         private GameObject actionBar;
@@ -135,6 +137,10 @@ namespace HealthFiles.Day4
         private int vitoFirstTry;
         private int vitoMistakes;
         private bool vitoDone;
+        private bool vitoStarted;
+
+        private bool doorwaySceneDone;   // 4.3: Ferretti has spoken from the doorway
+        private bool doorwayPending;
 
         private int boardScore;
         private int sortScore;
@@ -175,6 +181,9 @@ namespace HealthFiles.Day4
             BuildEndingPanel();
             BuildClosedPanel();
             call = SofiaCallPanel.Create(canvas.transform);
+            bar = FinalDayDialogBar.Create(canvas.transform);
+            stage = FinalDayStage3D.Ensure();
+            stage.transform.SetParent(transform, false);
             BuildSplash();
             BuildToast();
 
@@ -321,23 +330,48 @@ namespace HealthFiles.Day4
                 ("d4_publish", "Publish the report before noon (Medora Live, 12:00)")
             };
 
+            CampaignStateManager.Instance?.SetDayObjectives(4, goals);
+
+            // Scene 4.1 starts at 08:55, before the clock runs.
+            clockMinutes = StartMinutes - 5f;
+            clockRunning = false;
+            strip.SetActive(true);
+            stage.PrepareDay();
+            stage.PlaceInCorridor();
+
+            // DAY CARD: DAY 4 · FRIDAY · THE CASE ZERO REPORT. "Noon. Medora is waiting."
             DayBriefingAndTvOverlay overlay = DayBriefingAndTvOverlay.Instance;
             if (overlay != null)
-            {
-                overlay.ShowDayTitleCard(4, "Friday · The Case Zero Report", "Noon. Medora is waiting.", () =>
-                {
-                    overlay.ShowMorningBriefing(4, "\"WHAT WE CAN PROVE, WHAT WE CAN'T, WHAT'S STILL OPEN\"",
-                        FinalDayData.BriefingQuote, goals, StartMorning, "TO ROOM 504  →");
-                });
-            }
+                overlay.ShowDayTitleCard(4, "Friday · The Case Zero Report", "Noon. Medora is waiting.", StartBriefing);
             else
+                StartBriefing();
+        }
+
+        // ------------------------------------------------------------------ 4.1  morning briefing (Meeting Room 505)
+
+        private void StartBriefing()
+        {
+            stage.PlayBriefingArrival(() =>
             {
-                CampaignStateManager.Instance?.SetDayObjectives(4, goals);
-                call.Show("Director Elena Ferretti  ·  Meeting room, 08:55", "supervisor",
-                    "DAY 4  ·  FRIDAY  ·  THE CASE ZERO REPORT\n\"Noon. Medora is waiting.\"\n\n" + FinalDayData.BriefingQuote);
-                call.AddChoice("Start the day  (clock: 09:00 → 12:00)", () => { call.Hide(); StartMorning(); },
-                    WP4UI.AccentSage, Color.white);
-            }
+                float rumor = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.RumorMeter : 0f;
+                stage.SetFerrettiTalking(true);
+                bar.Show("Director Elena Ferretti  ·  Meeting Room 505  ·  08:55", "supervisor",
+                    "<i>(Coffee in hand, for once standing still.)</i>\n" + FinalDayData.BriefingLine1);
+                bar.SetFeedback($"Rumor Meter: {Mathf.RoundToInt(rumor)}%, what the week has earned so far.", new Color(1f, 0.75f, 0.45f, 1f));
+                bar.AddChoice("Continue  →", () =>
+                {
+                    bar.Say(FinalDayData.BriefingLine2);
+                    bar.ClearChoices();
+                    bar.SetFeedback("Clock: 09:00 to 12:00. Medora Live goes on air at noon.", new Color(1f, 0.75f, 0.45f, 1f));
+                    bar.AddChoice("To Room 504  →", () =>
+                    {
+                        bar.Hide();
+                        clockMinutes = StartMinutes;
+                        stage.ShowSubtitle("Clock: 09:00 → 12:00", 3.5f);
+                        stage.PlayBriefingExit(StartMorning);
+                    });
+                });
+            });
         }
 
         /// <summary>For MissionManager.HandleInteractableClicked: true when Day 4 handled the click.</summary>
@@ -351,6 +385,8 @@ namespace HealthFiles.Day4
                 return true;
             }
             if (!IsRunning) return false;
+            // During a 3D scene, or while seated in Meeting Room 505, Room 504's objects are out of reach.
+            if (stage.IsBusy || stage.InMeetingRoom || bar.IsOpen) return true;
             switch (interactableId)
             {
                 case "desk_phone": HandlePhone(); return true;
@@ -397,20 +433,27 @@ namespace HealthFiles.Day4
             }
         }
 
-        /// <summary>The office computer is the report terminal today (the meeting-room screen in the screenplay).</summary>
+        /// <summary>
+        /// The report, Vito and PUBLISH happen on the meeting-room screen (Room 505). In the office the computer only
+        /// sends the player there; in the test scene without the office it opens them directly.
+        /// </summary>
         public void HandleComputer()
         {
             if (BlockingPanelOpen()) return;
             switch (CurrentStep)
             {
                 case Step.Report:
-                    report.Show(guided);
-                    break;
                 case Step.VitoPitch:
-                    StartVitoPitch();
-                    break;
                 case Step.Publish:
-                    ShowPublishPanel();
+                    if (stage.HasOffice && !stage.InMeetingRoom)
+                    {
+                        Toast("The report is written on the meeting-room screen. Over to Room 505.");
+                        stage.PlayWalkToMeetingRoom(OpenMeetingRoomStep);
+                    }
+                    else
+                    {
+                        OpenMeetingRoomStep();
+                    }
                     break;
                 case Step.Board:
                     Toast("Nothing new to investigate today. The Evidence Board is waiting (key 6).");
@@ -549,10 +592,12 @@ namespace HealthFiles.Day4
             FinalDayData.Connection c = Array.Find(FinalDayData.Connections, x => x.Key == key);
             CampaignStateManager.Instance?.AddRumor(-3f, "Board connection " + key);
             if (c != null) PersonalizationManager.Instance?.RecordCorrectAction(c.Domain, 8);
-            if (key == "D")
+            if (key == "D" && !doorwaySceneDone)
             {
-                StartCoroutine(AfterDelay(3.8f, () =>
-                    Toast("FERRETTI (from the doorway): \"The same agency on both sides of the story. That's why it never calmed down.\"", 7f)));
+                // "When D clicks into place, the camera pushes in on one word repeated on three cards: Clickora."
+                // Then: FERRETTI (from the doorway). The board's Clickora reveal takes about 4.2 s.
+                doorwayPending = true;
+                StartCoroutine(AfterDelay(4.4f, () => FerrettiDoorwayScene(true)));
             }
         }
 
@@ -562,26 +607,104 @@ namespace HealthFiles.Day4
             PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 3);
         }
 
-        private void HandleBoardFinished()
+        /// <summary>
+        /// Scene 4.3: Ferretti walks up the corridor and speaks from the Room 504 doorway.
+        /// afterD = true right after connection D (the screenplay's line); false when the player stops the board without D.
+        /// </summary>
+        private void FerrettiDoorwayScene(bool afterD)
         {
-            bool all = board.CompletedCount == FinalDayData.Connections.Length;
-            if (all) CampaignStateManager.Instance?.CompleteObjective("d4_board");
-            SetStep(Step.Report);
-
-            string text = board.IsComplete("D")
-                ? FinalDayData.FerrettiClickora
-                : "(From the doorway)\n\nNot every thread is tied. It will have to do: the clock is running.\n\n" +
-                  "The meeting room screen is yours: eight statements, three piles. What we can prove, what we can't, what's still open.";
-            call.Show("Director Elena Ferretti", "supervisor", text);
-            call.AddChoice("Write the report  →", () =>
+            doorwayPending = false;
+            doorwaySceneDone = true;
+            if (board.IsOpen) board.Close();
+            stage.PlayFerrettiAtDoorway(() =>
             {
-                call.Hide();
-                CameraViewpointController.Instance?.MoveToViewpoint("Computer");
-                report.Show(guided);
-            }, WP4UI.AccentSage, Color.white);
+                stage.SetFerrettiTalking(true);
+                bool allDone = board.CompletedCount == FinalDayData.Connections.Length;
+                string line = afterD
+                    ? FinalDayData.FerrettiDoorway
+                    : "Not every thread is tied. It will have to do: the clock is running.";
+                string next = allDone || !afterD
+                    ? "Now write it down. The meeting room screen is yours: eight statements, three piles."
+                    : "Finish the board. Then the meeting room screen is yours.";
+                bar.Show("Director Elena Ferretti  ·  from the doorway", "supervisor",
+                         "<i>(Coffee in hand.)</i>\n" + line + "\n" + next);
+                if (allDone || !afterD)
+                {
+                    bar.AddChoice("To the meeting room  →", () =>
+                    {
+                        bar.Hide();
+                        stage.FerrettiLeavesDoorway(false);
+                        GoToReport();
+                    });
+                }
+                else
+                {
+                    bar.AddChoice("Back to the board  →", () =>
+                    {
+                        bar.Hide();
+                        stage.FerrettiLeavesDoorway(true);
+                        CameraViewpointController.Instance?.MoveToViewpoint("EvidenceBoard");
+                        board.Open();
+                    });
+                }
+            });
         }
 
-        // ------------------------------------------------------------------ 4.4  the report
+        private void HandleBoardFinished()
+        {
+            if (doorwayPending) return; // the doorway scene is about to start and leads on to the report
+            if (!doorwaySceneDone)
+            {
+                // The player moved on without connection D: Ferretti still comes to the doorway.
+                FerrettiDoorwayScene(false);
+                return;
+            }
+            GoToReport();
+        }
+
+        // ------------------------------------------------------------------ 4.4  the report (INT. MEETING ROOM)
+
+        private void GoToReport()
+        {
+            if (CurrentStep != Step.Board) return;
+            if (board.CompletedCount == FinalDayData.Connections.Length) CampaignStateManager.Instance?.CompleteObjective("d4_board");
+            SetStep(Step.Report);
+            stage.PlayWalkToMeetingRoom(OpenMeetingRoomStep);
+        }
+
+        /// <summary>Seated in Meeting Room 505: opens what the current step needs on the meeting-room screen.</summary>
+        private void OpenMeetingRoomStep()
+        {
+            switch (CurrentStep)
+            {
+                case Step.Report:
+                    stage.ScreenReportDraft();
+                    report.Show(guided);
+                    break;
+                case Step.VitoPitch:
+                    StartVitoPitch();
+                    break;
+                case Step.Publish:
+                    ShowPublishPanel();
+                    break;
+            }
+        }
+
+        /// <summary>If the player closes a meeting-room panel, a small bar offers to open it again (no desk to click here).</summary>
+        private void UpdateMeetingRoomPrompt()
+        {
+            if (!stage.InMeetingRoom || stage.IsBusy || bar.IsOpen || BlockingPanelOpen()) return;
+            if (CurrentStep == Step.Report && !report.Submitted)
+            {
+                bar.Show("Meeting Room 505  ·  the screen", "", "The draft is on the screen: eight statements, three piles.");
+                bar.AddChoice("Open the report  →", () => { bar.Hide(); report.Show(guided); });
+            }
+            else if (CurrentStep == Step.Publish)
+            {
+                bar.Show("Meeting Room 505  ·  the screen", "", "The statement is ready. Medora Live goes on air at 12:00.");
+                bar.AddChoice("Read it and PUBLISH  →", () => { bar.Hide(); ShowPublishPanel(); }, WP4UI.AccentBurgundy, WP4UI.PaperWhite);
+            }
+        }
 
         private void HandleReportSubmitted()
         {
@@ -598,10 +721,11 @@ namespace HealthFiles.Day4
                 if (correct > 0) pm.RecordCorrectAction(DhliDomain.Reliability, correct * 2);
                 if (wrong > 0) pm.RecordMistake(DhliDomain.Reliability, wrong * 2);
             }
+            stage.ScreenReportDraft($"Draft checked: {correct} / {FinalDayData.Statements.Length} in the right pile.");
             SetStep(Step.VitoPitch);
         }
 
-        // ------------------------------------------------------------------ 4.5  Vito's last pitch
+        // ------------------------------------------------------------------ 4.5  Vito's last pitch (the meeting-room screen)
 
         private void StartVitoPitch()
         {
@@ -610,30 +734,37 @@ namespace HealthFiles.Day4
                 ShowPublishPanel();
                 return;
             }
-            if (CurrentStep != Step.VitoPitch) return;
+            if (CurrentStep != Step.VitoPitch || vitoStarted) return;
+            vitoStarted = true;
             vitoRound = 0;
             vitoFirstTry = 0;
             vitoMistakes = 0;
-            StartCoroutine(VitoEntrance());
+            // "The meeting-room screen flickers. Vito fills it, wearing a tiny tie."
+            stage.PlayVitoFlickerOn(ClaimHeadline(0), () =>
+            {
+                if (!stage.HasOffice) ShowSplash("* the screen flickers *", new Color(0.12f, 0.10f, 0.30f, 0.9f), 1.1f);
+                bar.Show("Vito  ·  on the meeting-room screen, wearing a tiny tie", "Avatars/vito",
+                         FinalDayData.VitoIntro + "\n<b>Claim 1 of 3:</b> " + FinalDayData.VitoRounds[0].Claim);
+                BeginVitoRound();
+            });
         }
 
-        private IEnumerator VitoEntrance()
+        /// <summary>The short claim shown big on the screen: "Loved by millions!", "Approved by experts!", "Totally private!".</summary>
+        private static string ClaimHeadline(int round)
         {
-            ShowSplash("* the screen flickers *", new Color(0.12f, 0.10f, 0.30f, 0.9f), 1.1f);
-            SoundManager.Instance?.Play("wrong_buzz", 0.4f);
-            yield return new WaitForSeconds(1.2f);
-            call.Show("Vito  ·  VitaPulse assistant  (wearing a tiny tie)", "Avatars/vito",
-                FinalDayData.VitoIntro + "\n\n<b>Claim 1 of 3:</b> " + FinalDayData.VitoRounds[0].Claim);
-            BeginVitoRound();
+            string claim = FinalDayData.VitoRounds[round].Claim;
+            int end = claim.IndexOf('!');
+            return end > 0 ? claim.Substring(0, end + 1) : claim;
         }
 
         private void BeginVitoRound()
         {
             vitoMissedThisRound = false;
             vitoWrongThisRound = 0;
-            call.ClearChoices();
-            call.SetFeedback("Pick the evidence that answers this claim.", WP4UI.AccentOchre);
-            call.AddEvidenceChoices(PresentToVito);
+            stage.ScreenVitoClaim(ClaimHeadline(vitoRound));
+            bar.ClearChoices();
+            bar.SetFeedback("Pick the card that answers this claim. Scroll the cards with the mouse wheel.", new Color(1f, 0.75f, 0.45f, 1f));
+            bar.AddEvidenceChoices(PresentToVito);
         }
 
         private void PresentToVito(string evidenceId)
@@ -646,12 +777,13 @@ namespace HealthFiles.Day4
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
                 CampaignStateManager.Instance?.AddRumor(-3f, "Vito answered");
                 ShowSplash("OBJECTION!", new Color(0.49f, 0.15f, 0.16f, 0.88f), 1.1f);
+                stage.ScreenObjection();
                 SoundManager.Instance?.Play("objection_sting", 0.7f);
-                call.Say("<b>YOU:</b> " + r.Objection + "\n\n<b>VITO:</b> " + r.Reaction, "vito");
-                call.SetFeedback("", WP4UI.AccentSage);
-                call.ClearChoices();
+                bar.Say("<b>YOU:</b> " + r.Objection + "\n<b>VITO:</b> " + r.Reaction);
+                bar.ClearChoices();
+                bar.SetFeedback("", Color.white);
                 bool last = vitoRound >= FinalDayData.VitoRounds.Length - 1;
-                call.AddChoice(last ? "Continue" : "Next claim  →", () =>
+                bar.AddChoice(last ? "Continue  →" : "Next claim  →", () =>
                 {
                     if (last)
                     {
@@ -659,9 +791,9 @@ namespace HealthFiles.Day4
                         return;
                     }
                     vitoRound++;
-                    call.Say($"<b>Claim {vitoRound + 1} of 3:</b> " + FinalDayData.VitoRounds[vitoRound].Claim, "vito");
+                    bar.Say($"<b>Claim {vitoRound + 1} of 3:</b> " + FinalDayData.VitoRounds[vitoRound].Claim);
                     BeginVitoRound();
-                }, WP4UI.AccentSage, Color.white);
+                });
                 return;
             }
 
@@ -679,24 +811,31 @@ namespace HealthFiles.Day4
             if (guided || vitoWrongThisRound >= 2)
             {
                 EvidenceItem def = EvidenceManager.Instance != null ? EvidenceManager.Instance.GetDefinition(r.Correct) : null;
-                if (def != null && vitoWrongThisRound >= (guided ? 1 : 2)) hint = $"\nHint: look for \"{def.title}\".";
+                if (def != null && vitoWrongThisRound >= (guided ? 1 : 2)) hint = $"  Hint: look for \"{def.title}\".";
             }
-            call.SetFeedback("VITO: " + reply + hint, new Color(0.55f, 0.15f, 0.16f, 1f));
+            EvidenceItem picked = EvidenceManager.Instance != null ? EvidenceManager.Instance.GetDefinition(evidenceId) : null;
+            string pickedLine = picked != null ? $"You presented \"{picked.title}\" (wrong try {vitoWrongThisRound}).  " : "";
+            bar.SetFeedback(pickedLine + "VITO: " + reply + hint, new Color(1f, 0.55f, 0.50f, 1f));
         }
 
         private void FinishVito()
         {
             vitoDone = true;
             CampaignStateManager.Instance?.CompleteObjective("d4_vito");
-            call.Say("<b>VITO:</b> " + FinalDayData.VitoOutro + "\n\n<i>The screen goes dark.</i>", "vito");
-            call.ClearChoices();
-            call.SetFeedback($"Vito answered: {vitoFirstTry} of 3 claims at the first try.", WP4UI.AccentSage);
-            call.AddChoice("Back to the report: PUBLISH  →", () =>
+            bar.Say("<b>VITO:</b> " + FinalDayData.VitoOutro);
+            bar.ClearChoices();
+            bar.SetFeedback($"Vito answered: {vitoFirstTry} of 3 claims at the first try.", new Color(0.55f, 0.90f, 0.70f, 1f));
+            bar.AddChoice("…", () =>
             {
-                call.Hide();
-                SetStep(Step.Publish);
-                ShowPublishPanel();
-            }, WP4UI.AccentBurgundy, WP4UI.PaperWhite);
+                bar.Hide();
+                // "The screen goes dark."
+                stage.PlayScreenGoesDark(() =>
+                {
+                    SetStep(Step.Publish);
+                    stage.ScreenStatement(ScreenStatementText());
+                    ShowPublishPanel();
+                });
+            }, new Color(0.25f, 0.22f, 0.30f, 1f), Color.white);
         }
 
         // ------------------------------------------------------------------ 4.6  publish and endings
@@ -766,7 +905,9 @@ namespace HealthFiles.Day4
             ComputeEnding();
             SetStep(Step.Ending);
             SoundManager.Instance?.Play("objection_sting", 0.5f);
-            ShowEnding();
+            FillEndingTexts();
+            // Medora Live first plays on the meeting-room screen, then the full broadcast and the score.
+            stage.PlayMedoraLive(endingTag.text, endingHeadline.text, tickerText.text, ShowEndingPanel);
             OnReportPublished?.Invoke(Ending);
         }
 
@@ -793,7 +934,14 @@ namespace HealthFiles.Day4
             sofiaGood = Ending != 'C';
         }
 
-        private void ShowEnding()
+        /// <summary>The statement for the meeting-room screen (dark background: lighter pile colours).</summary>
+        private string ScreenStatementText()
+        {
+            return BuildStatementText().Replace("#1F5E48", "#7EE2B8").Replace("#8C1D24", "#FF8A80").Replace("#94631F", "#FFD180")
+                                       .Replace("<b>MDHA STATEMENT ON VITAPULSE  ·  ROOM 504  ·  FRIDAY</b>\n", "");
+        }
+
+        private void FillEndingTexts()
         {
             string toneLine = report.PanicTone && report.AdvertTone ? "The report reads like panic and like an advert at the same time."
                             : report.PanicTone ? "The report reads like panic: it files a scary rumour as a fact."
@@ -830,7 +978,10 @@ namespace HealthFiles.Day4
             endingScore.text =
                 $"Board {boardScore}/40  ·  Report {sortScore}/40  ·  Vito {vitoScore}/20  ·  <b>Total {totalScore}/100</b>  ·  " +
                 $"Rumor Meter {Mathf.RoundToInt(rumor)}%  ·  {published}  ·  <b>Day grade {dayGrade}</b>";
+        }
 
+        private void ShowEndingPanel()
+        {
             tickerRect.anchoredPosition = new Vector2(0f, 0f);
             endingPanel.SetActive(true);
             endingPanel.transform.SetAsLastSibling();
@@ -838,14 +989,21 @@ namespace HealthFiles.Day4
 
         // ------------------------------------------------------------------ 4.7  epilogue
 
+        /// <summary>INT. ROOM 504 - EVENING. The office empties (3D), then the phone rings twice more.</summary>
         private void StartEpilogue()
         {
             endingPanel.SetActive(false);
             SetStep(Step.Epilogue);
             strip.SetActive(false);
-            OfficeAtmosphereController.Instance?.SetOfficeCeilingLights(true, true);
-            CameraViewpointController.Instance?.MoveToViewpoint("Desk");
-            RingAfter(1.5f, AnswerAlexEpilogue, "Evening. The office empties. The phone rings.");
+            if (stage.HasOffice)
+            {
+                stage.PlayEvening(() => RingAfter(1.2f, AnswerAlexEpilogue, "The phone rings."));
+            }
+            else
+            {
+                OfficeAtmosphereController.Instance?.SetOfficeCeilingLights(true, true);
+                RingAfter(1.5f, AnswerAlexEpilogue, "Evening. The office empties. The phone rings.");
+            }
         }
 
         private void AnswerAlexEpilogue()
@@ -875,8 +1033,24 @@ namespace HealthFiles.Day4
                 : Ending == 'B'
                     ? "Half of Medora listened. That's more than on Monday."
                     : "The rumour's still running. We'll be back at it on Monday. That's the job.";
-            call.Show("Director Elena Ferretti  ·  Room 504, evening", "supervisor", opener + "\n\n" + FinalDayData.FerrettiClosing);
-            call.AddChoice("Walk out through the door  →", () => { call.Hide(); ShowClosed(); }, WP4UI.AccentSage, Color.white);
+            // Ferretti comes to the doorway one last time.
+            stage.PlayFerrettiAtDoorway(() =>
+            {
+                stage.SetFerrettiTalking(true);
+                bar.Show("Director Elena Ferretti  ·  Room 504, evening", "supervisor", opener + "\n" + FinalDayData.FerrettiClosing.Replace("\n\n", " "));
+                bar.AddChoice("Walk out through the door  →", WalkOut);
+            });
+        }
+
+        /// <summary>"The player walks out. The hallway TV, for the first time all week, shows the weather. FADE OUT. CREDITS."</summary>
+        private void WalkOut()
+        {
+            bar.Hide();
+            stage.FerrettiStepAside();
+            StartCoroutine(AfterDelay(1.2f, () =>
+                stage.PlayWalkOut(
+                    () => stage.ShowSubtitle("The hallway TV, for the first time all week, shows the weather.", 5f),
+                    () => stage.PlayCredits(FinalDayData.Credits, ShowClosed))));
         }
 
         private void ShowClosed()
@@ -919,6 +1093,8 @@ namespace HealthFiles.Day4
                 mm.SetState(MissionState.CaseClosed);
                 mm.NotifyStatus("CASE ZERO CLOSED. Case One arrives Monday.");
             }
+            stage.KeepEvening(); // the state change above resets the office light to morning
+            OfficeNpcActivityCoordinator.MeetingRoomReserved = false;
             OnCaseZeroClosed?.Invoke();
         }
 
@@ -952,6 +1128,7 @@ namespace HealthFiles.Day4
             UpdateTicker();
             UpdateHudObjective();
             if (publishPanel.activeSelf) RefreshPublishStats();
+            UpdateMeetingRoomPrompt();
         }
 
         private void UpdateFocus()
@@ -971,7 +1148,7 @@ namespace HealthFiles.Day4
 
         private bool ClockPaused()
         {
-            if (call.IsOpen || splash.activeSelf || endingPanel.activeSelf || closedPanel.activeSelf) return true;
+            if (call.IsOpen || bar.IsOpen || stage.IsBusy || splash.activeSelf || endingPanel.activeSelf || closedPanel.activeSelf) return true;
             if (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen) return true;
             if (MainMenuOverlay.IsActive) return true;
             CampaignStateManager cs = CampaignStateManager.Instance;
@@ -1074,12 +1251,12 @@ namespace HealthFiles.Day4
             const string tag = "<color=#FFD54F>[DAY 4 · {0}/6]</color>  ";
             switch (CurrentStep)
             {
-                case Step.Briefing: return string.Format(tag, 1) + "Morning briefing with Director Ferretti";
+                case Step.Briefing: return string.Format(tag, 1) + "Meeting Room 505: morning briefing with Director Ferretti";
                 case Step.Calls: return string.Format(tag, 1) + (pendingCall != null ? "Answer the ringing Desk Phone" : "Wait for the next call");
                 case Step.Board: return string.Format(tag, 2) + "Click the Evidence Board (key 6) → connect A, B, C, D";
-                case Step.Report: return string.Format(tag, 3) + "Office Computer → sort the 8 report statements";
-                case Step.VitoPitch: return string.Format(tag, 4) + "Answer Vito's last pitch (Office Computer)";
-                case Step.Publish: return string.Format(tag, 5) + "Office Computer → PUBLISH before noon";
+                case Step.Report: return string.Format(tag, 3) + "Meeting Room 505 screen → sort the 8 report statements";
+                case Step.VitoPitch: return string.Format(tag, 4) + "Meeting Room 505 screen → answer Vito's last pitch";
+                case Step.Publish: return string.Format(tag, 5) + "Meeting Room 505 screen → PUBLISH before noon";
                 case Step.Ending: return string.Format(tag, 6) + "Medora Live is on air";
                 case Step.Epilogue: return string.Format(tag, 6) + (pendingCall != null ? "Evening: answer the Desk Phone" : "Evening in Room 504");
                 default: return null;
@@ -1089,6 +1266,43 @@ namespace HealthFiles.Day4
         // ------------------------------------------------------------------ helpers
 
         public string ClockText => FormatClock(clockMinutes);
+        public bool IsClockRunning => clockRunning;
+        public bool IsClockPausedNow => clockRunning && ClockPaused();
+        public bool IsInOvertime => inOvertime;
+        public bool IsFocusActive => focusLeft > 0f;
+
+        /// <summary>
+        /// For the 3D office monitor: true while Day 4 owns the computer (its clock replaces the Day 1 shift clock).
+        /// </summary>
+        public static bool TryGetMonitorState(out string clock, out string header, out string line, out Color accent)
+        {
+            FinalDayController d = Instance;
+            clock = header = line = null;
+            accent = Color.white;
+            if (d == null || d.CurrentStep == Step.NotStarted) return false;
+
+            clock = d.ClockText;
+            string objective = d.PillObjective();
+            if (d.inOvertime)
+            {
+                accent = new Color(0.88f, 0.22f, 0.24f, 1f);
+                header = "MEDORA LIVE IS ON AIR: PUBLISH NOW";
+            }
+            else if (d.focusLeft > 0f)
+            {
+                accent = new Color(0.26f, 0.78f, 0.96f, 1f);
+                header = $"FOCUS ({Mathf.CeilToInt(d.focusLeft)} s)  ·  deadline 12:00";
+            }
+            else
+            {
+                accent = new Color(0.32f, 0.68f, 0.90f, 0.92f);
+                header = d.clockRunning ? "Case Zero report  ·  deadline 12:00" : "Day 4  ·  Friday";
+            }
+            if (d.clockRunning && d.ClockPaused()) header += "  (paused)";
+            line = "<b>DAY 4  ·  CASE ZERO REPORT</b>\n" +
+                   (string.IsNullOrEmpty(objective) ? "Room 504" : System.Text.RegularExpressions.Regex.Replace(objective, "<.*?>", ""));
+            return true;
+        }
 
         private static string FormatClock(float minutes)
         {
@@ -1139,7 +1353,7 @@ namespace HealthFiles.Day4
 
         private bool BlockingPanelOpen()
         {
-            return call.IsOpen || board.IsOpen || report.IsOpen || publishPanel.activeSelf || endingPanel.activeSelf ||
+            return call.IsOpen || bar.IsOpen || stage.IsBusy || board.IsOpen || report.IsOpen || publishPanel.activeSelf || endingPanel.activeSelf ||
                    closedPanel.activeSelf || (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen);
         }
 

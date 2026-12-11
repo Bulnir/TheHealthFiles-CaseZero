@@ -68,7 +68,9 @@ namespace HealthFiles
         public Vector3 VendingPoint { get; private set; }
         public Vector3 VendingLook { get; private set; }
         public Vector3 VendingPickup { get; private set; }
-        public bool RoomAvailable=> DirectorFerretti3D.Instance != null && DirectorFerretti3D.Instance.HasLeftMeetingRoom;
+        /// <summary>Day 4 uses Meeting Room 505 for the briefing, the report and Vito: no coworker meetings meanwhile.</summary>
+        public static bool MeetingRoomReserved;
+        public bool RoomAvailable=> !MeetingRoomReserved && DirectorFerretti3D.Instance != null && DirectorFerretti3D.Instance.HasLeftMeetingRoom;
 
         public static OfficeNpcActivityCoordinator Ensure()
         {
