@@ -89,7 +89,10 @@ namespace HealthFiles
             // Day 4 (Final Day): while the final day runs, the phone, board, computer and door open its steps.
             if (HealthFiles.Day4.FinalDayController.Instance != null &&
                 HealthFiles.Day4.FinalDayController.Instance.TryHandleInteractable(interactableId)) return;
-
+            // WP5 (Daniel, Case 03): while Daniel's case runs, the desk phone and the manual open his steps.
+            if (HealthFiles.WP5.DanielCaseController.Instance != null &&
+                HealthFiles.WP5.DanielCaseController.Instance.TryHandleInteractable(interactableId)) return;
+            
             // WP4 (Sofia, Case 02): while Sofia's case runs, the desk phone, computer and manual open her steps.
             if (HealthFiles.WP4.SofiaCaseController.Instance != null &&
                 HealthFiles.WP4.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
