@@ -565,6 +565,20 @@ namespace HealthFiles
                 return;
             }
 
+            // Day 4 (Final Day): the monitor shows the Friday clock (09:00 -> 12:00), not the Day 1 shift clock.
+            if (HealthFiles.Day4.FinalDayController.TryGetMonitorState(out string d4Clock, out string d4Header, out string d4Line, out Color d4Accent))
+            {
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = d4Accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = d4Accent;
+                mirrorClockText.text = d4Clock;
+                mirrorClockText.color = d4Accent.r > 0.8f ? new Color(1f, 0.55f, 0.55f) : Color.white;
+                mirrorFileText.text = d4Line;
+                mirrorHeaderText.text = d4Header;
+                mirrorStatusText.text = lanTag;
+                return;
+            }
+
             if (sm == null || (mm != null && mm.CurrentState < MissionState.Alex_InspectBlogAndPolicy) || sm.Phase == ShiftPhase.LockedPreShift)
             {
                 // Calm, authentic idle Windows 11 / macOS lock screen — let the wallpaper & clock shine!

@@ -221,6 +221,11 @@ namespace HealthFiles.WP4
                 WP4UI.MakeButton(choicesContent, "OBJECTION!   " + item.title, WP4UI.AccentBurgundy, WP4UI.PaperWhite,
                                  () => onPresent(id), 34f);
             }
+
+            // The list is taller than the window: always start at the top so every card can be found.
+            choicesContent.anchoredPosition = Vector2.zero;
+            ScrollRect sr = choicesContent.GetComponentInParent<ScrollRect>();
+            if (sr != null) sr.StopMovement();
         }
 
         public void Hide()

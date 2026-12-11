@@ -247,6 +247,29 @@ namespace HealthFiles
             UpdateAutomaticExternalLights(0f);
         }
 
+        /// <summary>
+        /// Day 4 (Final Day): sets the time of day directly, 0 = morning, 0.92 = evening dusk (as at the end of Day 1).
+        /// immediate = jump there now (behind a fade), otherwise the light glides there as usual.
+        /// </summary>
+        public void SetDayProgress(float progress, bool immediate)
+        {
+            currentDayProgress = Mathf.Clamp01(progress);
+            EvaluateDaylightTargets(currentDayProgress);
+            if (!immediate) return;
+            if (sunLight != null)
+            {
+                sunLight.transform.rotation = targetSunRot;
+                sunLight.color = targetSunColor;
+                sunLight.intensity = targetSunIntensity;
+            }
+            if (mainCam != null) mainCam.backgroundColor = targetSkyBg;
+            RenderSettings.ambientSkyColor = targetAmbientSky;
+            RenderSettings.ambientEquatorColor = targetAmbientEquator;
+            RenderSettings.ambientGroundColor = targetAmbientGround;
+            RenderSettings.reflectionIntensity = targetReflectionIntensity;
+            UpdateAutomaticExternalLights(currentDayProgress);
+        }
+
         private void ApplyLightingForState(MissionState state)
         {
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentDay >= 2)
