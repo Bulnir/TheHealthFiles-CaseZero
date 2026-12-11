@@ -70,7 +70,7 @@ namespace HealthFiles.WP4
 
         public static LucaCafePanel Create(Transform canvasRoot)
         {
-            RectTransform dim = WP4UI.MakePanel(canvasRoot, "LucaCafePanel", new Color(0f, 0f, 0f, 0.6f));
+            RectTransform dim = WP4UI.MakePanel(canvasRoot, "LucaCafePanel", new Color(0f, 0f, 0f, 0.2f));
             WP4UI.Fill(dim);
             LucaCafePanel panel = dim.gameObject.AddComponent<LucaCafePanel>();
             panel.Build(dim);

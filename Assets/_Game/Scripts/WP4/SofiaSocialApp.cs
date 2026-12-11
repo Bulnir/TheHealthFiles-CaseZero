@@ -793,8 +793,9 @@ namespace HealthFiles.WP4
                          "<b>Term:</b> 3 months\n" +
                          "<b>Deliverables:</b> 3 short videos about the creator's personal experience with VitaPulse; app link in bio.\n" +
                          "<b>Payment:</b> EUR 12,000, plus EUR 500 for every 100,000 views.\n" +
-                         "<b>Messaging:</b> videos should present VitaPulse as a personal story.\n" +
-                         "<b>Signed:</b> VitaPulse Marketing Team",
+                         "<b>Messaging:</b> videos should present VitaPulse as a personal story.\n"+
+                         "<b>Signed:</b> Clickora Media, on behalf of VitaPulse S.r.l.",
+
                     15, WP4UI.InkPrimary);
 
             AddText(scrollContent, "<i>Investigator note: a paid partnership matters when you judge how independent the video is. " +

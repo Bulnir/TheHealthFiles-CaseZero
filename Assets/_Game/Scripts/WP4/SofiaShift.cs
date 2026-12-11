@@ -127,12 +127,31 @@ namespace HealthFiles.WP4
             IsRunning = running;
         }
 
-        /// <summary>Positive = the rumor spreads, negative = contained. Clamped to 0-100.</summary>
-        public void AddRumor(float amount)
+        /// <summary>
+        /// Jumps the shift clock forward to a story time (Screenplay Day 2: lunch 12:00, back 13:00, Sofia 15:00).
+        /// The player keeps the same real time until 17:00: only the clock face moves, the pace adapts.
+        /// Never moves the clock back.
+        /// </summary>
+        public void JumpClockTo(int targetMinutes)
         {
-            Rumor = Mathf.Clamp(Rumor + amount, 0f, 100f);
+            if (targetMinutes <= ClockMinutes || targetMinutes >= DeadlineMinutes) return;
+            float realSecondsLeft = (DeadlineMinutes - ClockMinutes) / Mathf.Max(0.0001f, minutesPerSecond);
+            ClockMinutes = targetMinutes;
+            minutesPerSecond = (DeadlineMinutes - ClockMinutes) / Mathf.Max(1f, realSecondsLeft);
         }
 
+        /// <summary>A rumor never dies in one day: the meter does not go below this on Sofia's day.</summary>
+        public const float RumorFloor = 20f;
+
+        public void AddRumor(float amount)
+        {
+            Rumor = Mathf.Clamp(Rumor + amount, RumorFloor, 100f);
+            // Keep the shared week meter (the RUMOR pill at the top of the screen) in step with this shift.
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            if (campaign != null && campaign.IsRumorMeterEnabled) campaign.SetRumor(Rumor);
+        }
+
+    
         /// <summary>A mistake: counts for the grade and pushes the Rumor Meter up. Never ends the case.</summary>
         public void RegisterMistake(string reason, float rumor)
         {
