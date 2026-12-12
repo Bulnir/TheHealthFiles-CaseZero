@@ -6,7 +6,7 @@ namespace HealthFiles.WP4
 {
     /// <summary>
     /// WP4, Day 2 (Screenplay 2.3 and 2.7): Sofia Romano comes to Room 504 in person.
-    /// A 3D Sofia (denim shirt, gym bag) walks down the corridor, the glass door swings open, she crosses the room
+    /// A 3D Sofia (denim jacket, phone, gym bag) walks down the corridor, the glass door swings open, she crosses the room
     /// and stops across the desk, facing the player. Only then does her dialogue panel open (onAtDesk).
     /// Leave() walks her back out through the door.
     ///
@@ -206,40 +206,63 @@ namespace HealthFiles.WP4
             if (rig != null) return;
             body = new GameObject("SofiaRomano3D").transform;
             body.SetParent(transform, false);
-            rig = OfficeHumanModelBuilder.Build(body, true, 1.67f, 1);
+            // Variant 3 = shoulder-length bob with a side part (the builder's softest hairstyle).
+            rig = OfficeHumanModelBuilder.Build(body, true, 1.66f, 3);
 
-            // Her portrait: blue denim shirt, dark jeans, dark brown hair.
-            Tint(1, new Color(0.34f, 0.47f, 0.62f));  // denim shirt (the blazer mesh)
-            Tint(3, new Color(0.62f, 0.71f, 0.82f));  // lighter inner shirt
-            Tint(2, new Color(0.14f, 0.17f, 0.24f));  // dark jeans
-            Tint(5, new Color(0.20f, 0.13f, 0.09f));  // hair
+            // Sofia is 29, a yoga teacher on her way to spin class: no office blazer.
+            // Rig materials: 0 skin, 1 jacket, 2 trousers, 3 shirt, 4 shoes, 5 (unused), 6 face, 7 hair, 8 prop.
+            Tint(1, new Color(0.36f, 0.50f, 0.68f));  // light denim jacket (her portrait)
+            Tint(3, new Color(0.97f, 0.96f, 0.94f));  // white T-shirt under it
+            Tint(2, new Color(0.11f, 0.11f, 0.13f));  // black leggings
+            Tint(4, new Color(0.94f, 0.94f, 0.96f));  // white sneakers
+            Tint(7, new Color(0.72f, 0.58f, 0.52f));  // warmer, darker brown hair
 
-            // Gym bag on her right side (she is on her way to spin class).
-            Transform bag = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
-            bag.name = "GymBag";
-            Destroy(bag.GetComponent<Collider>());
-            bag.SetParent(rig.Hips, false);
-            bag.localPosition = new Vector3(0.24f, 0.02f, -0.02f);
-            bag.localScale = new Vector3(0.16f, 0.24f, 0.42f);
-            Material bagMat = NewMat(new Color(0.15f, 0.15f, 0.17f));
-            bag.GetComponent<MeshRenderer>().sharedMaterial = bagMat;
-            rig.Assets.Add(bagMat);
+            // The office props (folder, coffee cup) are not hers: a phone in her hand instead.
+            HideChild(rig.Visual, "CaseFolder");
+            HideChild(rig.Visual, "CoffeeCup");
 
-            Transform strap = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
-            strap.name = "GymBagStrap";
-            Destroy(strap.GetComponent<Collider>());
-            strap.SetParent(rig.Hips, false);
-            strap.localPosition = new Vector3(0.05f, 0.33f, 0.0f);
-            strap.localRotation = Quaternion.Euler(0f, 0f, -38f);
-            strap.localScale = new Vector3(0.035f, 0.62f, 0.02f);
-            Material strapMat = NewMat(new Color(0.75f, 0.30f, 0.38f)); // pink strap
-            strap.GetComponent<MeshRenderer>().sharedMaterial = strapMat;
-            rig.Assets.Add(strapMat);
+            Material dark = NewMat(new Color(0.08f, 0.08f, 0.10f));
+            Material pink = NewMat(new Color(0.86f, 0.42f, 0.55f));
+            rig.Assets.Add(dark);
+            rig.Assets.Add(pink);
+
+            Transform phone = Part(PrimitiveType.Cube, "Phone", rig.Elbows[0], new Vector3(0f, -0.30f, 0.045f),
+                                   Quaternion.identity, new Vector3(0.07f, 0.135f, 0.012f), pink); // pink phone case
+            Part(PrimitiveType.Cube, "PhoneScreen", phone, new Vector3(0f, 0f, 0.6f),
+                 Quaternion.identity, new Vector3(0.85f, 0.9f, 0.4f), dark);
+
+            // Gym duffel bag hanging at her left hip, strap over the left shoulder.
+            Part(PrimitiveType.Capsule, "GymBag", rig.Hips, new Vector3(-0.255f, 0.06f, -0.01f),
+                 Quaternion.Euler(90f, 0f, 0f), new Vector3(0.17f, 0.21f, 0.17f), dark);
+            Part(PrimitiveType.Cube, "GymBagStripe", rig.Hips, new Vector3(-0.255f, 0.06f, -0.01f),
+                 Quaternion.identity, new Vector3(0.175f, 0.03f, 0.40f), pink);
+            Part(PrimitiveType.Cube, "GymBagStrap", rig.Arms[0], new Vector3(0f, -0.16f, -0.05f),
+                 Quaternion.identity, new Vector3(0.03f, 0.36f, 0.018f), pink);
 
             rig.Visual.gameObject.SetActive(false);
         }
 
-        /// <summary>0 skin, 1 jacket, 2 trousers, 3 shirt, 4 shoes, 5 hair (OfficeHumanModelBuilder order).</summary>
+        private static Transform Part(PrimitiveType type, string name, Transform parent, Vector3 localPos,
+                                      Quaternion localRot, Vector3 scale, Material material)
+        {
+            Transform t = GameObject.CreatePrimitive(type).transform;
+            t.name = name;
+            Destroy(t.GetComponent<Collider>());
+            t.SetParent(parent, false);
+            t.localPosition = localPos;
+            t.localRotation = localRot;
+            t.localScale = scale;
+            t.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return t;
+        }
+
+        private static void HideChild(Transform root, string childName)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == childName) t.gameObject.SetActive(false);
+        }
+
+        /// <summary>Recolours one rig material (index in creation order, see BuildIfNeeded).</summary>
         private void Tint(int materialIndex, Color color)
         {
             int found = 0;

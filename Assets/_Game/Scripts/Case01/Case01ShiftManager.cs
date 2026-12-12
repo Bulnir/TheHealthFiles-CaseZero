@@ -131,6 +131,9 @@ namespace HealthFiles
         {
             get
             {
+                // Days 2-3 (WP4 Sofia, WP5 Daniel): their own shift clock drives the monitor and the phone display.
+                HealthFiles.WP4.SofiaShift dayShift = HealthFiles.WP4.SofiaShift.Instance;
+                if (dayShift != null && dayShift.IsRunning) return dayShift.ClockText;
                 // Maps 0.0 -> 1.0 smoothly onto 09:00 -> 17:00 (8 office hours = 480 minutes), then continues into Overtime
                 float rawRatio = ShiftTotalSeconds > 0.01f ? (ShiftElapsedSeconds / ShiftTotalSeconds) : 0f;
                 int totalMins = Mathf.Clamp(Mathf.FloorToInt(rawRatio * 480f), 0, 779);

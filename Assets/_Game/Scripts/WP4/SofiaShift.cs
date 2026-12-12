@@ -44,7 +44,7 @@ namespace HealthFiles.WP4
             (CampaignStateManager.Instance != null && CampaignStateManager.Instance.IsClockPaused);
 
         [Tooltip("Rumor Meter points added per second while the case runs.")]
-        public float RumorRisePerSecond = 0.15f;
+        public float RumorRisePerSecond = 0.05f;
 
         public bool IsRunning { get; private set; }
         public float ClockMinutes { get; private set; } = StartMinutes;
@@ -144,12 +144,12 @@ namespace HealthFiles.WP4
         public const float RumorFloor = 20f;
 
         public void AddRumor(float amount)
-        {
-            Rumor = Mathf.Clamp(Rumor + amount, RumorFloor, 100f);
-            // Keep the shared week meter (the RUMOR pill at the top of the screen) in step with this shift.
+        {            // One meter for the whole week: start from the shared value, because evidence and briefings move it too.
             CampaignStateManager campaign = CampaignStateManager.Instance;
-            if (campaign != null && campaign.IsRumorMeterEnabled) campaign.SetRumor(Rumor);
-        }
+            bool shared = campaign != null && campaign.IsRumorMeterEnabled;
+            float current = shared ? campaign.RumorMeter : Rumor;
+            Rumor = Mathf.Clamp(current + amount, RumorFloor, 100f);
+            if (shared) campaign.SetRumor(Rumor);}
 
     
         /// <summary>A mistake: counts for the grade and pushes the Rumor Meter up. Never ends the case.</summary>

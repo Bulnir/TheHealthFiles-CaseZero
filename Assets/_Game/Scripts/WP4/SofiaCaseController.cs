@@ -150,6 +150,7 @@ namespace HealthFiles.WP4
         private float permissionsTime;
         private bool permissionsSlowCounted;
         private int leakedDataPoints;
+                private bool rumorCrisis;       // the Rumor Meter hit 100% once: #VitaPulse went national
 
         // ------------------------------------------------------------------ setup
 
@@ -1152,13 +1153,36 @@ namespace HealthFiles.WP4
         }
         // ------------------------------------------------------------------ shift slip
 
+                /// <summary>
+        /// Rumor Meter at 100%: #VitaPulse trends nationwide. Ferretti calls, the meter drops to 85% once,
+        /// and Sofia's day can no longer end well (her Day 3 callback is the bad one).
+        /// </summary>
+        private void CheckRumorCrisis()
+        {
+            if (rumorCrisis || !Shift.IsRunning || Shift.Rumor < 99.5f || call.IsOpen) return;
+            rumorCrisis = true;
+            Shift.AddRumor(-15f);
+            WP4Audio.Play("wrong_buzz", 1f);
+            call.SetHeader("URGENT CALL  ·  Director's line");
+            call.Show("Director Ferretti", "supervisor",
+                "#VitaPulse is trending NATIONWIDE. Giulia's reel just passed five million views and the Rome papers are calling me.\n\n" +
+                "I bought you some time with the press, once. Every mistake from now on lands on the front page. Fix it today.");
+            call.SetFeedback("Rumor Meter 100%: the story went national. Sofia's day can no longer end well.",
+                             new Color(0.72f, 0.13f, 0.16f, 1f));
+            call.AddChoice("Understood", () =>
+            {
+                call.Hide();
+                call.SetHeader(SofiaCallPanel.PhoneHeader);
+            });
+        }
+
         private void ShowSummary()
         {
             string grade = Shift.ComputeGrade();
             CampaignStateManager campaign = CampaignStateManager.Instance;
             if (campaign != null)
             {
-                campaign.SetNpcOutcome("sofia", grade != "C"); // Sofia's Day 3 callback and Day 4 epilogue
+                campaign.SetNpcOutcome("sofia", grade != "C" && !rumorCrisis); // Sofia's Day 3 callback and Day 4 epilogue
                 campaign.SetRumor(Shift.Rumor);              // hand the shared Rumor Meter on to Day 3
             }
             if (hasOffice && DayBriefingAndTvOverlay.Instance != null)
@@ -1186,7 +1210,8 @@ namespace HealthFiles.WP4
                 "<b>Sofia:</b> \"From now on I'll check who's behind the views before I share, and I'll read permissions before I tap Allow All!\"\n\n" +
                 $"Closed at {Shift.ClockText} ({deadline})   ·   Mistakes: {Shift.Mistakes}\n" +
                 $"#VitaPulse trending: {Mathf.RoundToInt(Shift.Rumor)}%   ·   Video stopped at {social.CurrentViews:N0} views\n" +
-                $"Sofia's data shared before the fix: {leakedDataPoints} data points\n" +
+                                $"Sofia's data shared before the fix: {leakedDataPoints} data points\n" +
+                (rumorCrisis ? "<color=#8C1D24>#VitaPulse trended nationwide</color>\n" : "") +
                 dhli +
                 (string.IsNullOrEmpty(rank) ? "" : $"Investigator rank: {rank}");
 
@@ -1206,7 +1231,8 @@ namespace HealthFiles.WP4
                 ? campaign.BuildEveningReportRichText(2, Shift.ClockText, Shift.InOvertime)
                 : "<b>DAY 2 EVENING REPORT</b>";
             report += $"\nShift Grade: <b>{grade}</b>  •  Mistakes: {Shift.Mistakes}  •  Video stopped at {social.CurrentViews:N0} views" +
-                      $"  •  Sofia's data shared before the fix: {leakedDataPoints}";
+                                            $"  •  Sofia's data shared before the fix: {leakedDataPoints}" +
+                      (rumorCrisis ? "  •  <color=#8C1D24>#VitaPulse trended nationwide</color>" : "");
             if (pm != null)
                 report += $"\nDHLI ({pm.GetAssignedModeLabel()}): Rel <b>{pm.reliabilityScore}</b> · Priv <b>{pm.privacyScore}</b> · Nav <b>{pm.navigationScore}</b>";
 
@@ -1314,6 +1340,7 @@ namespace HealthFiles.WP4
         /// </summary>
         private void UpdateHudObjective()
         {
+            CheckRumorCrisis();
             if (!hasOffice) return;
             MissionManager mm = MissionManager.Instance;
             if (mm == null || mm.CurrentState != MissionState.Sofia_Ready) return;

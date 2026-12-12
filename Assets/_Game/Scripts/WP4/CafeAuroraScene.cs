@@ -9,7 +9,8 @@ namespace HealthFiles.WP4
     /// <summary>
     /// WP4, Day 2 (Screenplay 2.6): Caffè Aurora as its own 3D place. The player leaves Room 504 through the glass
     /// door, the screen fades, and the camera sits at a small table in the café: counter, espresso machine, pastry
-    /// case, menu board, pendant lamps, a barista behind the counter and Luca Ferri at the next table.
+    /// case, menu board, pendant lamps, a barista behind the counter and a guest:
+    /// Luca Ferri at the next table (Day 2, 12:00) or Marta Bianchi at the window table (Day 3, 15:00, WP5).
     /// LucaCafePanel (the search results) then opens on top of the café. Leaving fades back to the desk.
     ///
     /// Everything is built by code, far away from the office (zero edits to OfficeScene.unity), and only once.
@@ -29,6 +30,7 @@ namespace HealthFiles.WP4
         // Camera: the player is seated at a table, looking at Luca's table and the counter behind him.
         private static readonly Vector3 CamLocalPos = new Vector3(-0.35f, 1.28f, -2.55f);
         private static readonly Vector3 CamLocalLook = new Vector3(0.45f, 1.02f, 1.3f);
+        private static readonly Vector3 CamLocalLookMarta = new Vector3(1.9f, 1.0f, 1.9f); // the window table
 
         private const float FadeSeconds = 0.6f;
         private const float EstablishingSeconds = 2.2f;
@@ -39,8 +41,11 @@ namespace HealthFiles.WP4
         private bool busy;
         private Transform root;
         private OfficeHumanModelBuilder.Rig luca;
+        private OfficeHumanModelBuilder.Rig marta;
+        private string guest = "luca";
         private OfficeHumanModelBuilder.Rig barista;
         private Transform steam;
+        private Transform martaCake;
         private readonly List<UnityEngine.Object> owned = new List<UnityEngine.Object>();
         private readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
 
@@ -51,14 +56,18 @@ namespace HealthFiles.WP4
         // ------------------------------------------------------------------ public entry points
 
         /// <summary>Fade out of Room 504, show the café for a moment, then run onArrived (open the Luca panel).</summary>
-        public static void Enter(Action onArrived)
+        public static void Enter(Action onArrived) => Enter(onArrived, "luca");
+
+        /// <summary>Same as Enter, with the guest who is in the café: "luca" (Day 2) or "marta" (Day 3).</summary>
+        public static void Enter(Action onArrived, string guest)
         {
             if (Camera.main == null || CameraViewpointController.Instance == null)
             {
                 onArrived?.Invoke(); // test scene: no 3D office camera, the panel alone is enough
                 return;
             }
-            Ensure().StartCoroutine(Instance.EnterRoutine(onArrived));
+            Ensure().guest = guest;
+            Instance.StartCoroutine(Instance.EnterRoutine(onArrived));
         }
 
         /// <summary>Show a short leaving line over the café, fade back to the desk in Room 504, then run onBack.</summary>
@@ -84,6 +93,7 @@ namespace HealthFiles.WP4
         {
             if (Instance == this) Instance = null;
             luca?.Release();
+            marta?.Release();
             barista?.Release();
             foreach (UnityEngine.Object o in owned) OfficeHumanModelBuilder.DestroyOwned(o);
             owned.Clear();
@@ -104,11 +114,15 @@ namespace HealthFiles.WP4
 
             if (!built) BuildCafe();
             root.gameObject.SetActive(true);
-            PlaceCamera(Origin + CamLocalPos, Origin + CamLocalLook);
+            bool withMarta = guest == "marta";
+            luca.Visual.gameObject.SetActive(!withMarta);
+            marta.Visual.gameObject.SetActive(withMarta);
+            martaCake.gameObject.SetActive(withMarta);
+            PlaceCamera(Origin + CamLocalPos, Origin + (withMarta ? CamLocalLookMarta : CamLocalLook));
             inside = true;
 
             captionTitle.text = "CAFFÈ AURORA";
-            captionSub.text = "Lunch break  ·  12:00  ·  reopened today";
+            captionSub.text = withMarta ? "Coffee break  ·  15:00" : "Lunch break  ·  12:00  ·  reopened today";
             SetCaptionAlpha(1f);
 
             yield return Fade(1f, 0f);
@@ -173,7 +187,8 @@ namespace HealthFiles.WP4
             if (!inside || root == null) return;
             float t = Time.time;
             float dt = Time.deltaTime;
-            if (luca != null) luca.PoseSeated(1f, 0.47f, true, t);
+            if (luca != null && guest != "marta") luca.PoseSeated(1f, 0.47f, true, t);
+            if (marta != null && guest == "marta") marta.PoseSeated(1f, 0.47f, true, t * 0.8f);
             if (barista != null)
             {
                 barista.Pose(0f, 0f, dt);
@@ -319,6 +334,32 @@ namespace HealthFiles.WP4
             Tint(luca, 2, new Color(0.18f, 0.24f, 0.36f));   // jeans
             Tint(luca, 3, new Color(0.22f, 0.44f, 0.36f));   // no office shirt under the hoodie
 
+            // Marta Bianchi (71), Day 3: the window table, a slice of cake, phone in hand.
+            Transform martaSeat = new GameObject("MartaBianchi").transform;
+            martaSeat.SetParent(root, false);
+            martaSeat.localPosition = new Vector3(3.3f, 0f, 2.85f);
+            martaSeat.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            marta = OfficeHumanModelBuilder.Build(martaSeat, true, 1.60f, 1); // variant 1: hair pulled back in a low bun
+            Tint(marta, 1, new Color(0.52f, 0.40f, 0.58f));  // plum cardigan
+            Tint(marta, 3, new Color(0.95f, 0.92f, 0.86f));  // cream blouse
+            Tint(marta, 2, new Color(0.38f, 0.38f, 0.42f));  // grey skirt/trousers
+            GreyHair(marta, new Color(0.80f, 0.80f, 0.82f));
+            HideChild(marta.Visual, "CaseFolder");
+            HideChild(marta.Visual, "CoffeeCup");
+            marta.Visual.gameObject.SetActive(false);
+            martaCake = new GameObject("MartaCake").transform;
+            martaCake.SetParent(root, false);
+            Transform plate = Cylinder("CakePlate", new Vector3(3.15f, 0.765f, 2.2f), 0.09f, 0.01f, Color.white, 0.6f);
+            plate.SetParent(martaCake, true);
+            Transform cake = Box("CakeSlice", new Vector3(3.15f, 0.80f, 2.2f), new Vector3(0.09f, 0.06f, 0.07f), new Color(0.93f, 0.80f, 0.60f));
+            cake.SetParent(martaCake, true);
+            Transform icing = Box("CakeIcing", new Vector3(3.15f, 0.835f, 2.2f), new Vector3(0.09f, 0.012f, 0.07f), new Color(0.98f, 0.95f, 0.92f));
+            icing.SetParent(martaCake, true);
+            Transform phone = Box("MartaPhone", new Vector3(3.42f, 0.77f, 2.15f), new Vector3(0.08f, 0.01f, 0.15f), new Color(0.12f, 0.12f, 0.14f), 0.8f);
+            phone.SetParent(martaCake, true);
+            Cup(new Vector3(3.45f, 0.77f, 2.35f));
+            martaCake.gameObject.SetActive(false);
+
             Transform baristaSpot = new GameObject("Barista").transform;
             baristaSpot.SetParent(root, false);
             baristaSpot.localPosition = new Vector3(-2.3f, 0f, 3.9f);
@@ -457,6 +498,29 @@ namespace HealthFiles.WP4
             tm.alignment = TextAlignment.Center;
             tm.color = color;
             go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+        }
+
+        /// <summary>Plain grey hair: drop the rig's hair texture (material 7) and colour it.</summary>
+        private static void GreyHair(OfficeHumanModelBuilder.Rig rig, Color color)
+        {
+            int found = 0;
+            foreach (UnityEngine.Object o in rig.Assets)
+            {
+                if (!(o is Material m)) continue;
+                if (found == 7)
+                {
+                    m.SetTexture("_BaseMap", null);
+                    m.SetColor("_BaseColor", color);
+                    return;
+                }
+                found++;
+            }
+        }
+
+        private static void HideChild(Transform root, string childName)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == childName) t.gameObject.SetActive(false);
         }
 
         /// <summary>Recolours one of the rig's materials: 0 skin, 1 jacket, 2 trousers, 3 shirt, 4 shoes, 5 hair.</summary>

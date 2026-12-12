@@ -569,7 +569,7 @@ namespace HealthFiles
             {
                 // Calm, authentic idle Windows 11 / macOS lock screen — let the wallpaper & clock shine!
                 if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(false);
-                mirrorClockText.text = "09:00";
+                mirrorClockText.text = sm != null ? sm.ShiftClockFormatted : "09:00";
                 mirrorClockText.color = Color.white;
                 mirrorHeaderText.text = "Click monitor to unlock";
                 mirrorStatusText.text = $"{lanTag}   ·   {inboxNote}";

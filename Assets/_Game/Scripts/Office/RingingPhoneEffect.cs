@@ -78,6 +78,7 @@ namespace HealthFiles
                       || state == MissionState.Alex_AnswerFirstCall
                       || state == MissionState.Alex_ObjectionCall
                       || state == MissionState.Sofia_Ready
+                      || state == MissionState.Daniel_Ready
                       || state == MissionState.FinalBoard_Ready
                       || supPending;
 

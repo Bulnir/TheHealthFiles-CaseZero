@@ -9,10 +9,14 @@ namespace HealthFiles.WP5
     /// <summary>
     /// WP5, Day 3 (Thursday): Daniel Conti and the false portal (Case Zero Screenplay, scenes 3.1 - 3.11).
     ///
-    /// PART 1 (this version): 3.1 Ferretti's briefing + Rule #4 / Rule #9, 3.2 Sofia's and Luca's morning messages,
+    /// PART 1: 3.1 Ferretti's briefing + Rule #4 / Rule #9, 3.2 Sofia's and Luca's morning messages,
     /// 3.3 Daniel's call, 3.4 the printer jam that prints Daniel's two links.
-    /// Later parts add: 3.5 which portal is real, 3.6 inside the portal, 3.7 spot the difference, 3.8 Vito,
-    /// 3.9 the teach-back, 3.10 Marta at Caffè Aurora, 3.11 the board and the evening TV.
+    /// PART 2: 3.5 which portal is real, 3.6 inside the portal (DanielPortalPanel).
+    /// PART 3: 3.7 spot the difference (DanielScreenshotPanel), 3.8 Vito's two rounds, 3.9 Daniel's teach-back.
+    /// PART 4: 3.10 Marta at Caffè Aurora (3D café with Marta + MartaCafePanel), 3.11 the board, the 17:00 report,
+    /// the hallway TV and the hand-over to Day 4 (MissionState.FinalBoard_Ready).
+    /// RUMOR CRISIS: if the shared Rumor Meter reaches 100%, #VitaPulse trends nationwide: Ferretti calls, the meter
+    /// falls back to 85% once, and Daniel's day can no longer end well (his Day 4 callback is the bad one).
     ///
     /// How it plugs in (same pattern as WP4's SofiaCaseController and Day 4's FinalDayController):
     /// - Creates itself in any scene with a MissionManager and starts at MissionState.Daniel_Ready
@@ -32,7 +36,13 @@ namespace HealthFiles.WP5
             SofiaCall,    // 3.2 Sofia's morning call, then Luca's text
             DanielCall,   // 3.3 Daniel calls about the screenshot
             Printer,      // 3.4 clear the paper jam: Daniel's link list prints
-            Portal,       // 3.5 which portal is real? (Part 2)
+            Portal,       // 3.5 which portal is real? (PC browser)
+            PortalInside, // 3.6 find the hospital's guidance before the session expires
+            Difference,   // 3.7 spot the difference (DanielScreenshotPanel)
+            Vito,         // 3.8 Vito's sponsored banner: two objection rounds
+            TeachBack,    // 3.9 Daniel calls: put the three checks in order
+            Marta,        // 3.10 15:00 at Caffè Aurora with Marta
+            Board,        // 3.11 pin the day's evidence, then the 17:00 report and the TV
             Complete
         }
 
@@ -52,6 +62,14 @@ namespace HealthFiles.WP5
 
         private Canvas canvas;
         private SofiaCallPanel call;
+        private DanielPortalPanel portal;
+        private DanielScreenshotPanel screenshot;
+        private MartaCafePanel martaPanel;
+        private GameObject boardPanel;
+        private Text boardText;
+        private bool rumorCrisis;
+        private int vitoRound;
+        private int teachIndex;
         private GameObject rulesPanel;
         private GameObject printoutPanel;
         private GameObject shiftStrip;
@@ -104,8 +122,15 @@ namespace HealthFiles.WP5
             BuildRulesPanel();
             BuildPrintoutPanel();
             BuildToast();
+            portal = DanielPortalPanel.Create(canvas.transform, Shift, Toast, OnPortalVerified, OnGuidanceFound);
+            screenshot = DanielScreenshotPanel.Create(canvas.transform, Shift, Toast, OnScreenshotSolved);
+            martaPanel = MartaCafePanel.Create(canvas.transform, Shift, Toast, OnLeaveCafe);
+            BuildBoardPanel();
 
-            Shift.IsClockHeld = () => call.IsOpen || rulesPanel.activeSelf || printoutPanel.activeSelf;
+            Shift.IsClockHeld = () => call.IsOpen || rulesPanel.activeSelf || printoutPanel.activeSelf ||
+                                      (screenshot != null && screenshot.IsOpen) ||
+                                      (martaPanel != null && martaPanel.IsOpen) ||
+                                      (boardPanel != null && boardPanel.activeSelf);
         }
 
         private void Start()
@@ -270,6 +295,7 @@ namespace HealthFiles.WP5
 
             if (CurrentStep == Step.SofiaCall) SofiaMorningCall();
             else if (CurrentStep == Step.DanielCall) DanielCalls();
+            else if (CurrentStep == Step.TeachBack) DanielTeachBack();
         }
 
         /// <summary>Screenplay 3.2: Sofia's callback (good or bad Day 2), then Luca's text message.</summary>
@@ -360,14 +386,272 @@ namespace HealthFiles.WP5
             if (CurrentStep != Step.Printer) return;
             CampaignStateManager.Instance?.CompleteObjective("d3_printer");
             SetStep(Step.Portal);
-            Toast("Two addresses for the same hospital. Only one can be real. (Part 2: the portal check comes next.)");
+            if (hasOffice) Toast("Two addresses for the same hospital. Only one can be real. Go to your PC.");
+            else portal.Open(); // test scene: no 3D PC
+        }
+
+        // ------------------------------------------------------------------ 3.5 / 3.6 the portal (DanielPortalPanel)
+
+        private void OnPortalVerified()
+        {
+            SetStep(Step.PortalInside);
+        }
+
+        private void OnGuidanceFound()
+        {
+            SetStep(Step.Difference);
+            Toast("Now compare Daniel's screenshot with the official page: click the computer again.");
+            if (!hasOffice) screenshot.Open();
+        }
+
+        // ------------------------------------------------------------------ 3.7 spot the difference, 3.8 Vito
+
+        private void OnScreenshotSolved()
+        {
+            SetStep(Step.Vito);
+            vitoRound = 0;
+            StartCoroutine(AfterDelay(1.2f, VitoBanner));
+        }
+
+        /// <summary>Screenplay 3.8: a sponsored banner slides in, Vito waves from it. Two rounds of evidence cards.</summary>
+        private void VitoBanner()
+        {
+            call.SetHeader("SPONSORED BANNER  ·  VitaPulse");
+            call.Show("Vito  ·  VitaPulse assistant", "Avatars/vito", vitoRound == 0
+                ? "(A sponsored banner slides into the corner of your screen. A cartoon pulse waves at you.)\n\n" +
+                  "Hi again! San Rocco LOVES VitaPulse! It's approved! You saw the picture!"
+                : "Okay, but doctors totally recommend us! Clinically! Probably!");
+            call.SetFeedback("OBJECTION: present the evidence that answers Vito.", WP4UI.AccentOchre);
+            call.AddEvidenceChoices(PresentToVito);
+        }
+
+        private void PresentToVito(string evidenceId)
+        {
+            string needed = vitoRound == 0 ? "screenshot_altered" : "clinical_guidance";
+            if (evidenceId != needed)
+            {
+                Shift.RegisterMistake("that card does not answer Vito's claim", 4f);
+                call.SetFeedback(vitoRound == 0
+                    ? "Vito: \"Nope! The PICTURE says approved!\" (Hint: what did you find when you compared the picture?)"
+                    : "Vito: \"Doctors love us, I said!\" (Hint: what does the hospital's own guidance say?)",
+                    new Color(0.72f, 0.13f, 0.16f, 1f));
+                return;
+            }
+
+            WP4Audio.Play("objection_sting", 0.9f);
+            Shift.AddRumor(-6f);
+            if (vitoRound == 0)
+            {
+                call.Say("OBJECTION! That picture was edited. The date is gone and the approval was added.", null);
+                call.ClearChoices();
+                call.AddChoice("Next", () => { vitoRound = 1; VitoBanner(); });
+                return;
+            }
+
+            call.Say("OBJECTION! The hospital's own guidance: no approval, no proven clinical performance.\n\n" +
+                     "VITO: ...That's not in my script. Bye!", null);
+            call.ClearChoices();
+            call.AddChoice("Close the banner", () =>
+            {
+                call.Hide();
+                call.SetHeader(SofiaCallPanel.PhoneHeader);
+                CampaignStateManager.Instance?.CompleteObjective("d3_vito");
+                SetStep(Step.TeachBack);
+                StartCoroutine(AfterDelay(2f, () => RingPhone("Your desk phone is ringing: Daniel Conti.")));
+            });
+        }
+
+        // ------------------------------------------------------------------ 3.9 Daniel learns the checks
+
+        private static readonly string[] TeachCards =
+        {
+            "Start from the official directory",
+            "Check the exact address and the padlock",
+            "Check the date and the exact wording"
+        };
+
+        private void DanielTeachBack()
+        {
+            teachIndex = 0;
+            call.SetHeader(SofiaCallPanel.PhoneHeader);
+            call.Show(DanielName, Npc,
+                Line(Npc, "correct_answer", "The approval wording isn't in the official text, and I didn't check the date " +
+                                            "or context of that screenshot.") +
+                "\n\nWhat should I check next time?");
+            call.SetFeedback("Put the three checks in order: tap them 1, 2, 3.", WP4UI.AccentOchre);
+            ShowTeachCards();
+        }
+
+        private void ShowTeachCards()
+        {
+            call.ClearChoices();
+            // Shown in a fixed shuffled order so the right order is not the reading order.
+            foreach (int i in new[] { 2, 0, 1 })
+            {
+                int card = i;
+                bool done = card < teachIndex;
+                call.AddChoice(done ? $"{card + 1}.  {TeachCards[card]}  ✓" : TeachCards[card], () => PickTeachCard(card),
+                               done ? (Color?)WP4UI.AccentSage : null, done ? (Color?)Color.white : null);
+            }
+        }
+
+        private void PickTeachCard(int card)
+        {
+            if (card < teachIndex) return;
+            if (card != teachIndex)
+            {
+                Shift.RegisterMistake("wrong order for the three checks", 2f);
+                teachIndex = 0;
+                call.SetFeedback("Not in that order. Where did you start this morning? With the directory. Try again.",
+                                 new Color(0.72f, 0.13f, 0.16f, 1f));
+                ShowTeachCards();
+                return;
+            }
+            teachIndex++;
+            WP4Audio.Play("ui_click", 0.6f);
+            if (teachIndex < 3)
+            {
+                call.SetFeedback($"Step {teachIndex} of 3.", WP4UI.AccentSage);
+                ShowTeachCards();
+                return;
+            }
+
+            Shift.AddRumor(-5f);
+            CampaignStateManager.Instance?.CompleteObjective("d3_teach");
+            call.Say(Line(Npc, "teachback", "Directory, then exact address and padlock, then date and wording.", "portal_verified") +
+                     "\n\nDirectory, address, date. I'll print that and put it on the fridge.", Npc);
+            call.SetFeedback("Teach-back done.", WP4UI.AccentSage);
+            call.ClearChoices();
+            call.AddChoice("Bye, Daniel", () =>
+            {
+                call.Hide();
+                SetStep(Step.Marta);
+                Toast("Daniel knows the three checks. Coffee break: click the glass office door → Caffè Aurora.");
+                if (!hasOffice) HandleCafe();
+            });
+        }
+
+        // ------------------------------------------------------------------ 3.10 Marta at Caffè Aurora
+
+        private void HandleCafe()
+        {
+            Shift.JumpClockTo(15 * 60); // Screenplay 3.10: 15:00
+            if (hasOffice) CafeAuroraScene.Enter(() => martaPanel.Open(), "marta");
+            else martaPanel.Open();
+        }
+
+        private void OnLeaveCafe()
+        {
+            if (CafeAuroraScene.IsInside)
+            {
+                CafeAuroraScene.Exit("The barista hands you a takeaway cup. Back to Room 504.", OnLeaveCafe);
+                return;
+            }
+            SetStep(Step.Board);
+            if (hasOffice) Toast("Back in Room 504. Pin today's evidence on the evidence board.");
+            else ShowBoard();
+        }
+
+        // ------------------------------------------------------------------ 3.11 the board, the report, the TV
+
+        private void ShowBoard()
+        {
+            EvidenceManager em = EvidenceManager.Instance;
+            string Pin(string id, string title) =>
+                (em == null || em.HasEvidence(id) ? "<color=#2B5E4C><b>✓ PINNED</b></color>   " : "<color=#7A2E2E><b>MISSING</b></color>   ") + title;
+            boardText.text =
+                "<b>EVIDENCE BOARD  ·  DAY 3  ·  CASE 03</b>\n\n" +
+                Pin("clinical_guidance", "Official Clinical Evidence Guidance  <size=12>(San Rocco: no approval)</size>") + "\n" +
+                Pin("screenshot_altered", "Altered Approval Screenshot  <size=12>(date removed, approval added, footer cropped)</size>") + "\n" +
+                Pin("forward_chain", "Marta's Forwarded Message: Chain Traced  <size=12>(VP Ambassador #114, Clickora Media)</size>") + "\n\n" +
+                "<size=13><i>Red string: the screenshot says APPROVED, the hospital says no. The chain started at a Clickora " +
+                "ambassador. Clickora again: Giulia's contract, the NovaSleep banner, Luca's search ads.</i></size>";
+            boardPanel.SetActive(true);
+            boardPanel.transform.SetAsLastSibling();
+            WP4Audio.Play("paper_rustle", 0.7f);
+        }
+
+        private void CloseBoard()
+        {
+            boardPanel.SetActive(false);
+            if (CurrentStep != Step.Board) return;
+            Shift.AddRumor(-4f);
+            ShowEvening();
+        }
+
+        private void ShowEvening()
+        {
+            string grade = Shift.ComputeGrade();
+            bool good = grade != "C" && !rumorCrisis;
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            campaign?.SetNpcOutcome("daniel", good); // Daniel's Day 4 callback
+            Shift.SetRunning(false);
+            shiftStrip.SetActive(false);
+
+            DayBriefingAndTvOverlay overlay = DayBriefingAndTvOverlay.Instance;
+            if (!hasOffice || overlay == null)
+            {
+                Toast($"Day 3 closed. Grade {grade}. Mistakes {Shift.Mistakes}. Rumor {Mathf.RoundToInt(Shift.Rumor)}%.");
+                FinishCase();
+                return;
+            }
+
+            string report = campaign != null
+                ? campaign.BuildEveningReportRichText(3, Shift.ClockText, Shift.InOvertime)
+                : "<b>DAY 3 EVENING REPORT</b>";
+            report += $"\nShift Grade: <b>{grade}</b>  •  Mistakes: {Shift.Mistakes}  •  Marta: " +
+                      (martaPanel.Outcome == 'B' ? "replied kindly to her family" :
+                       martaPanel.Outcome == 'A' ? "deleted it quietly" :
+                       martaPanel.Outcome == 'C' ? "left upset" : "not met") +
+                      (rumorCrisis ? "  •  <color=#8C1D24>#VitaPulse trended nationwide</color>" : "");
+            PersonalizationManager pm = PersonalizationManager.Instance;
+            if (pm != null)
+                report += $"\nDHLI ({pm.GetAssignedModeLabel()}): Rel <b>{pm.reliabilityScore}</b> · Priv <b>{pm.privacyScore}</b> · Nav <b>{pm.navigationScore}</b>";
+
+            overlay.ShowHallwayTvTeaser(
+                3,
+                report,
+                "MEDORA LIVE",
+                "\"MDHA to publish its VitaPulse report tomorrow at noon.\"",
+                "The health authority will publish its findings on the VitaPulse app tomorrow at 12:00.\n\n" +
+                "Tomorrow (Day 4 · Friday): the Case Zero report.",
+                "CONTINUE TO DAY 4 (FINAL DAY)  →",
+                FinishCase);
+        }
+
+        private void FinishCase()
+        {
+            SetStep(Step.Complete);
+            MissionManager mm = MissionManager.Instance;
+            if (mm != null) mm.SetState(MissionState.FinalBoard_Ready);
+        }
+
+        // ------------------------------------------------------------------ rumor crisis (100%)
+
+        private void CheckRumorCrisis()
+        {
+            if (rumorCrisis || !Shift.IsRunning || Shift.Rumor < 99.5f || call.IsOpen) return;
+            rumorCrisis = true;
+            Shift.AddRumor(-15f); // back to 85%, once
+            WP4Audio.Play("wrong_buzz", 1f);
+            call.SetHeader("URGENT CALL  ·  Director's line");
+            call.Show("Director Ferretti", "supervisor",
+                "#VitaPulse is trending NATIONWIDE. The Rome papers are calling me. Forty thousand shares became four hundred thousand.\n\n" +
+                "I bought you some time with the press, once. Every mistake from now on lands on the front page. Fix it today.");
+            call.SetFeedback("Rumor Meter 100%: the story went national. Daniel's day can no longer end well.",
+                             new Color(0.72f, 0.13f, 0.16f, 1f));
+            call.AddChoice("Understood", () =>
+            {
+                call.Hide();
+                call.SetHeader(SofiaCallPanel.PhoneHeader);
+            });
         }
 
         // ------------------------------------------------------------------ office clicks
 
         /// <summary>
         /// For MissionManager.HandleInteractableClicked: true when Daniel's case handled the click.
-        /// desk_phone and bookshelf_manual belong to Daniel's case while it runs. The printer is left to WP2's
+        /// desk_phone, bookshelf_manual and (from 3.5) desk_computer belong to Daniel's case while it runs. The printer is left to WP2's
         /// paper-jam mini-game (we listen to PrinterJamEffect.OnJamCleared).
         /// </summary>
         public bool TryHandleInteractable(string interactableId)
@@ -382,6 +666,26 @@ namespace HealthFiles.WP5
                     if (CurrentStep == Step.Briefing) return false;
                     ShowRules();
                     return true;
+                case "office_door":
+                    if (CurrentStep != Step.Marta) return false;
+                    HandleCafe();
+                    return true;
+                case "evidence_board":
+                    if (CurrentStep != Step.Board) return false;
+                    ShowBoard();
+                    return true;
+                case "desk_computer":
+                    if (CurrentStep == Step.Portal || CurrentStep == Step.PortalInside)
+                    {
+                        portal.Open();
+                        return true;
+                    }
+                    if (CurrentStep == Step.Difference)
+                    {
+                        screenshot.Open();
+                        return true;
+                    }
+                    return false;
                 default:
                     return false;
             }
@@ -405,6 +709,7 @@ namespace HealthFiles.WP5
                 shiftText.text = $"<b>DAY 3  ·  CASE 03  ·  DANIEL</b>     <b>{Shift.ClockText}</b> <size=12>(shift ends 17:00)</size>" +
                                  $"     Rumor <b>{Mathf.RoundToInt(Shift.Rumor)}%</b>";
             UpdateHudObjective();
+            if (CurrentStep != Step.NotStarted && CurrentStep != Step.Complete) CheckRumorCrisis();
         }
 
         private void UpdateHudObjective()
@@ -430,6 +735,10 @@ namespace HealthFiles.WP5
         private string PillObjective()
         {
             const string tag = "<color=#69F0AE>[CASE 03 · {0}/9]</color>  ";
+            if (portal != null && portal.Breach == DanielPortalPanel.BreachPhase.Unplug)
+                return $"<color=#FF6B6B>[TROJAN · {Mathf.CeilToInt(portal.BreachSecondsLeft)}s]</color>  PC Tower (right) → pull the network cable NOW";
+            if (portal != null && portal.Breach == DanielPortalPanel.BreachPhase.Replug)
+                return "<color=#FFD166>[AIR GAP]</color>  PC Tower → plug the network cable back in";
             switch (CurrentStep)
             {
                 case Step.Briefing:   return string.Format(tag, 1) + "Morning briefing with Director Ferretti";
@@ -437,7 +746,13 @@ namespace HealthFiles.WP5
                 case Step.SofiaCall:  return string.Format(tag, 2) + "Desk Phone → Sofia is calling";
                 case Step.DanielCall: return string.Format(tag, 2) + "Desk Phone → Daniel Conti is calling";
                 case Step.Printer:    return string.Format(tag, 3) + "Printer → clear the paper jam to print Daniel's links";
-                case Step.Portal:     return string.Format(tag, 4) + "Which portal is real? (coming in Part 2)";
+                case Step.Portal:     return string.Format(tag, 4) + "Computer → which San Rocco portal is real?";
+                case Step.PortalInside: return string.Format(tag, 5) + "Computer → find the hospital's guidance on health apps";
+                case Step.Difference: return string.Format(tag, 6) + "Computer → spot the three changes in Daniel's screenshot";
+                case Step.Vito:       return string.Format(tag, 7) + "Vito's banner → answer with evidence";
+                case Step.TeachBack:  return string.Format(tag, 8) + "Desk Phone → teach Daniel the three checks";
+                case Step.Marta:      return string.Format(tag, 9) + "Glass Office Door → 15:00 coffee break at Caffè Aurora";
+                case Step.Board:      return string.Format(tag, 9) + "Evidence Board → pin today's evidence";
                 default:              return "";
             }
         }
@@ -471,10 +786,10 @@ namespace HealthFiles.WP5
             toastHideTime = Time.time + 5f;
         }
 
-        private static string Line(string npc, string lineType, string fallback)
+        private static string Line(string npc, string lineType, string fallback, string evidenceId = null)
         {
             DialogueManager dm = DialogueManager.Instance;
-            return dm != null ? dm.GetLineOrFallback(npc, lineType, fallback) : fallback;
+            return dm != null ? dm.GetLineOrFallback(npc, lineType, fallback, true, evidenceId) : fallback;
         }
 
         private static IEnumerator AfterDelay(float seconds, Action action)
@@ -568,6 +883,27 @@ namespace HealthFiles.WP5
             okr.sizeDelta = new Vector2(320f, 42f);
             okr.anchoredPosition = new Vector2(0f, 22f);
             printoutPanel.SetActive(false);
+        }
+
+        private void BuildBoardPanel()
+        {
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "DanielBoard", new Color(0f, 0f, 0f, 0.55f));
+            WP4UI.Fill(dim);
+            boardPanel = dim.gameObject;
+            RectTransform cork = WP4UI.MakePanel(dim, "Cork", new Color(0.72f, 0.56f, 0.38f, 1f));
+            WP4UI.Center(cork, new Vector2(820f, 470f));
+            RectTransform paper = WP4UI.MakePanel(cork, "Paper", new Color(0.98f, 0.96f, 0.90f, 1f), false);
+            paper.anchorMin = Vector2.zero; paper.anchorMax = Vector2.one;
+            paper.offsetMin = new Vector2(22f, 84f); paper.offsetMax = new Vector2(-22f, -22f);
+            boardText = WP4UI.MakeText(paper, "", 16, WP4UI.InkPrimary, TextAnchor.UpperLeft);
+            WP4UI.Fill(boardText.rectTransform, 18f);
+            Button ok = WP4UI.MakeButton(cork, "Done: go to the 17:00 report", WP4UI.AccentSage, Color.white, CloseBoard, 46f);
+            RectTransform okr = ok.GetComponent<RectTransform>();
+            okr.anchorMin = okr.anchorMax = new Vector2(0.5f, 0f);
+            okr.pivot = new Vector2(0.5f, 0f);
+            okr.sizeDelta = new Vector2(340f, 46f);
+            okr.anchoredPosition = new Vector2(0f, 20f);
+            boardPanel.SetActive(false);
         }
 
         private void BuildToast()
