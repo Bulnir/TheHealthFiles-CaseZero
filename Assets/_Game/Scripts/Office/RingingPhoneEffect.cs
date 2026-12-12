@@ -78,6 +78,7 @@ namespace HealthFiles
                       || state == MissionState.Alex_AnswerFirstCall
                       || state == MissionState.Alex_ObjectionCall
                       || state == MissionState.Sofia_Ready
+                      || state == MissionState.Daniel_Ready
                       || state == MissionState.FinalBoard_Ready
                       || supPending;
 
@@ -103,6 +104,10 @@ namespace HealthFiles
             bool ringNow = shouldRing;
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready)
                 ringNow = HealthFiles.WP4.SofiaCaseController.Instance != null && HealthFiles.WP4.SofiaCaseController.Instance.IsPhoneRinging;
+
+            // WP5 (Daniel, Case 03): in Daniel_Ready the phone rings only while Daniel's case has a call waiting.
+            if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Daniel_Ready)
+                ringNow = HealthFiles.WP5.DanielCaseController.Instance != null && HealthFiles.WP5.DanielCaseController.Instance.IsPhoneRinging;
 
             // Day 4 (Final Day): ring only while the final day has a call waiting (morning calls, epilogue).
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.FinalBoard_Ready)
