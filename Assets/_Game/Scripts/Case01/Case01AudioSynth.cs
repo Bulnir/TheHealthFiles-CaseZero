@@ -88,7 +88,7 @@ namespace HealthFiles
             if (synthSource == null) return;
             if (SoundManager.Instance != null && SoundManager.Instance.IsMuted) return;
 
-            float master = SoundManager.Instance != null ? SoundManager.Instance.MasterVolume : 1f;
+            float master = SoundManager.Instance != null ? SoundManager.Instance.SfxVolume : 1f;
             if (clips.TryGetValue(key, out AudioClip clip) && clip != null)
             {
                 synthSource.PlayOneShot(clip, volume * master);

@@ -245,7 +245,7 @@ namespace HealthFiles
             }
             if (rogueUsbLed != null && rogueOn)
             {
-                SetEmissive(rogueUsbLed, pcPowered && blink ? new Color(0.96f, 0.18f, 0.18f) : new Color(0.26f, 0.05f, 0.05f), pcPowered && blink ? 1.4f : 0.2f);
+                SetEmissive(rogueUsbLed, pcPowered ? new Color(0.30f, 0.50f, 0.85f) : new Color(0.10f, 0.12f, 0.16f), pcPowered ? 0.45f : 0f);
             }
 
             if (!IsOpen || isRebooting || isPoweringOn) return;
@@ -324,16 +324,21 @@ namespace HealthFiles
             }
 
             Color ledCol = new Color(0.22f, 0.96f, 0.42f);
+            float intensity = 1.35f;
             if (sm != null)
             {
-                bool blink = Mathf.FloorToInt(blinkTimer * 3f) % 2 == 0;
-                if (sm.IsC2NetworkLocked || sm.IsRogueUsbPresent)
-                    ledCol = blink ? new Color(1f, 0.20f, 0.20f) : new Color(0.32f, 0.06f, 0.06f);
-                else if (!sm.IsLanConnected)
-                    ledCol = new Color(0.96f, 0.68f, 0.14f);
+                // Something is wrong (virus, hacker lock, network or monitor cable out): blink red.
+                // The hidden USB stick never shows here, so only curious players find it.
+                bool problem = sm.IsInfected || sm.IsC2NetworkLocked || !sm.IsLanConnected || !sm.IsDisplayCableConnected;
+                if (problem)
+                {
+                    bool blink = Mathf.FloorToInt(blinkTimer * 3f) % 2 == 0;
+                    ledCol = blink ? new Color(1f, 0.18f, 0.18f) : new Color(0.30f, 0.05f, 0.05f);
+                    intensity = blink ? 1.6f : 0.3f;
+                }
             }
 
-            SetEmissive(towerPowerLedRenderer, ledCol, 1.35f);
+            SetEmissive(towerPowerLedRenderer, ledCol, intensity);
         }
 
         public void OpenPanel()
@@ -353,19 +358,15 @@ namespace HealthFiles
             var sm = Case01ShiftManager.Instance;
             if (sm != null && !sm.IsPcPoweredOn)
             {
-                MissionManager.Instance?.NotifyStatus("PC Rear I/O: Power cord is unplugged! Click the bottom PSU module to plug it in & switch power [I] ON.");
+                MissionManager.Instance?.NotifyStatus("The power cable is unplugged. Click it to plug it in.");
             }
             else if (sm != null && sm.IsC2NetworkLocked)
             {
-                MissionManager.Instance?.NotifyStatus("C2 Lock Active! Click the blue RJ-45 LAN cable behind the PC Tower to unplug it.");
-            }
-            else if (sm != null && sm.IsRogueUsbPresent)
-            {
-                MissionManager.Instance?.NotifyStatus("Inspecting Rear I/O: Spot the blinking red BadUSB dongle in USB-2 and click to confiscate!");
+                MissionManager.Instance?.NotifyStatus("Someone is controlling your PC over the internet. Unplug the network cable.");
             }
             else
             {
-                MissionManager.Instance?.NotifyStatus("PC Rear I/O Panel — Hover any port to inspect, click to unplug/reconnect ([Esc] to return).");
+                MissionManager.Instance?.NotifyStatus("The back of your PC. Hover a cable to see what it does. Esc to go back.");
             }
             RefreshAll();
         }
@@ -421,10 +422,8 @@ namespace HealthFiles
             if (towerInteractable != null)
             {
                 towerInteractable.displayLabel = !pcPowered
-                    ? "PC Tower (Powered OFF — Click to Plug In PSU Cord)"
-                    : (pcBooting
-                        ? "PC Tower (Booting HealthOS 26.2...)"
-                        : "Workstation PC Tower (Inspect Rear I/O & Cables)");
+                    ? "PC Tower (no power)"
+                    : (pcBooting ? "PC Tower (starting up)" : "PC Tower (check the back)");
             }
 
             if (lanLinkLed != null)
@@ -433,14 +432,10 @@ namespace HealthFiles
                 SetEmissive(lanLinkLed, linkGlow ? new Color(0.20f, 0.90f, 0.46f) : new Color(0.12f, 0.13f, 0.16f), linkGlow ? 1.1f : 0f);
             }
             if (lanInteractable != null)
-                lanInteractable.displayLabel = lanOn
-                    ? "ETH0 (LAN) — Connected (Click to Unplug Cable)"
-                    : "ETH0 (LAN) — Empty Socket (Click to Plug Cable Back In)";
+                lanInteractable.displayLabel = lanOn ? "Network cable · unplug to cut the internet" : "Network cable · plug in to go back online";
 
             if (hdmiInteractable != null)
-                hdmiInteractable.displayLabel = hdmiOn
-                    ? "GPU HDMI — Monitor Connected (Click to Unplug Cable)"
-                    : "GPU HDMI — Empty Socket (Click to Plug Cable Back In)";
+                hdmiInteractable.displayLabel = hdmiOn ? "Monitor cable · sends the picture to your screen" : "Monitor cable · plug in to get the picture back";
 
             if (cryptoLed != null)
             {
@@ -448,24 +443,18 @@ namespace HealthFiles
                 SetEmissive(cryptoLed, cryptoGlow ? new Color(0.22f, 0.90f, 0.54f) : new Color(0.14f, 0.16f, 0.18f), cryptoGlow ? 1.0f : 0f);
             }
             if (cryptoInteractable != null)
-                cryptoInteractable.displayLabel = cryptoOn
-                    ? "USB-1 — DHIO Crypto Token Inserted (Click to Remove)"
-                    : "USB-1 — Empty Slot (Click to Re-Insert Crypto Token)";
+                cryptoInteractable.displayLabel = cryptoOn ? "Security key · your DHIO ID, keep it plugged in" : "Security key · plug it back in";
 
             if (rogueUsbObj != null && roguePlugTransform == null) rogueUsbObj.SetActive(rogueOn);
 
             if (audioInteractable != null)
-                audioInteractable.displayLabel = audioOn
-                    ? "3.5mm Audio Out — Connected (Click to Unplug / Mute)"
-                    : "3.5mm Audio Out — Empty Jack (Click to Plug Back In)";
+                audioInteractable.displayLabel = audioOn ? "Speaker cable · click to mute" : "Speaker cable · click to turn sound on";
 
             if (psuInteractable != null)
             {
                 psuInteractable.displayLabel = !pcPowered
-                    ? "PSU Power Socket [O] — Unplugged! Click to Plug Power Cord & Turn ON"
-                    : (pcBooting
-                        ? "PSU Power [I] — Booting HealthOS 26.2..."
-                        : "PSU Master Switch [I / O] — Click for Hard Reboot (+4s)");
+                    ? "Power cable · plug in to turn the PC on"
+                    : (pcBooting ? "Power · starting up" : "Power switch · restarts the PC (takes a while)");
             }
         }
 
@@ -478,8 +467,8 @@ namespace HealthFiles
             if (next) Case01AudioSynth.Instance?.PlayCablePlug();
             else Case01AudioSynth.Instance?.PlayCableUnplug();
             MissionManager.Instance?.NotifyStatus(next
-                ? "RJ-45 LAN cable plugged back into ETH0 — network link restored."
-                : "RJ-45 LAN cable unplugged — Workstation-12 is physically air-gapped.");
+                ? "Network cable plugged back in. You're online again."
+                : "Network cable unplugged. Your computer is offline.");
             RefreshAll();
             WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
         }
@@ -493,8 +482,8 @@ namespace HealthFiles
             if (next) Case01AudioSynth.Instance?.PlayCablePlug();
             else Case01AudioSynth.Instance?.PlayCableUnplug();
             MissionManager.Instance?.NotifyStatus(next
-                ? "HDMI cable plugged back into GPU — Monitor signal restored."
-                : "HDMI cable unplugged — Monitor now displays NO SIGNAL!");
+                ? "Monitor cable plugged back in. The screen is back."
+                : "Monitor cable unplugged. The screen has no signal.");
             RefreshAll();
             WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
         }
@@ -507,8 +496,8 @@ namespace HealthFiles
             sm.SetCryptoKeyPlugged(next);
             Case01AudioSynth.Instance?.PlayUsbEvent(next);
             MissionManager.Instance?.NotifyStatus(next
-                ? "DHIO Crypto Token re-inserted into USB-1 (Ready to stamp audits)."
-                : "Removed DHIO Crypto Token from USB-1 (Required to stamp official audits!).");
+                ? "Your ID key is back in. You can stamp again."
+                : "You pulled out your ID key. You can't stamp without it.");
             RefreshAll();
         }
 
@@ -518,7 +507,7 @@ namespace HealthFiles
             if (sm == null || !sm.RemoveRogueUsb()) return;
             Case01AudioSynth.Instance?.PlayUsbEvent(false);
             Case01AudioSynth.Instance?.PlayFirewallPurge();
-            MissionManager.Instance?.NotifyStatus("Removed Unknown USB Device from USB-2! Sabotage neutralized — pop-up rate cut by 50% (+10 Privacy DHLI)!");
+            MissionManager.Instance?.NotifyStatus("+2 BONUS  ·  That USB stick wasn't ours. Someone plugged it in to spy on you. Fewer pop-ups now.");
             RefreshAll();
         }
 
@@ -529,8 +518,8 @@ namespace HealthFiles
             if (!muted) Case01AudioSynth.Instance?.PlayCablePlug();
             else Case01AudioSynth.Instance?.PlayCableUnplug();
             MissionManager.Instance?.NotifyStatus(muted
-                ? "3.5mm Audio cable unplugged — Workstation audio muted."
-                : "3.5mm Audio cable plugged back in — Workstation audio restored.");
+                ? "Speaker cable out. Sound off."
+                : "Speaker cable in. Sound on.");
             RefreshAll();
         }
 
@@ -545,7 +534,7 @@ namespace HealthFiles
             }
             if (sm != null && sm.IsPcBooting)
             {
-                MissionManager.Instance?.NotifyStatus("Workstation-12 is booting HealthOS 26.2 — please wait!");
+                MissionManager.Instance?.NotifyStatus("The computer is starting. Give it a few seconds.");
                 return;
             }
             TriggerHardReboot();
@@ -560,13 +549,20 @@ namespace HealthFiles
             yield return new WaitForSecondsRealtime(0.38f);
 
             Case01AudioSynth.Instance?.PlayPcPowerOn();
-            MissionManager.Instance?.NotifyStatus("Power cord plugged in & PSU switched ON [I] — Workstation-12 booting up!");
+            MissionManager.Instance?.NotifyStatus("Power cable plugged in. The computer is starting up.");
             RefreshAll();
             yield return new WaitForSecondsRealtime(0.65f);
 
             isPoweringOn = false;
             if (IsOpen) ClosePanel();
-            Day1IntroController.Instance?.OnPcPoweredOnFromRear();
+            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.CurrentStep == Day0Step.PowerUpPc)
+            {
+                Day0TutorialController.Instance.OnPcPoweredOn();
+            }
+            else
+            {
+                Day1IntroController.Instance?.OnPcPoweredOnFromRear();
+            }
         }
 
         private void TriggerHardReboot()
@@ -826,15 +822,15 @@ namespace HealthFiles
             // Gunmetal USB-A collar + matte carbon-black stealth casing + grip ribs + exposed tiny copper/red circuit notch
             CreateBox(rogueUsbObj.transform, "RogueMetal", new Vector3(0.012f, 0f, 0f), new Vector3(0.011f, 0.0072f, 0.0145f), new Color(0.45f, 0.48f, 0.52f), 0.50f, isEditorPreview);
             CreateBox(rogueUsbObj.transform, "RogueBody", new Vector3(-0.004f, 0f, 0f), new Vector3(0.025f, 0.0104f, 0.0170f), new Color(0.11f, 0.11f, 0.13f), 0.18f, isEditorPreview);
-            CreateBox(rogueUsbObj.transform, "RogueNotch", new Vector3(-0.003f, 0.0053f, 0.0045f), new Vector3(0.012f, 0.0014f, 0.004f), new Color(0.76f, 0.34f, 0.14f), 0.42f, isEditorPreview);
-            CreateBox(rogueUsbObj.transform, "RogueStripe", new Vector3(-0.006f, 0f, 0f), new Vector3(0.007f, 0.0112f, 0.0176f), rogueRed, 0.25f, isEditorPreview);
+            CreateBox(rogueUsbObj.transform, "RogueNotch", new Vector3(-0.003f, 0.0053f, 0.0045f), new Vector3(0.012f, 0.0014f, 0.004f), new Color(0.16f, 0.17f, 0.20f), 0.20f, isEditorPreview);
+            CreateBox(rogueUsbObj.transform, "RogueStripe", new Vector3(-0.006f, 0f, 0f), new Vector3(0.007f, 0.0112f, 0.0176f), new Color(0.14f, 0.15f, 0.18f), 0.20f, isEditorPreview);
             for (int r = -1; r <= 1; r++)
             {
                 CreateBox(rogueUsbObj.transform, $"RogueRib_{r}", new Vector3(-0.011f + r * 0.0032f, 0f, 0f),
                     new Vector3(0.0018f, 0.0078f, 0.0180f), new Color(0.19f, 0.19f, 0.22f), 0.16f, isEditorPreview);
             }
-            rogueUsbLed = CreateBox(rogueUsbObj.transform, "RogueLed", new Vector3(-0.0145f, 0.0056f, -0.003f), new Vector3(0.004f, 0.002f, 0.004f), new Color(1f, 0.24f, 0.20f), 0.2f, isEditorPreview).GetComponent<Renderer>();
-            AddRearInteractable(rogueUsbObj, "pc_rear_rogue_usb", "USB-2 — Unknown USB Device (Unrecognized Hardware — Click to Remove)", new Vector3(0.058f, 0.030f, 0.036f), Vector3.zero, isEditorPreview);
+            rogueUsbLed = CreateBox(rogueUsbObj.transform, "RogueLed", new Vector3(-0.0145f, 0.0056f, -0.003f), new Vector3(0.0025f, 0.0015f, 0.0025f), new Color(0.30f, 0.50f, 0.85f), 0.2f, isEditorPreview).GetComponent<Renderer>();
+            AddRearInteractable(rogueUsbObj, "pc_rear_rogue_usb", "USB stick", new Vector3(0.058f, 0.030f, 0.036f), Vector3.zero, isEditorPreview);
             rogueUsbObj.SetActive(true);
 
             // 7. PORT 4 (Bottom of I/O): Classic 3-Jack 3.5mm Audio Row (Pink / Green / Blue)

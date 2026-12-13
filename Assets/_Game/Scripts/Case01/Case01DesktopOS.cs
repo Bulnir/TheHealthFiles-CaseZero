@@ -226,12 +226,12 @@ namespace HealthFiles
             if (sm != null && !sm.IsPcPoweredOn)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.35f);
-                MissionManager.Instance?.NotifyStatus("Workstation-12 is powered OFF — click the PC Tower on the right to plug in the power cord!");
+                MissionManager.Instance?.NotifyStatus("The computer is off. Check the power cable at the back of the PC tower.");
                 return;
             }
             if (sm != null && sm.IsPcBooting)
             {
-                MissionManager.Instance?.NotifyStatus("Workstation-12 is booting HealthOS 26.2... please wait a moment.");
+                MissionManager.Instance?.NotifyStatus("The computer is starting. Give it a few seconds.");
                 return;
             }
             if (sm != null && !sm.IsDisplayCableConnected)
@@ -251,6 +251,12 @@ namespace HealthFiles
         public void CloseToOffice(bool returnToDesk = true, bool triggerPhoneAfter = false)
         {
             if (!IsOpen || isTransitioning) return;
+            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.BlocksPcExit)
+            {
+                SoundManager.Instance?.Play("ui_click", 0.3f);
+                ShowOSToast("Tutorial in progress", "Finish the tutorial to log off.", false, null);
+                return;
+            }
             if (transitionRoutine != null) StopCoroutine(transitionRoutine);
             transitionRoutine = StartCoroutine(CloseRoutine(returnToDesk, triggerPhoneAfter));
         }
@@ -395,6 +401,25 @@ namespace HealthFiles
             WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
         }
 
+        /// <summary>Day 0 spotlight targets: taskbar, taskbar:APPID, icon:APPID, tray_defender, window.</summary>
+        public RectTransform GetTutorialAnchor(string key)
+        {
+            if (string.IsNullOrEmpty(key) || desktopRootRect == null) return null;
+            if (key == "window") return appWindowFrame != null && appWindowFrame.activeInHierarchy ? appWindowFrame.GetComponent<RectTransform>() : null;
+            if (key == "taskbar") return desktopRootRect.Find("Taskbar") as RectTransform;
+            if (key == "tray_defender") return trayDefenderBtn != null ? trayDefenderBtn.GetComponent<RectTransform>() : null;
+            if (key.StartsWith("taskbar:"))
+            {
+                string id = key.Substring(8);
+                return taskbarAppBtns.TryGetValue(id, out Button b) && b != null ? b.GetComponent<RectTransform>() : null;
+            }
+            if (key.StartsWith("icon:"))
+            {
+                return desktopRootRect.Find("Icon_" + key.Substring(5)) as RectTransform;
+            }
+            return null;
+        }
+
         public string GetMirrorAppLabel()
         {
             if (string.IsNullOrEmpty(ActiveAppId)) return "HEALTHOS DESKTOP";
@@ -428,12 +453,13 @@ namespace HealthFiles
         private IEnumerator ToastSlideRoutine(bool isTrap)
         {
             osToastRect.gameObject.SetActive(true);
-            yield return Case01Palette.TweenUnscaled(0.24f, t =>
+            osToastRect.SetAsLastSibling();
+            yield return Case01Palette.TweenUnscaled(0.22f, t =>
             {
-                osToastRect.anchoredPosition = new Vector2(-24f, Mathf.Lerp(-180f, 82f, t));
+                osToastRect.anchoredPosition = new Vector2(Mathf.Lerp(ToastW + 40f, -14f, t), ToastY);
             }, Case01Palette.OutBack);
 
-            yield return new WaitForSecondsRealtime(isTrap ? 8.5f : 5.5f);
+            yield return new WaitForSecondsRealtime(isTrap ? 7f : 4.5f);
             DismissOSToast();
         }
 
@@ -526,7 +552,8 @@ namespace HealthFiles
                 else
                 {
                     trayClockBg.color = new Color(0.13f, 0.17f, 0.24f, 1f);
-                    trayClockText.text = $"{sm.ShiftClockFormatted} / 18:00";
+                    string bonus = sm.BonusPoints > 0 ? $"  ★{sm.BonusPoints}" : "";
+                    trayClockText.text = sm.IsTrainingMode ? "TRAINING" + bonus : $"{sm.ShiftClockFormatted} / 17:00{bonus}";
                 }
             }
 
@@ -1172,7 +1199,7 @@ namespace HealthFiles
             });
             clk.gameObject.AddComponent<UIHoverFX>().Configure(1.03f);
             AttachTaskbarTooltip(clk, "Calendar & Shift Schedule");
-            trayClockText = MakeText(clk, "ClkTxt", "09:00 / 18:00", 15, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
+            trayClockText = MakeText(clk, "ClkTxt", "09:00 / 17:00", 15, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
             if (monoFont != null) trayClockText.font = monoFont;
             SetFill(trayClockText.GetComponent<RectTransform>(), 6f, 2f);
 
@@ -1274,39 +1301,46 @@ namespace HealthFiles
             parent.gameObject.AddComponent<TaskbarIconTooltip>().Configure(tip.gameObject);
         }
 
+        // Compact notification strip, top-right just under the window title bar: that corner of the tab/URL bars
+        // is always empty, so it never covers stamps, claims or the taskbar.
+        private const float ToastW = 480f, ToastH = 88f, ToastY = -50f;
+
         private void BuildOSToast(Transform parent)
         {
             RectTransform tRt = MakePanel(parent, "OSToast", Case01Palette.GlassElevated, true, true);
-            tRt.anchorMin = new Vector2(1f, 0f); tRt.anchorMax = new Vector2(1f, 0f); tRt.pivot = new Vector2(1f, 0f);
-            tRt.sizeDelta = new Vector2(460f, 150f); tRt.anchoredPosition = new Vector2(-24f, -180f);
+            tRt.anchorMin = new Vector2(1f, 1f); tRt.anchorMax = new Vector2(1f, 1f); tRt.pivot = new Vector2(1f, 1f);
+            tRt.sizeDelta = new Vector2(ToastW, ToastH); tRt.anchoredPosition = new Vector2(ToastW + 40f, ToastY);
             Outline ol = tRt.gameObject.AddComponent<Outline>();
-            ol.effectColor = Case01Palette.HighlightGold; ol.effectDistance = new Vector2(2f, -2f);
+            ol.effectColor = Case01Palette.HighlightGold; ol.effectDistance = new Vector2(1.5f, -1.5f);
 
             osToastBg = tRt.GetComponent<Image>();
-            osToastTitleText = MakeText(tRt, "TT", "", 17, Case01Palette.HighlightGold, TextAnchor.UpperLeft, true);
+            osToastTitleText = MakeText(tRt, "TT", "", 16, Case01Palette.HighlightGold, TextAnchor.MiddleLeft, true);
             RectTransform ttRt = osToastTitleText.GetComponent<RectTransform>();
-            ttRt.anchorMin = new Vector2(0f, 0.65f); ttRt.anchorMax = new Vector2(0.86f, 0.94f);
-            ttRt.offsetMin = new Vector2(18f, 0f); ttRt.offsetMax = Vector2.zero;
+            ttRt.anchorMin = new Vector2(0f, 0.5f); ttRt.anchorMax = new Vector2(1f, 1f);
+            ttRt.offsetMin = new Vector2(16f, 0f); ttRt.offsetMax = new Vector2(-128f, -6f);
+            osToastTitleText.horizontalOverflow = HorizontalWrapMode.Wrap; osToastTitleText.verticalOverflow = VerticalWrapMode.Truncate;
 
-            osToastCloseBtn = MakeButton(tRt, "TClose", "✕", new Color(0.22f, 0.26f, 0.33f, 1f), Color.white, 15, DismissOSToast);
-            RectTransform tcRt = osToastCloseBtn.GetComponent<RectTransform>();
-            tcRt.anchorMin = new Vector2(1f, 1f); tcRt.anchorMax = new Vector2(1f, 1f); tcRt.pivot = new Vector2(1f, 1f);
-            tcRt.sizeDelta = new Vector2(34f, 30f); tcRt.anchoredPosition = new Vector2(-10f, -10f);
-
-            osToastBodyText = MakeText(tRt, "TB", "", 15, Case01Palette.TextLight, TextAnchor.UpperLeft, false);
+            osToastBodyText = MakeText(tRt, "TB", "", 14, Case01Palette.TextLight, TextAnchor.UpperLeft, false);
             RectTransform tbRt = osToastBodyText.GetComponent<RectTransform>();
-            tbRt.anchorMin = new Vector2(0f, 0.32f); tbRt.anchorMax = new Vector2(1f, 0.68f);
-            tbRt.offsetMin = new Vector2(18f, 0f); tbRt.offsetMax = new Vector2(-18f, 0f);
+            tbRt.anchorMin = new Vector2(0f, 0f); tbRt.anchorMax = new Vector2(1f, 0.52f);
+            tbRt.offsetMin = new Vector2(16f, 6f); tbRt.offsetMax = new Vector2(-128f, 0f);
+            osToastBodyText.horizontalOverflow = HorizontalWrapMode.Wrap; osToastBodyText.verticalOverflow = VerticalWrapMode.Truncate;
+            osToastBodyText.resizeTextForBestFit = true; osToastBodyText.resizeTextMinSize = 11; osToastBodyText.resizeTextMaxSize = 14;
 
-            osToastActionBtn = MakeButton(tRt, "TAct", "OPEN", Case01Palette.VerifiedPine, Color.white, 15, () =>
+            osToastActionBtn = MakeButton(tRt, "TAct", "OPEN", Case01Palette.VerifiedPine, Color.white, 14, () =>
             {
                 Action cb = osToastCallback;
                 DismissOSToast();
                 cb?.Invoke();
             });
             RectTransform taRt = osToastActionBtn.GetComponent<RectTransform>();
-            taRt.anchorMin = new Vector2(0.54f, 0.09f); taRt.anchorMax = new Vector2(0.95f, 0.33f);
-            taRt.offsetMin = Vector2.zero; taRt.offsetMax = Vector2.zero;
+            taRt.anchorMin = taRt.anchorMax = new Vector2(1f, 0.5f); taRt.pivot = new Vector2(1f, 0.5f);
+            taRt.sizeDelta = new Vector2(78f, 36f); taRt.anchoredPosition = new Vector2(-44f, 0f);
+
+            osToastCloseBtn = MakeButton(tRt, "TClose", "✕", new Color(0.22f, 0.26f, 0.33f, 1f), Color.white, 12, DismissOSToast);
+            RectTransform tcRt = osToastCloseBtn.GetComponent<RectTransform>();
+            tcRt.anchorMin = tcRt.anchorMax = new Vector2(1f, 0.5f); tcRt.pivot = new Vector2(1f, 0.5f);
+            tcRt.sizeDelta = new Vector2(30f, 30f); tcRt.anchoredPosition = new Vector2(-8f, 0f);
 
             osToastRect = tRt;
             tRt.gameObject.SetActive(false);

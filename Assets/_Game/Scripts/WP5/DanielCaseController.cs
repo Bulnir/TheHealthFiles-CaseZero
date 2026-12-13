@@ -243,13 +243,11 @@ namespace HealthFiles.WP5
                     overlay.ShowMorningBriefing(
                         3,
                         "\"SAN ROCCO APPROVES VITAPULSE?\"",
-                        "\"Forty thousand shares overnight. A screenshot with the San Rocco Hospital logo and the words " +
-                        "'APPROVED for early disease detection'.\n\n" +
-                        "If this is real, it's news. If it's fake, someone faked a hospital. Either way, find out today.\n\n" +
-                        "Two pages for your manual: certificates and look-alike addresses, and the official directory.\"",
+                        "A screenshot says San Rocco Hospital APPROVED VitaPulse. Forty thousand shares overnight. If it's real, it's news. If it's fake, someone faked a hospital. Find out which.",
                         Day3Goals,
                         OnBriefingDone,
-                        "BACK TO ROOM 504  →");
+                        "BACK TO ROOM 504  →",
+                        "Two new pages in your Manual: look-alike addresses and the official directory.");
                 });
             }
             else
@@ -536,15 +534,33 @@ namespace HealthFiles.WP5
         private void HandleCafe()
         {
             Shift.JumpClockTo(15 * 60); // Screenplay 3.10: 15:00
+            DayTransitionController dt = DayTransitionController.Instance;
+            if (hasOffice && dt != null)
+            {
+                dt.PlayWalkOutThen(() =>
+                {
+                    CafeAuroraScene.Enter(() => martaPanel.Open(), "marta");
+                    dt.ReleaseBlack(0f, returnToDesk: false, delay: 0.65f);
+                });
+                return;
+            }
             if (hasOffice) CafeAuroraScene.Enter(() => martaPanel.Open(), "marta");
             else martaPanel.Open();
         }
+
+        private bool walkedBackFromCafe;
 
         private void OnLeaveCafe()
         {
             if (CafeAuroraScene.IsInside)
             {
                 CafeAuroraScene.Exit("The barista hands you a takeaway cup. Back to Room 504.", OnLeaveCafe);
+                return;
+            }
+            if (hasOffice && DayTransitionController.Instance != null && !walkedBackFromCafe)
+            {
+                walkedBackFromCafe = true;
+                DayTransitionController.Instance.PlayWalkIn(OnLeaveCafe);
                 return;
             }
             SetStep(Step.Board);
@@ -707,7 +723,10 @@ namespace HealthFiles.WP5
                 toastText.gameObject.SetActive(false);
             if (shiftStrip != null && shiftStrip.activeSelf)
                 shiftText.text = $"<b>DAY 3  ·  CASE 03  ·  DANIEL</b>     <b>{Shift.ClockText}</b> <size=12>(shift ends 17:00)</size>" +
-                                 $"     Rumor <b>{Mathf.RoundToInt(Shift.Rumor)}%</b>";
+                                 $"     Rumor <b>{Mathf.RoundToInt(Shift.Rumor)}%</b>" +
+                                 (Shift.IsFocusActive ? $"   <color=#7DD3FC>Focus {Mathf.CeilToInt(Shift.FocusTimeRemaining)}s</color>" : "") +
+                                 (Shift.IsWaterActive ? $"   <color=#93C5FD>Water {Mathf.CeilToInt(Shift.WaterTimeRemaining)}s</color>" : "") +
+                                 (Shift.IsEyeBreakActive ? $"   <color=#A7F3D0>Eye break {Mathf.CeilToInt(Shift.EyeBreakTimeRemaining)}s</color>" : "");
             UpdateHudObjective();
             if (CurrentStep != Step.NotStarted && CurrentStep != Step.Complete) CheckRumorCrisis();
         }
@@ -734,6 +753,8 @@ namespace HealthFiles.WP5
 
         private string PillObjective()
         {
+            if (DailyBriefClipboard.IsPending)
+                return CaseZeroHUD.FormatObjective("DAY 3", DailyBriefClipboard.PendingObjectiveTitle + "||" + DailyBriefClipboard.PendingObjectiveHint);
             const string tag = "<color=#69F0AE>[CASE 03 · {0}/9]</color>  ";
             if (portal != null && portal.Breach == DanielPortalPanel.BreachPhase.Unplug)
                 return $"<color=#FF6B6B>[TROJAN · {Mathf.CeilToInt(portal.BreachSecondsLeft)}s]</color>  PC Tower (right) → pull the network cable NOW";
@@ -751,7 +772,7 @@ namespace HealthFiles.WP5
                 case Step.Difference: return string.Format(tag, 6) + "Computer → spot the three changes in Daniel's screenshot";
                 case Step.Vito:       return string.Format(tag, 7) + "Vito's banner → answer with evidence";
                 case Step.TeachBack:  return string.Format(tag, 8) + "Desk Phone → teach Daniel the three checks";
-                case Step.Marta:      return string.Format(tag, 9) + "Glass Office Door → 15:00 coffee break at Caffè Aurora";
+                case Step.Marta:      return string.Format(tag, 9) + "Office door → 15:00 coffee break at Caffè Aurora";
                 case Step.Board:      return string.Format(tag, 9) + "Evidence Board → pin today's evidence";
                 default:              return "";
             }

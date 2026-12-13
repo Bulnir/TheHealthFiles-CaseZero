@@ -146,6 +146,12 @@ namespace HealthFiles
     /// </summary>
     public static class Case01AuditData
     {
+        /// <summary>Files the workstation should use right now (Day 0 training set while training mode is on).</summary>
+        public static AuditFileDef[] ActiveFiles => Case01ShiftManager.IsTrainingActive ? Day0TrainingData.Files : Files;
+
+        /// <summary>Binder entries the workstation should show right now.</summary>
+        public static RefEntryDef[] ActiveReferenceEntries => Case01ShiftManager.IsTrainingActive ? Day0TrainingData.ReferenceEntries : ReferenceEntries;
+
         public static readonly AuditFileDef[] Files =
         {
             // ================= WAVE 1: MORNING (Rule #1 Source & Rule #2 Policy Version) =================
@@ -158,7 +164,7 @@ namespace HealthFiles
                 categoryTag = "OFFICIAL PORTAL",
                 engagementFooter = "VitaPulse Health S.r.l.  •  Milan, IT  •  Last Updated Oct 2026",
                 correctVerdict = AuditVerdict.Verified,
-                citationReason = "Check Rule #1, Rule #2, and the EU Health Registry: valid TLS cert, official domain, active status, and Policy v4.2 (Oct 2026).",
+                citationReason = "This one is real: official address, current policy, and the EU Registry agrees.",
                 spawnsPopups = false, popupRateMultiplier = 1f,
                 requiredDiscrepancyIds = Array.Empty<int>(),
                 searchQueryHint = "vitapulse official faq",
@@ -176,10 +182,10 @@ namespace HealthFiles
                 disclosureBadge = "OFFICIAL CORPORATE PORTAL",
                 fields = new[]
                 {
-                    new AuditField("URL", "<b>vitapulse.com/faq</b> — Official VitaPulse S.r.l. domain", -1, "Compare against EU Health Registry or Rule #1.", 101, "Official vitapulse.com domain matches EU Health Registry & Rule #1."),
-                    new AuditField("POLICY", "Current Privacy Policy <b>v4.2</b> (Effective Oct 2026)", -1, "Compare against Policy v4.2 Header or Rule #2.", 102, "Matches official Privacy Policy v4.2 (Effective Oct 2026)."),
-                    new AuditField("STATUS", "EU Registry: <b>ACTIVE</b> wellness & sleep diary app", -1, "Compare against EU Health Registry.", 103, "Confirmed ACTIVE wellness app classification in EU Health Registry."),
-                    new AuditField("RIGHTS", "Users can export or delete health logs anytime (Sec. 5.1)", -1, "Compare against Policy Section 5.1 User Rights.", 104, "Matches Policy Section 5.1: users may export or delete logs anytime.")
+                    new AuditField("URL", "<b>vitapulse.com/faq</b>, the official VitaPulse address", -1, "Look it up in the EU Health Registry.", 101, "The EU Registry lists vitapulse.com as the official site."),
+                    new AuditField("POLICY", "Privacy Policy <b>v4.2</b>, from October 2026", -1, "Compare with the policy header.", 102, "Matches the current policy, v4.2."),
+                    new AuditField("STATUS", "EU Registry: <b>ACTIVE</b> wellness app", -1, "Look it up in the EU Health Registry.", 103, "The Registry says ACTIVE wellness app."),
+                    new AuditField("RIGHTS", "You can export or delete your logs anytime", -1, "Compare with the policy's User Rights section.", 104, "The policy says users can export or delete their logs.")
                 }
             },
             new AuditFileDef
@@ -191,7 +197,7 @@ namespace HealthFiles
                 categoryTag = "HEALTH BLOG",
                 engagementFooter = "Posted by DrMarcoLeaks  •  840 Shares  •  Community Health Desk",
                 correctVerdict = AuditVerdict.Unverified,
-                citationReason = "Check Rule #1 (Author/WHOIS age) and Rule #2 (Policy version): quotes deprecated Policy v1.0 (2022) on an anonymous 6-day subdomain.",
+                citationReason = "Anonymous author, a 6-day-old site, and an old 2022 policy. That's UNVERIFIED.",
                 spawnsPopups = false, popupRateMultiplier = 1f,
                 requiredDiscrepancyIds = new[] { 10, 11 },
                 searchQueryHint = "drmarco leaks vitapulse",
@@ -209,10 +215,10 @@ namespace HealthFiles
                 disclosureBadge = "COMMUNITY POST",
                 fields = new[]
                 {
-                    new AuditField("AUTHOR", "By <b>DrMarcoLeaks</b> — no credentials or clinic listed", 11, "Check RULE #1 (Source & WHOIS Age) or WHOIS Flagged Domains.", -1, "Anonymous blogger 'DrMarcoLeaks' violates Rule #1 (unverified source)."),
-                    new AuditField("POLICY", "Quotes <b>Policy v1.0 (2022)</b> as VitaPulse's active rule", 10, "Compare 2022 v1.0 against current Policy v4.2 (2026).", -1, "Site cites deprecated Policy v1.0 (2022) ≠ Official Policy v4.2 (Oct 2026)."),
-                    new AuditField("CLAIM", "Claims users cannot delete their sleep diary logs", 12, "Check Policy Section 5.1 (User Rights) in Tab [2]!", -1, "False claim: Policy Sec. 5.1 guarantees users can export or delete logs anytime."),
-                    new AuditField("DOMAIN", "Hosted on free anonymous subdomain (.freehost.net)", 13, "Check RULE #1 or WHOIS Flagged Domains (6-day freehost)!", -1, "6-day freehost subdomain is flagged under WHOIS & Rule #1 (< 30 days).")
+                    new AuditField("AUTHOR", "By <b>DrMarcoLeaks</b>, no real name or clinic", 11, "Rule 1 is about who wrote it.", -1, "No real name: Rule 1 says that's UNVERIFIED."),
+                    new AuditField("POLICY", "Quotes <b>Policy v1.0 from 2022</b> as the current rules", 10, "Which policy version is current?", -1, "Old 2022 policy. The current one is v4.2."),
+                    new AuditField("CLAIM", "Says users can't delete their sleep logs", 12, "Check User Rights in the policy tab.", -1, "Wrong: the policy says users can delete their logs."),
+                    new AuditField("DOMAIN", "Free anonymous web address (.freehost.net)", 13, "How old is this site? Check the site age records.", -1, "The site is only 6 days old.")
                 }
             },
             new AuditFileDef
@@ -224,7 +230,7 @@ namespace HealthFiles
                 categoryTag = "PUBLIC REGISTRY",
                 engagementFooter = "European Health Data Portal  •  Routine Audit Passed Oct 2026",
                 correctVerdict = AuditVerdict.Verified,
-                citationReason = "Check EU Health Registry & Policy v4.2: this .europa.eu portal matches WHOIS, TLS certificate, and active wellness records.",
+                citationReason = "This is the official EU portal, and everything matches the Registry. That's VERIFIED.",
                 spawnsPopups = false, popupRateMultiplier = 1f,
                 requiredDiscrepancyIds = Array.Empty<int>(),
                 searchQueryHint = "health europa vitapulse directory",
@@ -242,10 +248,10 @@ namespace HealthFiles
                 disclosureBadge = "EU INSTITUTIONAL PORTAL",
                 fields = new[]
                 {
-                    new AuditField("URL", "<b>health.europa.eu</b> — Verified EU public portal", -1, "Compare against EU Health Registry or Rule #1.", 101, "Verified official .europa.eu domain (registered 1998) — passes Rule #1."),
-                    new AuditField("ENTITY", "Operator: <b>VitaPulse Health S.r.l.</b> (Milan, reg. 2021)", -1, "Compare against EU Health Registry.", 101, "Matches official operator VitaPulse S.r.l. (Milan, 2021) in EU Registry."),
-                    new AuditField("STATUS", "Classification: Wellness Tracker — <b>ACTIVE</b>", -1, "Compare against EU Health Registry.", 103, "Confirmed ACTIVE wellness classification in EU Health Registry."),
-                    new AuditField("POLICY", "Filed Privacy Policy <b>v4.2</b> (Oct 2026)", -1, "Compare against Policy v4.2 Header or Rule #2.", 102, "Matches official Privacy Policy v4.2 (Oct 2026).")
+                    new AuditField("URL", "<b>health.europa.eu</b>, the official EU health portal", -1, "Look it up in the EU Health Registry.", 101, "Official EU address, running since 1998."),
+                    new AuditField("COMPANY", "Run by <b>VitaPulse Health S.r.l.</b>, Milan, since 2021", -1, "Look it up in the EU Health Registry.", 101, "Same company as in the EU Registry."),
+                    new AuditField("STATUS", "Wellness tracker, <b>ACTIVE</b>", -1, "Look it up in the EU Health Registry.", 103, "The Registry says ACTIVE wellness app."),
+                    new AuditField("POLICY", "Privacy Policy <b>v4.2</b>, October 2026", -1, "Compare with the policy header.", 102, "Matches the current policy, v4.2.")
                 }
             },
 
@@ -259,7 +265,7 @@ namespace HealthFiles
                 categoryTag = "VIRAL VIDEO",
                 engagementFooter = "4.2M Views  •  92K Shares  •  Pinned Affiliate Comment",
                 correctVerdict = AuditVerdict.MisleadingAd,
-                citationReason = "Check Rule #3: unproven 99% miracle cure claim combined with an undisclosed commercial promo code (VITA20).",
+                citationReason = "A miracle claim and a hidden discount code. That's a MISLEADING AD.",
                 spawnsPopups = true, popupRateMultiplier = 1.0f,
                 requiredDiscrepancyIds = new[] { 20, 21 },
                 searchQueryHint = "DrMiracleHealth vitapulse reel",
@@ -277,10 +283,10 @@ namespace HealthFiles
                 disclosureBadge = "NO PAID DISCLOSURE SHOWN",
                 fields = new[]
                 {
-                    new AuditField("CLAIM", "\"Clinically PROVEN to prevent <b>99% of heart attacks!</b>\"", 20, "Check RULE #3 (Miracle Claims) or EU Health Registry.", -1, "Unproven 99% miracle cure claim violates Rule #3 & EU Registry (not cure-certified)."),
-                    new AuditField("PROMO", "\"100% unpaid review! Use code <b>VITA20</b> for 20% off\"", 21, "Check RULE #3: hidden promo code = undisclosed ad!", -1, "Undisclosed affiliate code 'VITA20' contradicts '100% unpaid' (Rule #3)."),
-                    new AuditField("FORMAT", "30-second vertical reel trending in Europe", -1, "Context detail — viral reach alone isn't a violation. Check Claim & Promo."),
-                    new AuditField("APP", "Topics: VitaPulse sleep & symptom tracker", -1, "Compare against EU Health Registry wellness app entry.", 103, "Accurate description: VitaPulse is registered as a wellness & sleep tracker.")
+                    new AuditField("CLAIM", "\"Proven to stop <b>99% of heart attacks!</b>\"", 20, "Is this a miracle cure? Check Rule 3.", -1, "Miracle claim. VitaPulse isn't approved to cure anything."),
+                    new AuditField("PROMO", "\"Not paid at all! Use code <b>VITA20</b> for 20% off\"", 21, "A discount code in an 'unpaid' review? Check Rule 3.", -1, "Hidden discount code: this is an ad."),
+                    new AuditField("FORMAT", "30-second reel, trending everywhere", -1, "Being popular isn't a problem by itself. Look at the claim and the promo."),
+                    new AuditField("APP", "About VitaPulse, a sleep and symptom tracker", -1, "Look it up in the EU Health Registry.", 103, "Correct: it's registered as a wellness app.")
                 }
             },
             new AuditFileDef
@@ -292,7 +298,7 @@ namespace HealthFiles
                 categoryTag = "DOWNLOAD MIRROR",
                 engagementFooter = "VitalPulse EU Fast Mirror  •  v4.2 Security Package  •  Instant Download",
                 correctVerdict = AuditVerdict.Unverified,
-                citationReason = "Check Rule #1 & Rule #4: offshore lookalike domain (3 days old), false EU clinical seal, and expired self-signed TLS certificate.",
+                citationReason = "A copycat address, a fake EU seal and a fake certificate. That's UNVERIFIED.",
                 spawnsPopups = true, popupRateMultiplier = 1.15f,
                 requiredDiscrepancyIds = new[] { 22, 23, 24 },
                 sslDiscrepancyId = 24,
@@ -311,10 +317,10 @@ namespace HealthFiles
                 disclosureBadge = "EU VERIFIED MIRROR",
                 fields = new[]
                 {
-                    new AuditField("DOMAIN", "<b>vitalpulse-check.biz</b> — Official European Download Mirror", 22, "Compare against RULE #1, RULE #4 or WHOIS Flagged Domains!", -1, "Typosquat clone 'vitalpulse-check.biz' (3 days old, offshore) violates Rules #1 & #4."),
-                    new AuditField("BADGE", "\"<b>Officially Certified by EU Health Ministry</b>\" seal", 23, "Check EU Health Registry: NOT clinical cure certified!", -1, "Fake Ministry seal contradicts EU Health Registry (wellness app, NOT cure-certified)."),
-                    new AuditField("SECURITY", "\"Protected by <b>EU Ministry Grade-A SSL Certificate</b>\"", 24, "Click the SSL Padlock in URL bar & match RULE #4 or TLS/SSL Log!", -1, "Self-signed expired TLS cert contradicts 'Grade-A SSL' claim (Rule #4)."),
-                    new AuditField("ACTION", "Prompts urgent APK download to 'scan your heart'", -1, "Suspicious behavioral cue — cross-check Domain, Badge & SSL Security above!")
+                    new AuditField("DOMAIN", "<b>vitalpulse-check.biz</b>, 'official download page'", 22, "Read the address letter by letter. Check the site age records.", -1, "Copycat address (vitaLpulse), only 3 days old."),
+                    new AuditField("BADGE", "\"<b>Certified by the EU Health Ministry</b>\" seal", 23, "Is VitaPulse certified for anything? Check the EU Registry.", -1, "Fake seal: the Registry shows no such approval."),
+                    new AuditField("SECURITY", "\"Protected by an <b>official EU security certificate</b>\"", 24, "Click the padlock next to the address.", -1, "The certificate is fake and expired."),
+                    new AuditField("ACTION", "Pushes you to download an app 'to scan your heart'", -1, "Pressure to download is a warning sign. Check the address, seal and certificate.")
                 }
             },
             new AuditFileDef
@@ -326,7 +332,7 @@ namespace HealthFiles
                 categoryTag = "DISCLOSED REVIEW",
                 engagementFooter = "#PaidPartner clearly shown  •  Links Privacy Policy v4.2",
                 correctVerdict = AuditVerdict.Verified,
-                citationReason = "Check Rule #3 carefully: transparent #PaidPartner disclosure, Policy v4.2 link, and zero unproven cure claims.",
+                citationReason = "It's a paid post, but it says so, and the claims are modest. That's VERIFIED.",
                 spawnsPopups = false, popupRateMultiplier = 1f,
                 requiredDiscrepancyIds = Array.Empty<int>(),
                 searchQueryHint = "NurseClaraTips vitapulse review",
@@ -344,10 +350,10 @@ namespace HealthFiles
                 disclosureBadge = "#PaidPartner DISCLOSED",
                 fields = new[]
                 {
-                    new AuditField("DISCLOSURE", "<b>#PaidPartner</b> clearly labeled in header & caption", -1, "Compare against RULE #3 (Hidden Ads): disclosed sponsorships are allowed!", 105, "Transparent #PaidPartner disclosure complies with Rule #3."),
-                    new AuditField("CLAIM", "\"Helpful sleep diary — consult a doctor for diagnosis\"", -1, "Compare against RULE #3 or EU Health Registry.", 105, "Modest, responsible wellness claim — zero unproven miracle cures."),
-                    new AuditField("LINK", "Links directly to <b>vitapulse.com</b> Policy v4.2", -1, "Compare against Policy v4.2 Header or Rule #2.", 102, "Links directly to official vitapulse.com Privacy Policy v4.2."),
-                    new AuditField("AUTHOR", "Clara Rossi, RN — verified license profile", -1, "Compare against RULE #1 (Source & Author traceability).", 106, "Traceable licensed clinician (Clara Rossi, RN) passes Rule #1.")
+                    new AuditField("DISCLOSURE", "<b>#PaidPartner</b> shown clearly at the top", -1, "Rule 3: ads are fine if they say they're ads.", 105, "The ad is labeled. That's allowed."),
+                    new AuditField("CLAIM", "\"A helpful sleep diary. See a doctor for symptoms.\"", -1, "Is this a miracle claim? Check Rule 3.", 105, "Modest claim, no miracle cure."),
+                    new AuditField("LINK", "Links to the <b>vitapulse.com</b> policy, v4.2", -1, "Compare with the policy header.", 102, "Links to the current policy."),
+                    new AuditField("AUTHOR", "Clara Rossi, RN, licensed nurse", -1, "Rule 1 is about who wrote it.", 106, "A real, named nurse.")
                 }
             },
 
@@ -361,7 +367,7 @@ namespace HealthFiles
                 categoryTag = "WELLNESS FORUM",
                 engagementFooter = "19K Upvotes  •  412 Replies  •  Flash Member Offer",
                 correctVerdict = AuditVerdict.MisleadingAd,
-                citationReason = "Check Rule #3 & Rule #5: urges stopping prescribed meds, hides affiliate code DETOX50, and cites fabricated trial EU-CT-9999-X.",
+                citationReason = "A dangerous miracle cure, a hidden code and a fake study. That's a MISLEADING AD.",
                 spawnsPopups = true, popupRateMultiplier = 1.2f,
                 requiredDiscrepancyIds = new[] { 30, 31, 32 },
                 searchQueryHint = "quickcure vitapulse detox",
@@ -379,10 +385,10 @@ namespace HealthFiles
                 disclosureBadge = "COMMUNITY THREAD",
                 fields = new[]
                 {
-                    new AuditField("ADVICE", "\"<b>Throw away prescribed meds</b> — VitaPulse Detox cures all!\"", 30, "Check RULE #3: unproven miracle cure claim!", -1, "Dangerous miracle cure & stop-medication advice violates Rule #3."),
-                    new AuditField("PROMO", "Undisclosed affiliate link with code <b>DETOX50</b>", 31, "Check RULE #3: hidden commercial code = Misleading Ad.", -1, "Undisclosed affiliate promo code 'DETOX50' violates Rule #3."),
-                    new AuditField("TRIAL ID", "Cites clinical trial <b>EU-CT-9999-X</b> (100% remission)", 32, "Check RULE #5 or EU Clinical Trial DB for EU-CT-9999-X!", -1, "Trial ID 'EU-CT-9999-X' is FABRICATED / NOT FOUND in EU Clinical Trial DB."),
-                    new AuditField("TONE", "Urgent countdown timer urging immediate purchase", -1, "Pressure funnel cue — cross-check Advice, Promo & Trial ID above!")
+                    new AuditField("ADVICE", "\"<b>Throw away your pills</b>, Detox cures everything!\"", 30, "Is this a miracle cure? Check Rule 3.", -1, "Dangerous miracle cure. Never tell people to stop their medicine."),
+                    new AuditField("PROMO", "Hidden shop link with code <b>DETOX50</b>", 31, "A hidden discount code? Check Rule 3.", -1, "Hidden discount code: this is an ad."),
+                    new AuditField("STUDY", "Cites study <b>EU-CT-9999-X</b>, '100% cured'", 32, "Look the study up in the EU Trial Database.", -1, "This study doesn't exist."),
+                    new AuditField("TONE", "Countdown timer: 'buy now!'", -1, "Pressure to buy is a warning sign. Check the advice, promo and study.")
                 }
             },
             new AuditFileDef
@@ -394,7 +400,7 @@ namespace HealthFiles
                 categoryTag = "AUDIT BRIEF",
                 engagementFooter = "Reviewed Oct 2026  •  Trial EU-CT-2026-4412 Verified",
                 correctVerdict = AuditVerdict.Verified,
-                citationReason = "Check Rule #5 & Rule #6: valid TLS cert, registered study EU-CT-2026-4412, and accurate Policy Sec. 4.2 analysis.",
+                citationReason = "Named researchers, a real study and a fair reading of the policy. That's VERIFIED.",
                 spawnsPopups = false, popupRateMultiplier = 1f,
                 requiredDiscrepancyIds = Array.Empty<int>(),
                 searchQueryHint = "ehealth-audit vitapulse brief",
@@ -412,10 +418,10 @@ namespace HealthFiles
                 disclosureBadge = "PEER-REVIEWED BRIEF",
                 fields = new[]
                 {
-                    new AuditField("SOURCE", "<b>EU Digital Health Lab</b> — named security researchers", -1, "Compare against RULE #1 (Source & WHOIS Age).", 106, "Named institutional researchers (6-year .eu domain) pass Rule #1."),
-                    new AuditField("POLICY", "Quotes <b>Policy v4.2 Sec. 4.2</b> (Oct 2026) accurately", -1, "Compare against Policy v4.2 Header or Rule #2.", 102, "Accurately cites active Privacy Policy v4.2 (Oct 2026)."),
-                    new AuditField("FINDING", "Sec. 4.2 sharing is vague — <b>no proof of record sales</b>", -1, "Compare against Policy Section 4.2 or Rule #6.", 107, "Balanced finding matches Policy Sec. 4.2 & Rule #6 (sharing ≠ selling all records)."),
-                    new AuditField("TRIAL ID", "References registered study <b>EU-CT-2026-4412</b>", -1, "Compare against EU Clinical Trial DB or Rule #5.", 108, "Study EU-CT-2026-4412 is confirmed REGISTERED in EU Clinical Trial DB.")
+                    new AuditField("SOURCE", "<b>EU Digital Health Lab</b>, named researchers", -1, "Rule 1 is about who wrote it.", 106, "Real, named researchers on a 6-year-old site."),
+                    new AuditField("POLICY", "Quotes the current policy, <b>v4.2</b>", -1, "Compare with the policy header.", 102, "Quotes the current policy correctly."),
+                    new AuditField("FINDING", "The sharing part is vague, but <b>there's no proof of selling records</b>", -1, "Read the Sharing section of the policy.", 107, "Fair: vague sharing isn't the same as selling records."),
+                    new AuditField("STUDY", "Mentions study <b>EU-CT-2026-4412</b>", -1, "Look the study up in the EU Trial Database.", 108, "The study is real and registered.")
                 }
             },
             new AuditFileDef
@@ -427,7 +433,7 @@ namespace HealthFiles
                 categoryTag = "CASE 01 TARGET",
                 engagementFooter = "1,248+ Shares  •  Trending Blog  •  Forwarded by Alex Moretti",
                 correctVerdict = AuditVerdict.Unverified,
-                citationReason = "Check Rules #1, #2, #4 & #6: anonymous 48h blog citing 2022 v1.0, false EU ban, and no proof of secret record sales.",
+                citationReason = "Anonymous 2-day-old blog, an old 2022 policy, a fake ban, and no proof of selling records. That's UNVERIFIED.",
                 spawnsPopups = true, popupRateMultiplier = 1.35f,
                 requiredDiscrepancyIds = new[] { 40, 41, 42, 43 },
                 sslDiscrepancyId = 41,
@@ -446,10 +452,10 @@ namespace HealthFiles
                 disclosureBadge = "CASE 01 VIRAL TARGET",
                 fields = new[]
                 {
-                    new AuditField("HEADLINE", "\"VitaPulse Secretly Sells <b>ALL Medical Records</b>!\"", 40, "Check RULE #6 & Policy v4.2 Sec. 4.2 — does it prove selling ALL records?", -1, "Exaggerated claim: Policy Sec. 4.2 vague sharing ≠ selling ALL medical records (Rule #6)."),
-                    new AuditField("AUTHOR", "By <b>HealthTruth99</b> — Independent Whistleblower", 41, "Check RULE #1, RULE #4 or WHOIS Flagged Domains for truth-health-watch.blog!", -1, "Anonymous 48h proxy blog 'HealthTruth99' violates Rule #1 & WHOIS."),
-                    new AuditField("EVIDENCE", "Screenshots from <b>Policy v1.0 (2022)</b>", 42, "Compare 2022 v1.0 against current Policy v4.2 (Oct 2026).", -1, "Outdated 2022 Policy v1.0 screenshots ≠ active Policy v4.2 (Oct 2026)."),
-                    new AuditField("STATUS", "\"<b>BREAKING: Banned by EU Health Ministry!</b>\"", 43, "Check EU Health Registry status in Tab [3] or Rule #6!", -1, "False ban rumor: EU Health Registry confirms VitaPulse is ACTIVE (NOT banned).")
+                    new AuditField("HEADLINE", "\"VitaPulse secretly sells <b>ALL medical records</b>!\"", 40, "Does the policy really say that? Read the Sharing section.", -1, "The policy only mentions vague sharing, not selling all records."),
+                    new AuditField("AUTHOR", "By <b>HealthTruth99</b>, 'whistleblower'", 41, "Who wrote it, and how old is the site?", -1, "Anonymous author on a 2-day-old site."),
+                    new AuditField("EVIDENCE", "Screenshots of <b>Policy v1.0 from 2022</b>", 42, "Which policy version is current?", -1, "Old 2022 policy. The current one is v4.2."),
+                    new AuditField("STATUS", "\"<b>BREAKING: banned by the EU!</b>\"", 43, "Check the EU Health Registry.", -1, "Not banned: the Registry says ACTIVE.")
                 }
             }
         };
@@ -457,48 +463,48 @@ namespace HealthFiles
         public static readonly RefEntryDef[] ReferenceEntries =
         {
             // RULEBOOK (6 Escalating Rules across Waves 1-3)
-            new RefEntryDef(RefTab.Rulebook, 1, "RULE #1 · SOURCE & WHOIS AGE",
-                "Check <b>WHOIS & Author</b>. Anonymous blogs or domains registered <b>under 30 days ago</b> are <b>UNVERIFIED</b>.",
+            new RefEntryDef(RefTab.Rulebook, 1, "RULE 1 · WHO WROTE IT?",
+                "Real experts give their name. An anonymous author, or a site <b>under 30 days old</b>, is <b>UNVERIFIED</b>.",
                 new[] { 11, 13, 22, 41 }, new[] { 101, 106 }),
-            new RefEntryDef(RefTab.Rulebook, 1, "RULE #2 · DATE & POLICY v4.2",
-                "Only <b>Policy v4.2 (Oct 2026)</b> is valid. Outdated 2022 v1.0 leaks are <b>UNVERIFIED</b>.",
+            new RefEntryDef(RefTab.Rulebook, 1, "RULE 2 · IS IT UP TO DATE?",
+                "Only the current policy counts: <b>v4.2, October 2026</b>. Old 2022 screenshots are <b>UNVERIFIED</b>.",
                 new[] { 10, 42 }, new[] { 102 }),
-            new RefEntryDef(RefTab.Rulebook, 2, "RULE #3 · HIDDEN ADS & CURES",
-                "Unproven <b>miracle cures</b> OR hidden promo codes (VITA20, DETOX50) = <b>MISLEADING AD</b>. Disclosed #PaidPartner is OK.",
+            new RefEntryDef(RefTab.Rulebook, 2, "RULE 3 · IS IT AN AD?",
+                "Miracle cures or hidden discount codes mean <b>MISLEADING AD</b>. Ads labeled #PaidPartner are fine.",
                 new[] { 20, 21, 30, 31 }, new[] { 105 }),
-            new RefEntryDef(RefTab.Rulebook, 2, "RULE #4 · TLS/SSL & TYPOSQUAT",
-                "Click the <b>URL Padlock</b>. Self-signed/mismatched certs or lookalike domains (e.g. <i>vitalpulse-check.biz</i>) = <b>UNVERIFIED</b>.",
+            new RefEntryDef(RefTab.Rulebook, 2, "RULE 4 · IS THE SITE REAL?",
+                "Click the padlock. A fake certificate or a copycat address (like <i>vitalpulse-check.biz</i>) is <b>UNVERIFIED</b>.",
                 new[] { 24, 22, 41 }, Array.Empty<int>()),
-            new RefEntryDef(RefTab.Rulebook, 3, "RULE #5 · CLINICAL TRIAL ID",
-                "Verify every cited <b>EU-CT-XXXX</b> code in the Clinical Registry. Unregistered/fake IDs = <b>MISLEADING AD</b>.",
+            new RefEntryDef(RefTab.Rulebook, 3, "RULE 5 · IS THE STUDY REAL?",
+                "Look up every study code in the EU Trial Database. A fake study means <b>MISLEADING AD</b>.",
                 new[] { 32 }, new[] { 108 }),
-            new RefEntryDef(RefTab.Rulebook, 3, "RULE #6 · SHARING VS. SALE",
-                "Policy Sec. 4.2 vague partner analytics ≠ selling all medical records. False EU ban claims = <b>UNVERIFIED</b>.",
+            new RefEntryDef(RefTab.Rulebook, 3, "RULE 6 · SHARING IS NOT SELLING",
+                "Vague data sharing isn't proof of selling all records. A made-up EU ban is <b>UNVERIFIED</b>.",
                 new[] { 40, 43 }, new[] { 107 }),
 
             // POLICY v4.2
-            new RefEntryDef(RefTab.Policy, 1, "HEADER · VERSION",
-                "<b>VitaPulse Privacy Policy v4.2</b> — Effective <b>October 2026</b> (replaces v1.0 2022).",
+            new RefEntryDef(RefTab.Policy, 1, "POLICY VERSION",
+                "<b>VitaPulse Privacy Policy v4.2</b>, from <b>October 2026</b>. It replaces the old 2022 version.",
                 new[] { 10, 42 }, new[] { 102 }),
-            new RefEntryDef(RefTab.Policy, 1, "SECTION 4.2 · SHARING",
-                "\"Some analytics may share data with <b>third-party partners</b>.\" Vague clause — <b>NOT proof of selling all medical records</b>.",
+            new RefEntryDef(RefTab.Policy, 1, "SHARING",
+                "\"Some analytics may be shared with partners.\" Vague, but <b>not proof of selling records</b>.",
                 new[] { 40 }, new[] { 107 }),
-            new RefEntryDef(RefTab.Policy, 1, "SECTION 5.1 · USER RIGHTS",
-                "Users may <b>export or delete</b> their personal health diary data at any time.",
+            new RefEntryDef(RefTab.Policy, 1, "USER RIGHTS",
+                "Users can <b>export or delete</b> their health logs at any time.",
                 new[] { 12 }, new[] { 104 }),
 
-            // WHOIS, SSL & EU CLINICAL DB
+            // REGISTRY: EU registry, site age, certificates, trials
             new RefEntryDef(RefTab.Registry, 1, "EU HEALTH REGISTRY",
-                "VitaPulse S.r.l. (Milan, 2021): Status <b>ACTIVE</b> wellness app. <b>NOT banned</b>, <b>NOT cure-certified</b>.",
+                "VitaPulse S.r.l., Milan, 2021: <b>ACTIVE</b> wellness app. <b>Not banned</b>, and <b>not approved to cure</b> anything.",
                 new[] { 20, 23, 43 }, new[] { 101, 103, 105 }),
-            new RefEntryDef(RefTab.Registry, 1, "WHOIS · FLAGGED DOMAINS",
-                "<b>truth-health-watch.blog</b>: 48h old, redacted.  |  <b>vitalpulse-check.biz</b>: 3 days old offshore clone.  |  <b>drmarco-leaks</b>: 6d freehost.",
+            new RefEntryDef(RefTab.Registry, 1, "SITE AGE",
+                "truth-health-watch.blog: <b>2 days</b>. vitalpulse-check.biz: <b>3 days</b>. drmarco-leaks: <b>6 days</b>.",
                 new[] { 11, 13, 22, 41 }, Array.Empty<int>()),
-            new RefEntryDef(RefTab.Registry, 2, "TLS/SSL CERT LOG",
-                "Valid: <b>DigiCert / EU Root / Let's Encrypt</b> matching exact domain.  <b>vitalpulse-check.biz</b> uses an expired self-signed cert!",
+            new RefEntryDef(RefTab.Registry, 2, "CERTIFICATES",
+                "Real sites have a valid certificate for their exact address. <b>vitalpulse-check.biz</b> has a fake, expired one.",
                 new[] { 24 }, Array.Empty<int>()),
-            new RefEntryDef(RefTab.Registry, 3, "EU CLINICAL TRIAL DB",
-                "<b>EU-CT-2026-4412</b>: REGISTERED (Observational Sleep Study).  |  <b>EU-CT-9999-X</b>: <b>NOT FOUND / FABRICATED</b>.",
+            new RefEntryDef(RefTab.Registry, 3, "EU TRIAL DATABASE",
+                "<b>EU-CT-2026-4412</b>: real, registered sleep study. <b>EU-CT-9999-X</b>: <b>doesn't exist</b>.",
                 new[] { 32 }, new[] { 108 })
         };
 

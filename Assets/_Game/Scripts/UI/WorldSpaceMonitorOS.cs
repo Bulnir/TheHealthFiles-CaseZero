@@ -620,7 +620,11 @@ namespace HealthFiles
                 if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
                 mirrorClockText.text = sm.ShiftClockFormatted;
                 mirrorClockText.color = new Color(0.72f, 0.98f, 0.84f);
-                mirrorFileText.text = "<b><color=#69F0AE>CASE 01 AUDIT COMPLETE</color></b>\nCall Alex Moretti on your desk phone";
+                mirrorFileText.text = mm != null && mm.CurrentState >= MissionState.Sofia_Ready
+                    ? "<b><color=#69F0AE>CASE 01 CLOSED</color></b>\nGood work. Head home for today"
+                    : (mm != null && mm.CurrentState == MissionState.Alex_PinPolicyClause
+                        ? "<b><color=#69F0AE>ALEX IS CONVINCED</color></b>\nPin the evidence on your board"
+                        : "<b><color=#69F0AE>ALL 9 WEBSITES CHECKED</color></b>\nCall Alex back on your desk phone");
                 mirrorHeaderText.text = "9 / 9 Files Audited";
                 mirrorStatusText.text = $"{lanTag}   ·   ALL CLEAR";
             }

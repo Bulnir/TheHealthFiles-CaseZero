@@ -20,12 +20,40 @@ namespace HealthFiles
             secondHand = second;
         }
 
+        // Story time when no shift clock is running: starts at 08:50 each day and drifts slowly forward.
+        private float storyMinutes = 8 * 60 + 50;
+        private int lastDay = -1;
+        private const float StoryMinutesPerSecond = 1f / 6f;
+
+        /// <summary>Minutes since midnight shown on the office wall clock.</summary>
+        private float GameMinutes()
+        {
+            var sofia = HealthFiles.WP4.SofiaShift.Instance;
+            if (sofia != null && sofia.IsRunning) return sofia.ClockMinutes;
+
+            var sm = Case01ShiftManager.Instance;
+            if (sm != null && sm.IsShiftRunning && !sm.IsTrainingMode && sm.ShiftTotalSeconds > 0.01f)
+                return 9 * 60 + Mathf.Clamp(sm.ShiftElapsedSeconds / sm.ShiftTotalSeconds, 0f, 1.6f) * 480f;
+
+            int day = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 0;
+            if (day != lastDay)
+            {
+                lastDay = day;
+                storyMinutes = 8 * 60 + 50;
+            }
+            if (sm != null && sm.Phase == ShiftPhase.ShiftCompleted && storyMinutes < 17 * 60) storyMinutes = 17 * 60;
+            storyMinutes += Time.deltaTime * StoryMinutesPerSecond;
+            return storyMinutes;
+        }
+
         private void Update()
         {
-            DateTime now = DateTime.Now;
-            float secAngle = now.Second * 6f;
-            float minAngle = (now.Minute + now.Second / 60f) * 6f;
-            float hourAngle = ((now.Hour % 12) + now.Minute / 60f) * 30f;
+            float gm = Application.isPlaying ? GameMinutes() : (float)DateTime.Now.TimeOfDay.TotalMinutes;
+            int hours = Mathf.FloorToInt(gm / 60f);
+            float minutes = gm - hours * 60f;
+            float secAngle = (minutes - Mathf.Floor(minutes)) * 360f;
+            float minAngle = minutes * 6f;
+            float hourAngle = ((hours % 12) + minutes / 60f) * 30f;
 
             // Clock face points along local +X, so hands rotate clockwise around +X!
             if (hourHand != null) hourHand.localRotation = Quaternion.Euler(hourAngle, 0f, 0f);

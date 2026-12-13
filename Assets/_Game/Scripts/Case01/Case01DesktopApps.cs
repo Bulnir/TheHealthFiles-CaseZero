@@ -43,7 +43,7 @@ namespace HealthFiles
             "INVESTIGATOR LOG — DHIO CYBER-LITERACY DESK (GRADE III)",
             "----------------------------------------------------------------",
             "• Agency Mandate: Verify viral VitaPulse claims (Source · Evidence · Context).",
-            "• Note: Check IT Chat for official Defender Module Ticket #s & SHA hashes before installing pop-up updates!"
+            "• Note: Before installing a Defender update, check its Ticket and Code against IT's email in DHIO Mail."
         };
 
         private Font uiFont;
@@ -90,6 +90,47 @@ namespace HealthFiles
 
         public int UnreadChatCount => chatUnread ? 1 : 0;
 
+        // ================= DAY 0 TUTORIAL HOOKS =================
+
+        public bool IsMailRead(string id)
+        {
+            EmailEntry e = visibleInbox.Find(m => m.id == id);
+            return e != null && e.read;
+        }
+
+        /// <summary>(reported, arrived, fell for) phishing mails in the inbox today.</summary>
+        public (int reported, int arrived, int fellFor) GetPhishingStats()
+        {
+            int rep = 0, arr = 0, fell = 0;
+            foreach (EmailEntry e in visibleInbox)
+            {
+                if (!e.isPhishing) continue;
+                arr++;
+                if (e.reportedPhishing) rep++;
+                if (e.fellForTrap) fell++;
+            }
+            return (rep, arr, fell);
+        }
+
+        public string SelectedMailId =>
+            selectedMailIndex >= 0 && selectedMailIndex < visibleInbox.Count ? visibleInbox[selectedMailIndex].id : "";
+
+        public RectTransform GetTutorialAnchor(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            if (key == "mail_list") return mailListParent as RectTransform;
+            if (key == "mail_body") return mailBodyText != null ? mailBodyText.transform.parent as RectTransform : null;
+            if (key.StartsWith("mail_item:") && mailListParent != null)
+            {
+                string id = key.Substring(10);
+                int idx = visibleInbox.FindIndex(m => m.id == id);
+                if (idx < 0) return null;
+                Transform row = mailListParent.Find($"Mail_{idx}");
+                return row as RectTransform;
+            }
+            return null;
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -101,42 +142,73 @@ namespace HealthFiles
             SeedInitialContent();
         }
 
+        private void SeedTrainingContent()
+        {
+            foreach (TrainingMailDef def in Day0TrainingData.Inbox)
+            {
+                var e = new EmailEntry
+                {
+                    id = def.id,
+                    senderName = def.senderName,
+                    senderEmail = def.senderEmail,
+                    subject = def.subject,
+                    timeLabel = def.timeLabel,
+                    body = def.body
+                };
+                allInbox.Add(e);
+                visibleInbox.Add(e);
+            }
+            chatFeed.Add("<color=#67E8F9><b>[10:05] Marco (IT):</b></color> Welcome to Floor 5! I sent you an email about today's Defender update.");
+            chatUnread = false;
+        }
+
+        private static EmailEntry BuildItTicketMail(string id, string time, string package, string ticket, string code, string extra)
+        {
+            return new EmailEntry
+            {
+                id = id,
+                senderName = "Marco Belli (IT)",
+                senderEmail = "m.belli@dhio.europa.eu",
+                subject = $"Defender update: {package}",
+                timeLabel = time,
+                body =
+                    "Hi,\n\n" +
+                    $"I'm sending <b>{package}</b> to your computer. Only install it if the pop-up matches:\n\n" +
+                    $"Ticket: <b>{ticket}</b>\n" +
+                    $"Code: <b>{code}</b>\n" +
+                    "From: <b>updates.dhio.europa.eu</b>\n\n" +
+                    "Different numbers or a different address means it's fake. Block it." +
+                    (string.IsNullOrEmpty(extra) ? "" : "\n\n" + extra) +
+                    "\n\nMarco"
+            };
+        }
+
         private void SeedInitialContent()
         {
             allInbox.Clear();
             visibleInbox.Clear();
+
+            if (Case01ShiftManager.IsTrainingActive)
+            {
+                SeedTrainingContent();
+                return;
+            }
 
             allInbox.Add(new EmailEntry
             {
                 id = "ferretti_day1",
                 senderName = "Director Elena Ferretti",
                 senderEmail = "e.ferretti@dhio.europa.eu",
-                subject = "Day 1 Expectations — Zero Delays on VitaPulse",
+                subject = "Your first real day",
                 timeLabel = "08:45",
                 body =
-                    "Investigator,\n\n" +
-                    "You were hired as a Grade III Cyber-Literacy Specialist because you supposedly handle pressure well. " +
-                    "Audit all 9 incoming VitaPulse cases via HealthFind before 18:00.\n\n" +
-                    "Yes, the Sandbox browser is noisy—I froze IT's firewall upgrade this quarter so Floor 5 executive renovations stay on budget. " +
-                    "Watch for lookalike domains in search results and do not embarrass my division.\n\n" +
-                    "— Dir. Elena Ferretti, DHIO Milan"
+                    "Welcome to your first real day.\n\n" +
+                    "You have nine VitaPulse websites to check. Take your time, check every claim, and look closely at web addresses. Fake sites copy real names.\n\n" +
+                    "Elena Ferretti"
             });
 
-            allInbox.Add(new EmailEntry
-            {
-                id = "marco_it_warn",
-                senderName = "Marco Belli (IT Security)",
-                senderEmail = "m.belli@dhio.europa.eu",
-                subject = "RE: Why HealthOS Defender is on Legacy Mode",
-                timeLabel = "08:55",
-                body =
-                    "Hey,\n\n" +
-                    "Between us: Director Ferretti cut 60% of our firewall budget AND clicked a 'Free Milan Spa & Detox Voucher' ad yesterday on the executive VLAN.\n\n" +
-                    "I'll push 3 signed Defender defense modules (Ad-Shield, WHOIS Auto-Lens, CertGuard SSL) to your desktop during the shift. " +
-                    "Check DHIO Chat for the EXACT Ticket # and SHA hash so you don't install a spoofed update!\n\n" +
-                    "Also: if a Wave 3 C2 trojan locks Defender over the network, step out [Esc] and unplug the RJ-45 Ethernet cable on the PC Tower!\n\n" +
-                    "— Marco"
-            });
+            allInbox.Add(BuildItTicketMail("it_ticket_adshield", "08:55", "Ad-Shield v2.4", "#IT-409", "7F9A",
+                "Two more updates are coming later today. I'll email you the details for each one."));
 
             allInbox.Add(new EmailEntry
             {
@@ -158,14 +230,18 @@ namespace HealthFiles
                 id = "ferretti_rule3",
                 senderName = "Director Elena Ferretti",
                 senderEmail = "e.ferretti@dhio.europa.eu",
-                subject = "DIRECTIVE #44-B: Rules #3 & #4 (Ads, SSL & Typosquats)",
+                subject = "Two new rules",
                 timeLabel = "11:40",
                 body =
-                    "Effective immediately for Wave 2:\n\n" +
-                    "1. Hidden promo codes (VITA20) or unproven miracle cures = MISLEADING AD. Transparent '#PaidPartner' reviews are ALLOWED.\n" +
-                    "2. Always click the URL Padlock to inspect TLS/SSL certificates—self-signed or mismatched domains = UNVERIFIED.\n\n" +
-                    "— E. Ferretti"
+                    "Two new rules from now on:\n\n" +
+                    "1. A hidden discount code or a miracle cure means MISLEADING AD. Ads that say they're paid are fine.\n" +
+                    "2. Click the padlock in the address bar. If the certificate doesn't match the site, it's UNVERIFIED.\n\n" +
+                    "E. Ferretti"
             });
+
+            allInbox.Add(BuildItTicketMail("it_ticket_whois", "11:42", "WHOIS Auto-Lens v1.2", "#IT-512", "3C8E", ""));
+            allInbox.Add(BuildItTicketMail("it_ticket_certguard", "14:52", "CertGuard SSL v3.0", "#IT-601", "9B2D",
+                "PS: your computer keeps reporting a device we don't recognize. Probably nothing."));
 
             allInbox.Add(new EmailEntry
             {
@@ -191,14 +267,14 @@ namespace HealthFiles
                 timeLabel = "14:50",
                 body =
                     "Citizen Alert:\n\n" +
-                    "An anonymous blog (truth-health-watch.blog) alleging VitaPulse sells all medical records is trending across Europe. " +
-                    "Verify Clinical Trial IDs (Rule #5) and Sec. 4.2 vs. record sales (Rule #6) immediately."
+                    "An anonymous blog (truth-health-watch.blog) says VitaPulse sells all medical records, and it's spreading fast. " +
+                    "Check every study code it cites, and remember that sharing data isn't the same as selling records."
             });
 
             visibleInbox.Add(allInbox[0]);
             visibleInbox.Add(allInbox[1]);
 
-            chatFeed.Add("<color=#67E8F9><b>[08:50] Marco (IT):</b></color> Morning! Pushing signed Defender module #1 soon: <b>Ad-Shield v2.4</b> | Domain: <b>updates.dhio.europa.eu</b> | Ticket: <b>#IT-409</b> | SHA: <b>7F9A</b>. Reject any lookalike domain/SHA!");
+            chatFeed.Add("<color=#67E8F9><b>[08:50] Marco (IT):</b></color> Morning! I emailed you the details for today's first Defender update. Check them before you install anything.");
             chatFeed.Add("<color=#A7F3D0><b>[08:54] Giulia (Policy):</b></color> Watch out on HealthFind search results too—sponsored typosquat clones like <i>v1tapulse</i> are everywhere today.");
             chatUnread = true;
         }
@@ -241,7 +317,7 @@ namespace HealthFiles
             autoNotes.Add("INVESTIGATOR LOG — DHIO CYBER-LITERACY DESK (GRADE III)");
             autoNotes.Add("----------------------------------------------------------------");
             autoNotes.Add("• Agency Mandate: Verify viral VitaPulse claims (Source · Evidence · Context).");
-            autoNotes.Add("• Note: Check IT Chat for official Defender Module Ticket #s & SHA hashes before installing pop-up updates!");
+            autoNotes.Add("• Note: Before installing a Defender update, check its Ticket and Code against IT's email in DHIO Mail.");
             SeedInitialContent();
             if (chatReplyABtn != null) chatReplyABtn.interactable = true;
             if (chatReplyBBtn != null) chatReplyBBtn.interactable = true;
@@ -275,18 +351,20 @@ namespace HealthFiles
             if (fileIndex == 1) UnlockMailById("phish_cert", "NEW MAIL: Urgent IT Patch?", true);
             if (wave == 2 && fileIndex == 3)
             {
-                UnlockMailById("ferretti_rule3", "MEMO: Dir. Ferretti — Rules #3 & #4", false);
-                PushChatMessage("<color=#67E8F9><b>[11:42] Marco (IT):</b></color> Module #2 approved: <b>WHOIS Auto-Lens v1.2</b> | <b>updates.dhio.europa.eu</b> | Ticket: <b>#IT-512</b> | SHA: <b>3C8E</b>!", 1);
+                UnlockMailById("ferretti_rule3", "NEW MAIL: Two new rules", false);
+                UnlockMailById("it_ticket_whois", "NEW MAIL: Defender update details", true);
+                PushChatMessage("<color=#67E8F9><b>[11:42] Marco (IT):</b></color> Second Defender update is on its way. The details are in your Mail.", 1);
             }
             if (fileIndex == 4)
             {
                 UnlockMailById("phish_payroll", "NEW MAIL: €280 Allowance Alert", true);
-                PushChatMessage("<color=#FCA5A5><b>[13:18] Marco (IT):</b></color> Spoofed .ru payroll mail hit Floor 5! Also ignore fake update pop-ups with mismatched SHA hashes.", 2);
+                PushChatMessage("<color=#FCA5A5><b>[13:18] Marco (IT):</b></color> A fake payroll email is going around Floor 5. Don't click anything in it. Same for update pop-ups that don't match my emails.", 2);
             }
             if (wave == 3 && fileIndex == 6)
             {
                 UnlockMailById("healthwire_viral", "ALERT: Alex's Blog Trending!", false);
-                PushChatMessage("<color=#67E8F9><b>[14:52] Marco (IT):</b></color> Final module: <b>CertGuard SSL v3.0</b> | <b>updates.dhio.europa.eu</b> | Ticket: <b>#IT-601</b> | SHA: <b>9B2D</b>. Also check your PC Tower backplate—sensors flagged an unknown USB HID device & C2 traffic!", 3);
+                UnlockMailById("it_ticket_certguard", "NEW MAIL: Last Defender update", true);
+                PushChatMessage("<color=#67E8F9><b>[14:52] Marco (IT):</b></color> Last Defender update for today, details in your Mail. And please check the back of your PC tower. Something odd is plugged in.", 3);
             }
         }
 
@@ -577,7 +655,7 @@ namespace HealthFiles
                     ? (cur.isPhishing ? "#FCA5A5" : "#6EE7B7")
                     : "#94A3B8";
                 mailHeaderText.text =
-                    $"<b>{cur.senderName}</b>  <color={domainCol}>&lt;{cur.senderEmail}&gt;</color>   <color=#94A3B8>•  {cur.timeLabel}</color>\n" +
+                    $"<b>{cur.senderName}</b>  <color={domainCol}>({cur.senderEmail})</color>   <color=#94A3B8>•  {cur.timeLabel}</color>\n" +
                     $"<color=#94A3B8>To: investigator@dhio.europa.eu</color>";
                 mailBodyText.text = cur.body;
 

@@ -185,7 +185,7 @@ namespace HealthFiles
                     cleanTelemetryText.text =
                         "<size=19><b>No current threats</b></size>   <color=#34D399><b>● PROTECTED</b></color>\n" +
                         $"<b>Network Link:</b> {lanStr}   •   <b>Blocked:</b> {blocked}   •   <b>Purged:</b> {purged}\n" +
-                        "<color=#94A3B8><i>Watch DHIO Chat for signed IT Ticket # & SHA hashes to activate Defender Modules below.</i></color>";
+                        "<color=#94A3B8><i>IT sends the Ticket and Code for each update to DHIO Mail. Check them before installing.</i></color>";
                 }
                 RefreshModuleCard(modAdShieldBg, modAdShieldText, "Ad-Shield Filter v2.4", "35% slower pop-ups + hover trap alerts", sm != null && sm.HasAdShieldModule, "#IT-409");
                 RefreshModuleCard(modWhoisBg, modWhoisText, "WHOIS Auto-Lens v1.2", "Displays live Domain Age in Browser URL bar", sm != null && sm.HasWhoisLensModule, "#IT-512");
@@ -227,6 +227,7 @@ namespace HealthFiles
             activeTimeLimit = (tier == 1 ? 26f : (tier == 2 ? 24f : 22f))
                 + (sm != null && sm.HasBreachCheatCard ? 4f : 0f)
                 + (sm != null && sm.IsHydrationActive ? 4f : 0f);
+            if (sm != null && sm.IsTrainingMode) activeTimeLimit = 120f; // Day 0 practice: no time pressure
             int corruptCount = tier == 1 ? 0 : (tier == 2 ? 2 : 3);
 
             targetSequence.Clear();
@@ -582,7 +583,7 @@ namespace HealthFiles
             LayoutElement scanLe = scanBtn.gameObject.AddComponent<LayoutElement>();
             scanLe.minWidth = 152f; scanLe.preferredWidth = 152f; scanLe.flexibleWidth = 0f;
 
-            Text modHdr = MakeText(p, "ModHdr", "INSTALLED DEFENDER MODULES  (VERIFIED VIA DHIO IT CHAT)", 12, new Color(0.60f, 0.68f, 0.78f), TextAnchor.MiddleLeft, true);
+            Text modHdr = MakeText(p, "ModHdr", "INSTALLED DEFENDER MODULES  (CHECKED AGAINST IT MAIL)", 12,new Color(0.60f, 0.68f, 0.78f), TextAnchor.MiddleLeft, true);
             LayoutElement mhLe = modHdr.gameObject.AddComponent<LayoutElement>();
             mhLe.preferredHeight = 20f; mhLe.minHeight = 18f; mhLe.flexibleHeight = 0f;
 

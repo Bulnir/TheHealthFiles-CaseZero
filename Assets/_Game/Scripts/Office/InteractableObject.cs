@@ -70,6 +70,25 @@ namespace HealthFiles
             }
         }
 
+        /// <summary>Replaces the highlighted renderers (used by Day 0 tour proxies that cover a whole piece of furniture).</summary>
+        public void SetHighlightTargets(Renderer[] renderers)
+        {
+            if (isHighlighted) SetHighlighted(false);
+            cachedMaterials.Clear();
+            originalColors.Clear();
+            if (renderers == null) return;
+            foreach (Renderer r in renderers)
+            {
+                if (r == null || r is ParticleSystemRenderer || r.GetComponentInParent<Canvas>() != null) continue;
+                foreach (Material mat in r.materials)
+                {
+                    if (mat == null) continue;
+                    cachedMaterials.Add(mat);
+                    originalColors.Add(GetMaterialColor(mat));
+                }
+            }
+        }
+
         public void SetInteractionEnabled(bool enabled)
         {
             interactionEnabled = enabled;
@@ -103,7 +122,9 @@ namespace HealthFiles
         {
             if (!interactionEnabled) return;
 
-            if (!string.IsNullOrEmpty(focusViewpointId) && CameraViewpointController.Instance != null)
+            bool focusSuppressed = Day0TutorialController.Instance != null &&
+                                   Day0TutorialController.Instance.ShouldSuppressFocus(interactableId);
+            if (!focusSuppressed && !string.IsNullOrEmpty(focusViewpointId) && CameraViewpointController.Instance != null)
             {
                 CameraViewpointController.Instance.MoveToViewpoint(focusViewpointId);
             }

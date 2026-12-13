@@ -358,6 +358,102 @@ namespace HealthFiles
             if (tabKey >= 0) SelectRefTab((RefTab)tabKey);
         }
 
+        private static bool IsPreShift(Case01ShiftManager sm)
+        {
+            if (sm != null && sm.IsTrainingMode) return false;
+            return (MissionManager.Instance != null && MissionManager.Instance.CurrentState < MissionState.Alex_InspectBlogAndPolicy)
+                   || (sm != null && sm.Phase == ShiftPhase.LockedPreShift);
+        }
+
+        // ================= DAY 0 TUTORIAL HOOKS =================
+
+        public bool IsOnSearchHome => viewMode == BrowserViewMode.SearchHome;
+        public bool IsOnActiveAuditSite => viewMode == BrowserViewMode.ActiveAuditSite;
+        public bool IsOnDecoySite => viewMode == BrowserViewMode.TyposquatDecoy;
+        public bool HasSearched => !string.IsNullOrEmpty(lastSearchQuery);
+        public bool IsStampAnimating => isAdvancingFile;
+        public RefTab ActiveRefTab => activeRefTab;
+        public int SelectedFieldIndex => selectedLeftFieldIdx;
+
+        /// <summary>Returns a RectTransform for the Day 0 spotlight (null if not currently visible).</summary>
+        public RectTransform GetTutorialAnchor(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            switch (key)
+            {
+                case "search_prompt": return searchTicketPromptText != null ? searchTicketPromptText.rectTransform : null;
+                case "search_input": return searchInputField != null ? searchInputField.GetComponent<RectTransform>() : null;
+                case "search_suggestions": return autocompleteParent as RectTransform;
+                case "url_bar": return browserUrlText != null ? browserUrlText.rectTransform : null;
+                case "web_page": return leftWebpageRect;
+                case "binder": return refCardsParent != null ? (refCardsScrollRect != null ? refCardsScrollRect.GetComponent<RectTransform>() : refCardsParent as RectTransform) : null;
+                case "binder_tabs": return refTabBtns[0] != null ? refTabBtns[0].transform.parent as RectTransform : null;
+                case "stamp_row": return FindStampRow();
+            }
+            if (key.StartsWith("web_field:") && int.TryParse(key.Substring(10), out int fi))
+            {
+                return fi >= 0 && fi < leftFieldBtns.Length && leftFieldBtns[fi] != null ? leftFieldBtns[fi].GetComponent<RectTransform>() : null;
+            }
+            if (key.StartsWith("ref_tab:") && int.TryParse(key.Substring(8), out int ti))
+            {
+                return ti >= 0 && ti < refTabBtns.Length && refTabBtns[ti] != null ? refTabBtns[ti].GetComponent<RectTransform>() : null;
+            }
+            if (key.StartsWith("stamp:") && auditTabObj != null)
+            {
+                string btnName = "Stamp" + key.Substring(6);
+                foreach (Button b in auditTabObj.GetComponentsInChildren<Button>(true))
+                {
+                    if (b.name == btnName) return b.GetComponent<RectTransform>();
+                }
+                return null;
+            }
+            if (key.StartsWith("ref_card:"))
+            {
+                string badge = key.Substring(9);
+                for (int i = 0; i < visibleRefEntries.Count && i < refCardBtns.Count; i++)
+                {
+                    if (visibleRefEntries[i].badge == badge && refCardBtns[i] != null && refCardBtns[i].gameObject.activeInHierarchy)
+                        return refCardBtns[i].GetComponent<RectTransform>();
+                }
+                return null;
+            }
+            if (key.StartsWith("result:"))
+            {
+                bool wantDecoy = key == "result:decoy";
+                if (searchResultsParent == null) return null;
+                foreach (Transform child in searchResultsParent)
+                {
+                    if (child.name != "ResCard" || !child.gameObject.activeInHierarchy) continue;
+                    Text url = null;
+                    foreach (Text tx in child.GetComponentsInChildren<Text>(true))
+                    {
+                        if (tx.name == "Url") { url = tx; break; }
+                    }
+                    if (url == null) continue;
+                    bool isDecoy = url.text.Contains(HostOf(Day0TrainingData.DecoyUrl));
+                    if (isDecoy == wantDecoy) return child as RectTransform;
+                }
+                return null;
+            }
+            return null;
+        }
+
+        private RectTransform cachedStampRow;
+        private RectTransform FindStampRow()
+        {
+            if (cachedStampRow != null) return cachedStampRow;
+            if (auditTabObj == null) return null;
+            foreach (Button b in auditTabObj.GetComponentsInChildren<Button>(true))
+            {
+                if (b.name.StartsWith("Stamp") && b.transform.parent != null)
+                {
+                    cachedStampRow = b.transform.parent as RectTransform;
+                    return cachedStampRow;
+                }
+            }
+            return null;
+        }
+
         public void SetStatusLine(string text, Color color)
         {
             if (statusLineText == null) return;
@@ -368,6 +464,7 @@ namespace HealthFiles
         private void NavigateTo(BrowserViewMode next, bool recordHistory = true)
         {
             if (sslPopoverObj != null) sslPopoverObj.SetActive(false);
+            if (viewMode != next) { PlayPageLoading(); selectedLeftFieldIdx = -1; selectedRefEntry = null; }
             if (recordHistory && viewMode != next)
             {
                 backStack.Push(viewMode);
@@ -463,6 +560,7 @@ namespace HealthFiles
                 return;
             }
             SoundManager.Instance?.Play("ui_click", 0.4f);
+            PlayPageLoading();
             lastSearchQuery = (query ?? "").Trim();
             if (searchInputField != null && searchInputField.text != lastSearchQuery)
                 searchInputField.text = lastSearchQuery;
@@ -488,7 +586,7 @@ namespace HealthFiles
             {
                 matches.Add(activeHint);
             }
-            foreach (string s in Case01SearchEngineData.AutocompleteSuggestions)
+            foreach (string s in Case01SearchEngineData.ActiveSuggestions)
             {
                 if (matches.Contains(s)) continue;
                 if (string.IsNullOrEmpty(q) || s.ToLowerInvariant().Contains(q))
@@ -498,7 +596,7 @@ namespace HealthFiles
                 }
             }
 
-            autocompleteParent.gameObject.SetActive(matches.Count > 0);
+            autocompleteParent.gameObject.SetActive(matches.Count > 0 && searchLayoutIsHome != false);
             for (int i = 0; i < matches.Count; i++)
             {
                 string captured = matches[i];
@@ -522,8 +620,7 @@ namespace HealthFiles
             var sm = Case01ShiftManager.Instance;
             int fileIdx = sm != null ? sm.CurrentFileIndex : 0;
             bool hasWhois = sm != null && sm.HasWhoisLensModule;
-            bool preShift = (MissionManager.Instance != null && MissionManager.Instance.CurrentState < MissionState.Alex_InspectBlogAndPolicy)
-                            || (sm != null && sm.Phase == ShiftPhase.LockedPreShift);
+            bool preShift = IsPreShift(sm);
             bool showStartPage = string.IsNullOrEmpty(lastSearchQuery);
             string effectiveQuery = showStartPage ? (sm != null ? sm.CurrentFile.searchQueryHint : "vitapulse") : lastSearchQuery;
 
@@ -532,15 +629,64 @@ namespace HealthFiles
             cachedSearchSignature = sig;
 
             for (int i = searchResultsParent.childCount - 1; i >= 0; i--) Destroy(searchResultsParent.GetChild(i).gameObject);
+            ApplySearchLayout(showStartPage);
 
-            // Real Chrome / Google Start Page Speed-Dial when no query has been searched yet!
+            // Start page when no query has been searched yet
             if (showStartPage)
             {
                 if (searchMetaHintText != null) searchMetaHintText.gameObject.SetActive(false);
 
-                Text sdHdr = MakeText(searchResultsParent, "SdHdr", "QUICK ACCESS  •  FEATURED HEALTH PORTALS", 12, new Color(0.38f, 0.45f, 0.55f, 1f), TextAnchor.MiddleLeft, true);
+                if (sm != null && sm.IsTrainingMode)
+                {
+                    AddSpeedDialCard(searchResultsParent, $"Search your practice ticket ({sm.CurrentFile.code})", $"Find \"{sm.CurrentFile.searchQueryHint}\" on HealthFind", "Click to search", new Color(0.14f, 0.38f, 0.76f, 1f), () => RunSearch(sm.CurrentFile.searchQueryHint));
+                    if (searchResultsScrollRect != null)
+                    {
+                        Canvas.ForceUpdateCanvases();
+                        searchResultsScrollRect.verticalNormalizedPosition = 1f;
+                    }
+                    return;
+                }
+
+                // Trending in Medora (3 news-style cards)
+                Text trHdr = MakeText(searchResultsParent, "TrHdr", "TRENDING IN MEDORA", 12, new Color(0.38f, 0.45f, 0.55f, 1f), TextAnchor.MiddleLeft, true);
+                LayoutElement trhLe = trHdr.gameObject.AddComponent<LayoutElement>();
+                trhLe.minHeight = 22f; trhLe.preferredHeight = 22f; trhLe.flexibleHeight = 0f;
+                GameObject trRow = new GameObject("TrendingRow");
+                trRow.transform.SetParent(searchResultsParent, false);
+                trRow.AddComponent<RectTransform>();
+                LayoutElement trLe = trRow.AddComponent<LayoutElement>();
+                trLe.minHeight = 74f; trLe.preferredHeight = 76f; trLe.flexibleHeight = 0f;
+                HorizontalLayoutGroup trLay = trRow.AddComponent<HorizontalLayoutGroup>();
+                trLay.spacing = 12; trLay.childControlWidth = true; trLay.childForceExpandWidth = true; trLay.childControlHeight = true; trLay.childForceExpandHeight = true;
+                string[,] trending =
+                {
+                    { "1", "VitaPulse passes 2 million downloads", "vitapulse" },
+                    { "2", "Doctors: \"Check who wrote that health tip\"", "health europa vitapulse directory" },
+                    { "3", "Flu season starts early this year", "vitapulse official faq" }
+                };
+                for (int t = 0; t < 3; t++)
+                {
+                    string q = trending[t, 2];
+                    RectTransform tc = MakePanel(trRow.transform, "Trend_" + t, new Color(0.97f, 0.98f, 1f, 1f), true, true);
+                    Outline tcOl = tc.gameObject.AddComponent<Outline>();
+                    tcOl.effectColor = new Color(0.86f, 0.89f, 0.94f, 1f); tcOl.effectDistance = new Vector2(1f, -1f);
+                    Button tb = tc.gameObject.AddComponent<Button>();
+                    tb.targetGraphic = tc.GetComponent<Image>();
+                    tb.onClick.AddListener(() => RunSearch(q));
+                    tc.gameObject.AddComponent<UIHoverFX>().Configure(1.02f);
+                    Text num = MakeText(tc, "Num", trending[t, 0], 26, new Color(0.15f, 0.39f, 0.92f), TextAnchor.MiddleCenter, true);
+                    RectTransform nRt = num.GetComponent<RectTransform>();
+                    nRt.anchorMin = new Vector2(0f, 0f); nRt.anchorMax = new Vector2(0f, 1f); nRt.pivot = new Vector2(0f, 0.5f);
+                    nRt.sizeDelta = new Vector2(48f, 0f); nRt.anchoredPosition = new Vector2(6f, 0f);
+                    Text head = MakeText(tc, "Head", trending[t, 1], 15, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
+                    RectTransform hRt = head.GetComponent<RectTransform>();
+                    hRt.anchorMin = Vector2.zero; hRt.anchorMax = Vector2.one;
+                    hRt.offsetMin = new Vector2(58f, 6f); hRt.offsetMax = new Vector2(-12f, -6f);
+                }
+
+                Text sdHdr = MakeText(searchResultsParent, "SdHdr", "QUICK ACCESS", 12, new Color(0.38f, 0.45f, 0.55f, 1f), TextAnchor.MiddleLeft, true);
                 LayoutElement sdhLe = sdHdr.gameObject.AddComponent<LayoutElement>();
-                sdhLe.minHeight = 24f; sdhLe.preferredHeight = 24f; sdhLe.flexibleHeight = 0f;
+                sdhLe.minHeight = 22f; sdhLe.preferredHeight = 22f; sdhLe.flexibleHeight = 0f;
 
                 GameObject gridGo = new GameObject("SpeedDialGrid");
                 gridGo.transform.SetParent(searchResultsParent, false);
@@ -600,7 +746,7 @@ namespace HealthFiles
             rhrLe.minHeight = 32f; rhrLe.preferredHeight = 32f; rhrLe.flexibleHeight = 0f;
             HorizontalLayoutGroup rhrLay = resHdrRow.AddComponent<HorizontalLayoutGroup>();
             rhrLay.spacing = 12; rhrLay.childControlWidth = true; rhrLay.childForceExpandWidth = false; rhrLay.childControlHeight = true;
-            Text rCountTxt = MakeText(resHdrRow.transform, "RCount", $"About {results.Count} verified & external results for <b>\"{lastSearchQuery}\"</b>", 13, new Color(0.36f, 0.42f, 0.52f, 1f), TextAnchor.MiddleLeft, false);
+            Text rCountTxt = MakeText(resHdrRow.transform, "RCount", $"About {results.Count} results for <b>\"{lastSearchQuery}\"</b>", 13, new Color(0.36f, 0.42f, 0.52f, 1f), TextAnchor.MiddleLeft, false);
             rCountTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             Button clearBtn = MakeButton(resHdrRow.transform, "ClearSearchBtn", "←  Back to Home", new Color(0.88f, 0.91f, 0.96f, 1f), Case01Palette.WebInk, 12, GoHome);
             LayoutElement cbLe = clearBtn.gameObject.AddComponent<LayoutElement>();
@@ -611,39 +757,61 @@ namespace HealthFiles
                 SearchResultDef captured = res;
                 bool isQuarantined = res.isTyposquatDecoy && flaggedTyposquatUrls.Contains(res.displayUrl);
 
-                Color cardBg = isQuarantined ? new Color(0.90f, 0.96f, 0.93f, 1f) : Case01Palette.WebWhite;
+                Color cardBg = isQuarantined ? new Color(0.93f, 0.98f, 0.95f, 1f) : Color.white;
                 RectTransform card = MakePanel(searchResultsParent, "ResCard", cardBg, true, true);
                 LayoutElement cardLe = card.gameObject.AddComponent<LayoutElement>();
-                cardLe.minHeight = 104f; cardLe.preferredHeight = 106f; cardLe.flexibleHeight = 0f;
-                Outline ol = card.gameObject.AddComponent<Outline>();
-                ol.effectColor = isQuarantined
-                    ? Case01Palette.VerifiedPine
-                    : (res.isSponsored ? new Color(0.92f, 0.72f, 0.25f, 0.9f) : new Color(0.82f, 0.86f, 0.92f, 1f));
-                ol.effectDistance = new Vector2(1.2f, -1.2f);
+                cardLe.minHeight = res.isSponsored ? 120f : 108f; cardLe.preferredHeight = res.isSponsored ? 122f : 110f; cardLe.flexibleHeight = 0f;
+                if (isQuarantined || res.isSponsored)
+                {
+                    Outline ol = card.gameObject.AddComponent<Outline>();
+                    ol.effectColor = isQuarantined ? Case01Palette.VerifiedPine : new Color(0.92f, 0.82f, 0.55f, 0.9f);
+                    ol.effectDistance = new Vector2(1f, -1f);
+                }
 
                 Button btn = card.gameObject.AddComponent<Button>();
                 btn.targetGraphic = card.GetComponent<Image>();
                 btn.onClick.AddListener(() => OnSearchResultClicked(captured));
-                if (!isQuarantined) card.gameObject.AddComponent<UIHoverFX>().Configure(1.01f);
+                if (!isQuarantined) card.gameObject.AddComponent<UIHoverFX>().Configure(1.01f, card.GetComponent<Image>(), new Color(0.97f, 0.98f, 1f, 1f));
 
                 VerticalLayoutGroup v = card.gameObject.AddComponent<VerticalLayoutGroup>();
-                v.padding = new RectOffset(18, 18, 10, 8); v.spacing = 4;
+                v.padding = new RectOffset(14, 18, 8, 8); v.spacing = 3;
                 v.childControlWidth = true; v.childForceExpandWidth = true;
                 v.childControlHeight = false; v.childForceExpandHeight = false;
 
-                string tag = isQuarantined
-                    ? "<color=#047857><b>[QUARANTINED BY DHIO]</b></color>  "
-                    : (res.isSponsored ? "<color=#B45309><b>[SPONSORED AD]</b></color>  " : "");
-                string whoisHint = hasWhois ? $"   <color=#2563EB>[WHOIS: {res.whoisAge}]</color>" : "";
-                Text urlTxt = MakeText(card, "Url", $"{tag}<color=#047857>{res.displayUrl}</color>{whoisHint}", 14, Case01Palette.WebMuted, TextAnchor.MiddleLeft, false);
-                if (monoFont != null) urlTxt.font = monoFont;
-                urlTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 20f);
+                if (res.isSponsored || isQuarantined)
+                {
+                    Text adTag = MakeText(card, "AdTag", isQuarantined ? "<color=#047857><b>Reported as fake</b></color>" : "<b>Sponsored</b>", 13, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
+                    adTag.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 16f);
+                }
 
-                Text titleTxt = MakeText(card, "Title", isQuarantined ? $"<i>{res.title} (Blocked)</i>" : res.title, 19, isQuarantined ? Case01Palette.WebMuted : new Color(0.11f, 0.30f, 0.78f, 1f), TextAnchor.MiddleLeft, true);
-                titleTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 28f);
+                // Site line: favicon + site name + breadcrumb
+                string host = HostOf(res.displayUrl);
+                GameObject siteRow = new GameObject("SiteRow");
+                siteRow.transform.SetParent(card, false);
+                siteRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 34f);
+                HorizontalLayoutGroup srLay = siteRow.AddComponent<HorizontalLayoutGroup>();
+                srLay.spacing = 10; srLay.childControlWidth = true; srLay.childForceExpandWidth = false;
+                srLay.childControlHeight = true; srLay.childForceExpandHeight = false; srLay.childAlignment = TextAnchor.MiddleLeft;
+                MakeFavicon(siteRow.transform, host, 28f);
+                GameObject meta = new GameObject("Meta");
+                meta.transform.SetParent(siteRow.transform, false);
+                meta.AddComponent<RectTransform>();
+                meta.AddComponent<LayoutElement>().flexibleWidth = 1f;
+                VerticalLayoutGroup mLay = meta.AddComponent<VerticalLayoutGroup>();
+                mLay.spacing = 0; mLay.childControlWidth = true; mLay.childForceExpandWidth = true; mLay.childControlHeight = false; mLay.childForceExpandHeight = false;
+                string siteName = res.title != null && res.title.Contains(" — ") ? res.title.Substring(0, res.title.IndexOf(" — ")) : host;
+                Text nameTxt = MakeText(meta.transform, "SiteName", siteName, 13, new Color(0.13f, 0.15f, 0.18f, 1f), TextAnchor.MiddleLeft, false);
+                nameTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 16f);
+                string whoisHint = hasWhois ? $"   <color=#2563EB>(site age: {res.whoisAge})</color>" : "";
+                Text urlTxt = MakeText(meta.transform, "Url", $"{BreadcrumbOf(res.displayUrl)}{whoisHint}", 12, new Color(0.30f, 0.36f, 0.42f, 1f), TextAnchor.MiddleLeft, false);
+                urlTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 16f);
 
-                Text snipTxt = MakeText(card, "Snip", isQuarantined ? res.typosquatExplanation : res.snippet, 14, new Color(0.28f, 0.34f, 0.42f, 1f), TextAnchor.UpperLeft, false);
-                snipTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 34f);
+                string shownTitle = res.title != null && res.title.Contains(" — ") ? res.title.Substring(res.title.IndexOf(" — ") + 3) : res.title;
+                Text titleTxt = MakeText(card, "Title", isQuarantined ? $"<i>{shownTitle}</i>" : shownTitle, 19, isQuarantined ? Case01Palette.WebMuted : new Color(0.10f, 0.05f, 0.67f, 1f), TextAnchor.MiddleLeft, false);
+                titleTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
+
+                Text snipTxt = MakeText(card, "Snip", isQuarantined ? res.typosquatExplanation : res.snippet, 14, new Color(0.30f, 0.33f, 0.37f, 1f), TextAnchor.UpperLeft, false);
+                snipTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
             }
 
             if (searchResultsScrollRect != null)
@@ -657,23 +825,22 @@ namespace HealthFiles
         {
             SoundManager.Instance?.Play("ui_click", 0.45f);
             var sm = Case01ShiftManager.Instance;
-            bool preShift = (MissionManager.Instance != null && MissionManager.Instance.CurrentState < MissionState.Alex_InspectBlogAndPolicy)
-                            || (sm != null && sm.Phase == ShiftPhase.LockedPreShift);
+            bool preShift = IsPreShift(sm);
 
             if (res.isTyposquatDecoy)
             {
                 if (flaggedTyposquatUrls.Contains(res.displayUrl))
                 {
                     Case01DesktopOS.Instance?.ShowOSToast(
-                        "TYPOSQUAT ALREADY BLOCKED",
-                        $"{res.displayUrl} is already quarantined in the DHIO blocklist.",
+                        "ALREADY REPORTED",
+                        $"{HostOf(res.displayUrl)} is already on the block list.",
                         false,
                         null);
                     return;
                 }
                 activeDecoyResult = res;
                 NavigateTo(BrowserViewMode.TyposquatDecoy);
-                if (!preShift) Case01ThreatController.Instance?.SpawnTyposquatPopup();
+                if (!preShift && (sm == null || !sm.IsTrainingMode)) Case01ThreatController.Instance?.SpawnTyposquatPopup();
                 return;
             }
 
@@ -693,7 +860,7 @@ namespace HealthFiles
                 }
                 else
                 {
-                    AuditFileDef refFile = Case01AuditData.Files[res.targetFileIndex];
+                    AuditFileDef refFile = Case01AuditData.ActiveFiles[Mathf.Clamp(res.targetFileIndex, 0, Case01AuditData.ActiveFiles.Length - 1)];
                     Case01DesktopOS.Instance?.ShowOSToast(
                         refFile.siteHeader,
                         $"Official reference ({refFile.domainDisplay}) is already available in your Reference Binder. Open the active ticket site ({sm.CurrentFile.domainDisplay}) to audit!",
@@ -717,9 +884,12 @@ namespace HealthFiles
             cachedSearchSignature = "";
             Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
             Case01ShiftManager.Instance?.RecordTyposquatCaught();
-            Case01DesktopApps.Instance?.AppendCaseNote($"TYPOSQUAT FLAGGED: {activeDecoyResult.displayUrl} — {activeDecoyResult.typosquatExplanation}");
-            Case01DesktopApps.Instance?.PushCustomChatLine($"<color=#67E8F9><b>[IT · Marco]:</b></color> Great eye! Flagged lookalike <b>{activeDecoyResult.displayUrl}</b> to the DHIO blocklist (+5 Nav DHLI).");
-            Case01DesktopOS.Instance?.ShowOSToast("TYPOSQUAT QUARANTINED", $"{activeDecoyResult.typosquatExplanation} (+5 Navigation DHLI)", false, null);
+            string tell = activeDecoyResult.funnyTemplate >= 0
+                ? Case01FunnyDecoys.Get(activeDecoyResult.funnyTemplate).tell
+                : activeDecoyResult.typosquatExplanation;
+            Case01DesktopApps.Instance?.AppendCaseNote($"Reported fake site: {activeDecoyResult.displayUrl}. {tell}");
+            Case01DesktopApps.Instance?.PushCustomChatLine($"<color=#67E8F9><b>[IT · Marco]:</b></color> Nice catch. <b>{HostOf(activeDecoyResult.displayUrl)}</b> is on the block list now.");
+            Case01DesktopOS.Instance?.ShowOSToast("+1 BONUS  ·  FAKE SITE REPORTED", tell, false, null);
             activeDecoyResult = null;
             if (sslPopoverObj != null) sslPopoverObj.SetActive(false);
             NavigateTo(BrowserViewMode.SearchHome, recordHistory: false);
@@ -797,7 +967,7 @@ namespace HealthFiles
                 selectedRefEntry = null;
                 sslPopoverObj.SetActive(false);
                 SelectRefTab(RefTab.Rulebook);
-                SetStatusLine("SSL discrepancy selected! Now click RULE #4 (TLS/SSL) or TLS/SSL CERT LOG in the right Binder!", Case01Palette.HighlightGold);
+                SetStatusLine("Certificate problem selected. Now click Rule 4 or Certificates in the Binder.", Case01Palette.HighlightGold);
                 RefreshAuditWorkspace();
             }
         }
@@ -810,8 +980,8 @@ namespace HealthFiles
             SoundManager.Instance?.Play("ui_click", 0.45f);
             SetStatusLine(
                 inspectMode
-                    ? "INSPECT LENS ON: All checkable claims highlighted — pair any webpage claim with a Binder doc!"
-                    : "Inspect Lens off. Click any webpage claim & Binder record anytime to verify (✓) or flag (✕)!",
+                    ? "Lens on: every claim you can check is highlighted."
+                    : "Lens off.",
                 inspectMode ? Case01Palette.HighlightGold : Case01Palette.TextLight);
             RefreshAuditWorkspace();
         }
@@ -824,7 +994,7 @@ namespace HealthFiles
             if (!sm.IsShiftRunning)
             {
                 SoundManager.Instance?.Play("ui_click", 0.35f);
-                SetStatusLine("Answer Alex's phone call & inspect Drawer B-02 first to unlock the Day 1 Audit!", Case01Palette.HighlightGold);
+                SetStatusLine("Answer Alex's call and read his letter first.", Case01Palette.HighlightGold);
                 return;
             }
             AuditFileDef file = sm.CurrentFile;
@@ -835,6 +1005,9 @@ namespace HealthFiles
             bool alreadyVerified = sm.HasVerifiedField(file.index, idx);
             if (alreadyCaught || alreadyVerified)
             {
+                selectedLeftFieldIdx = -1;
+                selectedRefEntry = null;
+                RefreshAuditWorkspace();
                 SoundManager.Instance?.Play("ui_click", 0.3f);
                 string proof = sm.GetFieldProofLabel(file.index, idx);
                 string kind = alreadyCaught ? "CONTRADICTION LOGGED" : "CLAIM ALREADY VERIFIED";
@@ -844,7 +1017,7 @@ namespace HealthFiles
                     string.IsNullOrEmpty(f.diffNote)
                         ? (string.IsNullOrEmpty(proof) ? f.value : $"Resolved against {proof}")
                         : f.diffNote);
-                SetStatusLine($"{kind} — inspect another claim or stamp your verdict!", alreadyCaught ? new Color(1f, 0.62f, 0.60f) : new Color(0.55f, 0.95f, 0.72f));
+                SetStatusLine($"Already done. Check another claim or stamp a verdict.", alreadyCaught ? new Color(1f, 0.62f, 0.60f) : new Color(0.55f, 0.95f, 0.72f));
                 return;
             }
 
@@ -860,11 +1033,11 @@ namespace HealthFiles
             SoundManager.Instance?.Play("ui_click", 0.42f);
             if (selectedLeftFieldIdx >= 0)
             {
-                SetStatusLine($"Selected [{f.badge}] — now click the matching record in the RIGHT Binder to verify (✓) or refute (✕)!", Case01Palette.HighlightGold);
+                SetStatusLine($"{f.badge} selected. Now pick a record in the Binder.", Case01Palette.HighlightGold);
             }
             else
             {
-                SetStatusLine("Selection cleared. Click any claim or Binder record to compare, or stamp your verdict!", Case01Palette.TextLight);
+                SetStatusLine("Selection cleared.", Case01Palette.TextLight);
             }
             RefreshAuditWorkspace();
         }
@@ -877,7 +1050,7 @@ namespace HealthFiles
             if (!sm.IsShiftRunning)
             {
                 SoundManager.Instance?.Play("ui_click", 0.35f);
-                SetStatusLine("Answer Alex's phone call & inspect Drawer B-02 first to unlock the Day 1 Audit!", Case01Palette.HighlightGold);
+                SetStatusLine("Answer Alex's call and read his letter first.", Case01Palette.HighlightGold);
                 return;
             }
             if (visibleIdx < 0 || visibleIdx >= visibleRefEntries.Count) return;
@@ -897,11 +1070,11 @@ namespace HealthFiles
             SoundManager.Instance?.Play("ui_click", 0.42f);
             if (selectedRefEntry != null)
             {
-                SetStatusLine($"Selected [{refEntry.badge}] — now click a claim on the LEFT webpage to cross-check!", Case01Palette.HighlightGold);
+                SetStatusLine($"{refEntry.badge} selected. Now pick a claim on the website.", Case01Palette.HighlightGold);
             }
             else
             {
-                SetStatusLine("Binder selection cleared. Pair any claim with an official record, or stamp your verdict!", Case01Palette.TextLight);
+                SetStatusLine("Selection cleared.", Case01Palette.TextLight);
             }
             RefreshAuditWorkspace();
         }
@@ -915,7 +1088,27 @@ namespace HealthFiles
             return null;
         }
 
-        private enum DiffOutcome { Verified, Contradiction, Neutral }
+        private enum DiffOutcome { Verified, Contradiction, Neutral, Ad }
+        private Text decoyTrapBtnLabel;
+        private bool lastSupWait;
+
+        /// <summary>True when the discrepancy is a hidden ad / miracle cure (matched by the "Is it an ad?" rule). Shown in yellow.</summary>
+        public static bool IsAdDiscrepancy(int discrepancyId)
+        {
+            if (discrepancyId < 0) return false;
+            foreach (RefEntryDef r in Case01AuditData.ActiveReferenceEntries)
+            {
+                if (r.badge != null && r.badge.Contains("AN AD") && Array.IndexOf(r.matchingDiscrepancyIds, discrepancyId) >= 0) return true;
+            }
+            return false;
+        }
+
+        private void OnDisable()
+        {
+            // Closing/minimizing the workstation never leaves a half-made pairing behind
+            selectedLeftFieldIdx = -1;
+            selectedRefEntry = null;
+        }
 
         private void ResolveCrossCheck(int leftIdx, RefEntryDef refEntry, RectTransform leftRt, RectTransform refRt)
         {
@@ -934,7 +1127,8 @@ namespace HealthFiles
                 bool matched = Array.IndexOf(refEntry.matchingDiscrepancyIds, leftField.discrepancyId) >= 0;
                 if (matched)
                 {
-                    ShowConnectorThreadBetween(leftRt, refRt, Case01Palette.MalwareRed);
+                    bool isAd = IsAdDiscrepancy(leftField.discrepancyId);
+                    ShowConnectorThreadBetween(leftRt, refRt, isAd ? new Color(0.98f, 0.74f, 0.14f, 1f) : Case01Palette.MalwareRed);
                     sm.RecordDiscrepancyMatched(leftField.discrepancyId, file.index, leftIdx, refEntry.badge);
                     StartCoroutine(Case01Palette.ScalePop(leftRt, 1.05f, 1f, 0.24f, Case01Palette.OutBack));
                     Case01DesktopApps.Instance?.AppendCaseNote($"{file.code}: ✕ CONTRADICTION [{leftField.badge}] vs {refEntry.badge}.");
@@ -942,21 +1136,22 @@ namespace HealthFiles
                     string note = !string.IsNullOrEmpty(leftField.diffNote)
                         ? leftField.diffNote
                         : $"Webpage [{leftField.badge}] contradicts official record {refEntry.badge}.";
-                    ShowDiffSpotlight(DiffOutcome.Contradiction, $"✕ CONTRADICTION EXPOSED  •  vs. {refEntry.badge}", note);
+                    if (isAd) ShowDiffSpotlight(DiffOutcome.Ad, $"$ HIDDEN AD FOUND  •  {refEntry.badge}", note);
+                    else ShowDiffSpotlight(DiffOutcome.Contradiction, $"✕ CONTRADICTION FOUND  •  {refEntry.badge}", note);
 
                     int caughtReq = sm.CountMatchedForCurrentFile();
                     int req = file.requiredDiscrepancyIds.Length;
                     if (sm.IsFullAuditReadyForCurrentFile())
                     {
-                        SetStatusLine("★ FULL AUDIT READY (+2 DHLI BONUS)! Slam your verdict stamp below!", Case01Palette.HighlightGold);
+                        SetStatusLine("Everything checked. Stamp your verdict.", Case01Palette.HighlightGold);
                     }
                     else if (caughtReq >= req)
                     {
-                        SetStatusLine($"ALL {req} KEY CONTRADICTIONS EXPOSED! Check remaining claims for +2 bonus or stamp now!", new Color(0.55f, 0.95f, 0.72f));
+                        SetStatusLine($"All {req} problems found. Check the rest for a bonus, or stamp now.", new Color(0.55f, 0.95f, 0.72f));
                     }
                     else
                     {
-                        SetStatusLine($"CONTRADICTION LOGGED ({caughtReq}/{req} key) — inspect the next claim!", new Color(1f, 0.66f, 0.62f));
+                        SetStatusLine($"Problem found ({caughtReq}/{req}). Keep going.", new Color(1f, 0.66f, 0.62f));
                     }
                     RefreshAuditWorkspace();
                     return;
@@ -967,9 +1162,9 @@ namespace HealthFiles
                 StartCoroutine(Case01Palette.ShakeRect(leftRt, 5f, 0.16f));
                 ShowDiffSpotlight(
                     DiffOutcome.Neutral,
-                    $"○ NO DIRECT CONTRADICTION  •  [{leftField.badge}] vs. {refEntry.badge}",
+                    $"○ NO MATCH  •  {leftField.badge} vs. {refEntry.badge}",
                     string.IsNullOrEmpty(leftField.hintOnWrong) ? "Try comparing this claim against a different Binder tab (Keys 1 · 2 · 3)." : leftField.hintOnWrong);
-                SetStatusLine($"No match with {refEntry.badge} — {leftField.hintOnWrong}", new Color(1f, 0.78f, 0.45f));
+                SetStatusLine($"No match. {leftField.hintOnWrong}", new Color(1f, 0.78f, 0.45f));
                 RefreshAuditWorkspace();
                 return;
             }
@@ -988,17 +1183,17 @@ namespace HealthFiles
                     string note = !string.IsNullOrEmpty(leftField.diffNote)
                         ? leftField.diffNote
                         : $"Webpage [{leftField.badge}] confirmed consistent with {refEntry.badge}.";
-                    ShowDiffSpotlight(DiffOutcome.Verified, $"✓ CLAIM VERIFIED  •  Confirmed by {refEntry.badge}", note);
+                    ShowDiffSpotlight(DiffOutcome.Verified, $"✓ VERIFIED  •  {refEntry.badge}", note);
 
                     int checkedNow = sm.CountCheckedForCurrentFile();
                     int checkable = sm.CountCheckableForCurrentFile();
                     if (sm.IsFullAuditReadyForCurrentFile())
                     {
-                        SetStatusLine("★ ALL CLAIMS AUDITED (+2 FULL AUDIT BONUS READY)! Slam your verdict stamp!", Case01Palette.HighlightGold);
+                        SetStatusLine("Everything checked. Stamp your verdict.", Case01Palette.HighlightGold);
                     }
                     else
                     {
-                        SetStatusLine($"CLAIM VERIFIED ✓ ({checkedNow}/{checkable} checked) — keep checking for +2 bonus or stamp verdict!", new Color(0.55f, 0.95f, 0.72f));
+                        SetStatusLine($"Verified ({checkedNow}/{checkable} checked).", new Color(0.55f, 0.95f, 0.72f));
                     }
                     RefreshAuditWorkspace();
                     return;
@@ -1008,9 +1203,9 @@ namespace HealthFiles
                 StartCoroutine(Case01Palette.ShakeRect(leftRt, 4f, 0.14f));
                 ShowDiffSpotlight(
                     DiffOutcome.Neutral,
-                    $"○ UNRELATED RECORD  •  [{leftField.badge}] vs. {refEntry.badge}",
+                    $"○ NO MATCH  •  {leftField.badge} vs. {refEntry.badge}",
                     string.IsNullOrEmpty(leftField.hintOnWrong) ? "This record covers a different topic — try another tab in the Binder!" : leftField.hintOnWrong);
-                SetStatusLine($"Unrelated pair — {leftField.hintOnWrong}", new Color(1f, 0.80f, 0.48f));
+                SetStatusLine($"Those don't go together. {leftField.hintOnWrong}", new Color(1f, 0.80f, 0.48f));
                 RefreshAuditWorkspace();
                 return;
             }
@@ -1033,7 +1228,7 @@ namespace HealthFiles
             if (!sm.IsCryptoKeyPlugged)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.6f);
-                SetStatusLine("HARDWARE AUTH MISSING: Re-insert DHIO Crypto Token into USB-1 on PC Tower!", new Color(1f, 0.55f, 0.45f));
+                SetStatusLine("Your ID key is unplugged. Plug it back in at the back of the PC tower to stamp.", new Color(1f, 0.55f, 0.45f));
                 return;
             }
 
@@ -1058,6 +1253,12 @@ namespace HealthFiles
 
         private IEnumerator StampSlamAndAdvanceRoutine(AuditVerdict verdict, string feedback, int dhliAwarded, bool fullAuditBonus, int streak)
         {
+            // Keep the streak badge in step with the reward text right away
+            if (streakPillObj != null && streakPillText != null)
+            {
+                streakPillObj.SetActive(streak >= 2);
+                if (streak >= 2) streakPillText.text = $"★ {streak}x STREAK";
+            }
             SetStampVisual(verdict);
             SetStatusLine(feedback, new Color(0.55f, 0.95f, 0.72f));
             HideConnectorThread();
@@ -1071,11 +1272,11 @@ namespace HealthFiles
                 yield return Case01Palette.ScalePop(stampOverlayRect, 1.95f, 1f, 0.22f, Case01Palette.OutBack);
             }
 
-            if (stampRewardObj != null && stampRewardRect != null && stampRewardText != null)
+            if (stampRewardObj != null && stampRewardRect != null && stampRewardText != null && !Case01ShiftManager.IsTrainingActive)
             {
-                string bonusStr = fullAuditBonus ? "   •   ★ FULL AUDIT BONUS!" : "";
-                string streakStr = streak >= 2 ? $"   •   ★ {streak}x STREAK" : "";
-                stampRewardText.text = $"+{dhliAwarded} RELIABILITY DHLI{bonusStr}{streakStr}";
+                string bonusStr = fullAuditBonus ? "  •  ★ ALL CHECKED +1 BONUS" : "";
+                string streakStr = streak >= 2 ? $"  •  {streak}x STREAK" : "";
+                stampRewardText.text = $"+{dhliAwarded} DHLI{bonusStr}{streakStr}";
                 stampRewardObj.SetActive(true);
                 yield return Case01Palette.ScalePop(stampRewardRect, 0.72f, 1f, 0.20f, Case01Palette.OutBack);
             }
@@ -1143,11 +1344,17 @@ namespace HealthFiles
                 border = new Color(0.95f, 0.30f, 0.32f, 1f);
                 titleCol = new Color(1f, 0.72f, 0.70f, 1f);
             }
+            else if (outcome == DiffOutcome.Ad)
+            {
+                bg = new Color(0.26f, 0.19f, 0.04f, 0.97f);
+                border = new Color(0.98f, 0.76f, 0.18f, 1f);
+                titleCol = new Color(1f, 0.88f, 0.48f, 1f);
+            }
             else
             {
-                bg = new Color(0.18f, 0.16f, 0.10f, 0.96f);
-                border = new Color(0.92f, 0.72f, 0.26f, 1f);
-                titleCol = Case01Palette.HighlightGold;
+                bg = new Color(0.14f, 0.17f, 0.22f, 0.96f);
+                border = new Color(0.55f, 0.62f, 0.72f, 1f);
+                titleCol = new Color(0.82f, 0.86f, 0.92f, 1f);
             }
 
             if (diffSpotlightBg != null) diffSpotlightBg.color = bg;
@@ -1253,8 +1460,7 @@ namespace HealthFiles
             if (isAdvancingFile) return;
 
             var sm = Case01ShiftManager.Instance;
-            bool preShift = (MissionManager.Instance != null && MissionManager.Instance.CurrentState < MissionState.Alex_InspectBlogAndPolicy)
-                            || (sm != null && sm.Phase == ShiftPhase.LockedPreShift);
+            bool preShift = IsPreShift(sm);
             bool lanOn = sm == null || sm.IsLanConnected;
 
             RefreshChromeAndUrl(sm, lanOn);
@@ -1285,9 +1491,11 @@ namespace HealthFiles
                     else
                     {
                         AuditFileDef f = sm.CurrentFile;
-                        searchTicketPromptText.text =
-                            $"<b>ACTIVE AUDIT TICKET ({f.code}  •  WAVE {sm.CurrentWave}/3):</b>  " +
-                            $"Find <color=#1D4ED8><b>\"{f.searchQueryHint}\"</b></color> on HealthFind — watch closely for lookalike URLs!";
+                        searchTicketPromptText.text = sm.IsTrainingMode
+                            ? $"<b>PRACTICE TICKET ({sm.CurrentFileIndex + 1} of {Day0TrainingData.Files.Length}):</b>  " +
+                              $"Find <color=#1D4ED8><b>\"{f.searchQueryHint}\"</b></color> on HealthFind."
+                            : $"<b>TICKET {sm.CurrentFileIndex + 1} of 9  ·  BATCH {sm.CurrentWave}:</b>  " +
+                              $"Find <color=#1D4ED8><b>\"{f.searchQueryHint}\"</b></color> on HealthFind.";
                     }
                 }
                 RefreshAutocomplete(searchInputField != null ? searchInputField.text : "");
@@ -1352,6 +1560,18 @@ namespace HealthFiles
                     footerTxt = "© 2026 Web Archive Preview  •  DHIO Read-Only Sandbox";
                 }
 
+                Case01FunnyDecoys.Template funny = default;
+                bool isFunny = isDecoy && activeDecoyResult.funnyTemplate >= 0;
+                if (isFunny)
+                {
+                    funny = Case01FunnyDecoys.Get(activeDecoyResult.funnyTemplate);
+                    navCol = funny.navColor; heroCol = funny.heroColor;
+                    brandName = funny.brand; navLinks = funny.navLinks; catTag = funny.category;
+                    sideTitle = funny.sideTitle; sideBody = funny.sideBody; footerTxt = funny.footer;
+                }
+                if (decoyTrapBtnLabel == null && decoyTrapRowObj != null) decoyTrapBtnLabel = decoyTrapRowObj.GetComponentInChildren<Text>(true);
+                if (decoyTrapBtnLabel != null) decoyTrapBtnLabel.text = isFunny ? funny.cta : "Verify Account & Download Patch (.exe)";
+
                 if (decoyNavbarBg != null) decoyNavbarBg.color = navCol;
                 if (decoyHeroBg != null) decoyHeroBg.color = heroCol;
                 if (decoyUrlBadgeText != null) decoyUrlBadgeText.text = brandName;
@@ -1364,24 +1584,29 @@ namespace HealthFiles
                 if (decoySandboxLabelText != null)
                 {
                     decoySandboxLabelText.text = isDecoy
-                        ? "<b>DHIO SANDBOX INSPECTOR:</b>  Spot a lookalike URL or bad SSL padlock?"
-                        : $"<b>DHIO BROWSER PREVIEW:</b>  Viewing <color=#67E8F9>{activeDecoyResult.displayUrl}</color>";
+                        ? "<b>Something feels off?</b>  Report fake sites for bonus points."
+                        : $"<b>Preview:</b>  <color=#67E8F9>{activeDecoyResult.displayUrl}</color>";
                 }
 
-                if (isDecoy)
+                if (isFunny)
+                {
+                    decoyHeadlineText.text = funny.headline;
+                    decoyBodyText.text = funny.body;
+                }
+                else if (isDecoy)
                 {
                     decoyHeadlineText.text = activeDecoyResult.decoyHeadline;
                     decoyBodyText.text =
                         $"{activeDecoyResult.decoyBody}\n\n" +
                         "<b>Recommended Action:</b>\n" +
                         "•  Click the verification button below to apply the immediate account patch.\n" +
-                        "•  Keep this browser window open until the download completes.\n\n" +
-                        "<color=#64748B><i>DHIO Sandbox Tip: Inspect the URL spelling & Padlock icon above before interacting with unknown downloads.</i></color>";
+                        "•  Keep this browser window open until the download completes.";
                 }
                 else
                 {
-                    AuditFileDef previewFile = (activeDecoyResult.targetFileIndex >= 0 && activeDecoyResult.targetFileIndex < Case01AuditData.Files.Length)
-                        ? Case01AuditData.Files[activeDecoyResult.targetFileIndex]
+                    AuditFileDef[] previewSet = Case01AuditData.ActiveFiles;
+                    AuditFileDef previewFile = (activeDecoyResult.targetFileIndex >= 0 && activeDecoyResult.targetFileIndex < previewSet.Length)
+                        ? previewSet[activeDecoyResult.targetFileIndex]
                         : null;
                     decoyHeadlineText.text = previewFile != null ? previewFile.heroHeadline : activeDecoyResult.title;
                     if (previewFile != null)
@@ -1414,14 +1639,18 @@ namespace HealthFiles
             bool supWait = sm.HasPendingSupervisorCall;
             if (supervisorWaitOverlay != null)
             {
+                // Big centered incoming-call card (like Alex's call), not a corner notification
                 supervisorWaitOverlay.SetActive(supWait);
                 if (supWait && supervisorWaitText != null)
                 {
-                    supervisorWaitText.text = sm.Phase == ShiftPhase.WaitingSupervisorCall1
-                        ? "<b>DIR. ELENA FERRETTI CALLING — WAVE 1 COMPLETE</b>\nRules #3 & #4 (Hidden Ads + SSL/Typosquat Check) unlocked on your Desk Phone."
-                        : "<b>DIR. ELENA FERRETTI CALLING — WAVE 2 COMPLETE</b>\nAlex Moretti's blog just went viral. Answer your Desk Phone for Wave 3!";
+                    int batchDone = sm.Phase == ShiftPhase.WaitingSupervisorCall1 ? 1 : 2;
+                    supervisorWaitText.text =
+                        "<size=19><b>Director Ferretti is calling</b></size>\n" +
+                        $"Batch {batchDone} is done. That's my desk phone, I should answer it before the next websites.";
                 }
+                if (supWait && !lastSupWait) supervisorWaitOverlay.transform.SetAsLastSibling();
             }
+            lastSupWait = supWait;
 
             bool failed = sm.Phase == ShiftPhase.ShiftFailed;
             if (shiftFailedOverlay != null)
@@ -1431,14 +1660,14 @@ namespace HealthFiles
                 {
                     shiftFailedReasonText.text = sm.FailReason;
                     shiftFailedStatsText.text =
-                        $"Wave Reached: <b>{sm.CurrentWave}/3</b>   •   Files Cleared: <b>{sm.FilesAuditedCount}/9</b>   •   Typosquats Caught: <b>{sm.TyposquatsCaughtCount}</b>";
-                    retryWaveBtnText.text = $"Retry Wave {sm.CurrentWave} Checkpoint";
+                        $"Batch {sm.CurrentWave} of 3   ·   Websites done: {sm.FilesAuditedCount}/9";
+                    retryWaveBtnText.text = $"Retry Batch {sm.CurrentWave}";
                 }
             }
 
             bool done = sm.Phase == ShiftPhase.ShiftCompleted ||
                         (MissionManager.Instance != null && MissionManager.Instance.CurrentState > MissionState.Alex_InspectBlogAndPolicy);
-            if (postAuditBanner != null) postAuditBanner.SetActive(done && !failed && !supWait);
+            if (postAuditBanner != null) postAuditBanner.SetActive(done && !failed && !supWait && !sm.IsTrainingMode);
 
             if (viewMode == BrowserViewMode.ActiveAuditSite)
             {
@@ -1454,9 +1683,17 @@ namespace HealthFiles
 
             if (tabSiteLabel != null)
             {
-                if (viewMode == BrowserViewMode.TyposquatDecoy && activeDecoyResult != null) tabSiteLabel.text = "External Site";
-                else if (sm != null && loadedCurrentAuditFile) tabSiteLabel.text = sm.CurrentFile.siteHeader;
-                else tabSiteLabel.text = "Active Site (Search First)";
+                if (viewMode == BrowserViewMode.TyposquatDecoy && activeDecoyResult != null)
+                {
+                    string h = HostOf(activeDecoyResult.displayUrl);
+                    tabSiteLabel.text = $"<color=#{ColorUtility.ToHtmlStringRGB(FaviconColor(h))}>●</color>  {h}";
+                }
+                else if (sm != null && loadedCurrentAuditFile)
+                {
+                    string h = HostOf(sm.CurrentFile.domainDisplay);
+                    tabSiteLabel.text = $"<color=#{ColorUtility.ToHtmlStringRGB(FaviconColor(h))}>●</color>  {sm.CurrentFile.siteHeader}";
+                }
+                else tabSiteLabel.text = "New Tab";
             }
 
             if (navBackBtn != null) navBackBtn.interactable = backStack.Count > 0;
@@ -1525,26 +1762,26 @@ namespace HealthFiles
                 newsTickerText.text = "LIVE  •  VitaPulse crosses 2.1M European downloads as leaked v1.0 privacy rumors circulate online";
                 newsHeadlineText.text = "VitaPulse Boom: Legitimate Wellness Tool or Outdated Leak Panic?";
                 newsBodyText.text =
-                    "•  Official VitaPulse FAQ lists Privacy Policy v4.2 (October 2026) and active EU Wellness status.\n" +
-                    "•  Self-styled 'whistleblowers' on free subdomains are citing a deprecated 2022 policy draft.\n" +
-                    "•  Use HealthFind Search to locate each flagged link and inspect it against DHIO rules before 18:00.";
+                    "The official VitaPulse FAQ shows policy v4.2 from October 2026.\n" +
+                    "Some anonymous blogs are quoting an old 2022 policy.\n" +
+                    "Search each ticket in HealthFind and check it against the Binder.";
             }
             else if (wave == 2)
             {
                 newsTickerText.text = "LIVE  •  Viral reel @DrMiracleHealth hits 4.2M views + typosquat mirrors proliferate";
                 newsHeadlineText.text = "Influencer Miracle Claims & Typosquat Clones Flood Health Feeds";
                 newsBodyText.text =
-                    "•  Sponsored reels without disclosure and offshore '.biz' clones with self-signed SSL certs are spreading adware.\n" +
-                    "•  Dir. Ferretti's Rules #3 & #4 are now active — click the URL Padlock to inspect TLS certificates!\n" +
-                    "•  Install Marco's signed Defender upgrades via pop-ups ONLY after verifying Ticket # and SHA in DHIO Chat.";
+                    "Hidden ads in reels and copycat download sites are spreading.\n" +
+                    "New rules: watch for hidden ads, and click the padlock to check certificates.\n" +
+                    "Only install Defender updates that match IT's email in DHIO Mail.";
             }
             else
             {
                 newsTickerText.text = "BREAKING  •  Anonymous blog 'TruthHealthWatch' goes viral alleging VitaPulse sells all medical records";
                 newsHeadlineText.text = "Viral Blog Sparks Mass Deletions — Final Wave 3 Audit Underway";
                 newsBodyText.text =
-                    "•  Check every cited Clinical Trial ID (Rule #5) and separate Sec. 4.2 sharing from record sales (Rule #6).\n" +
-                    "•  C2 Network-Locked trojans may require unplugging Ethernet behind your 3D PC Tower!";
+                    "Look up every study code, and remember: sharing data isn't the same as selling records.\n" +
+                    "If a virus locks your network, unplug the network cable at the back of the PC tower.";
             }
         }
 
@@ -1558,11 +1795,45 @@ namespace HealthFiles
             RefreshDossierStrip(sm, file);
 
             // 2. Style Left Webpage dynamically per webTemplate!
-            Color mastCol = GetTemplateColor(file.webTemplate);
+            string tplKey = string.IsNullOrEmpty(file.webTemplate) ? "portal" : file.webTemplate.ToLowerInvariant();
+            bool lightNav = tplKey == "portal" || tplKey == "social";
+            Color mastCol = lightNav ? Color.white : GetTemplateColor(file.webTemplate);
+            Color brandCol = lightNav ? GetTemplateColor(file.webTemplate) : Color.white;
+            string host = HostOf(file.domainDisplay);
             if (webMastheadBg != null) webMastheadBg.GetComponent<Image>().color = mastCol;
-            if (webMastheadIconText != null) webMastheadIconText.text = GetTemplateIcon(file.webTemplate);
-            if (webMastheadBrandText != null) webMastheadBrandText.text = $"{file.siteHeader}   <color=#CBD5E1>·  {file.domainDisplay}</color>";
-            if (webCategoryBadgeText != null) webCategoryBadgeText.text = $"{file.code}  ·  {file.categoryTag}";
+            if (webMastheadIconText != null)
+            {
+                webMastheadIconText.text = string.IsNullOrEmpty(host) ? "?" : host.Substring(0, 1).ToUpperInvariant();
+                webMastheadIconText.color = FaviconColor(host);
+            }
+            if (webMastheadBrandText != null)
+            {
+                webMastheadBrandText.text = file.siteHeader;
+                webMastheadBrandText.color = brandCol;
+            }
+            if (webCategoryBadgeText != null)
+            {
+                webCategoryBadgeText.text = tplKey == "blog" ? "Home     Posts     Archive     About"
+                    : tplKey == "social" ? "Feed     Explore     Reels     Profile"
+                    : tplKey == "forum" ? "Topics     Latest     Members     Rules"
+                    : tplKey == "brief" ? "Reports     Methods     Team     Contact"
+                    : "Home     Health     News     Contact";
+                webCategoryBadgeText.color = lightNav ? new Color(0.30f, 0.34f, 0.40f, 1f) : new Color(0.85f, 0.88f, 0.92f, 1f);
+                webCategoryBadgeText.fontStyle = FontStyle.Normal;
+            }
+            if (webHeroImage != null)
+            {
+                Texture2D heroTex = SiteHeroTexture(file);
+                webHeroImage.texture = heroTex;
+                webHeroImage.color = heroTex != null ? Color.white : new Color(0.88f, 0.90f, 0.93f, 1f);
+                if (webHeroImageFitter != null && heroTex != null) webHeroImageFitter.aspectRatio = (float)heroTex.width / Mathf.Max(1, heroTex.height);
+                if (webHeroImageHolder != null) webHeroImageHolder.SetActive(heroTex != null);
+            }
+            if (webBreadcrumbText != null)
+            {
+                string section = tplKey == "blog" ? "Posts" : tplKey == "social" ? "@" + host : tplKey == "forum" ? "Topics" : tplKey == "brief" ? "Reports" : "Health";
+                webBreadcrumbText.text = $"Home  ›  {section}";
+            }
 
             ApplyTemplateHeroStyle(file);
 
@@ -1661,10 +1932,30 @@ namespace HealthFiles
                 bool isCaught = f.discrepancyId >= 0 && sm.HasMatchedDiscrepancy(f.discrepancyId);
                 bool isVerified = sm.HasVerifiedField(file.index, i);
                 bool isSel = selectedLeftFieldIdx == i;
-                bool lensHighlight = (inspectMode || selectedRefEntry != null) && !isCaught && !isVerified && f.IsCheckable;
+                bool lensHighlight = inspectMode && !isCaught && !isVerified && f.IsCheckable;
+                bool isAdCatch = isCaught && IsAdDiscrepancy(f.discrepancyId);
                 string proofLabel = sm.GetFieldProofLabel(file.index, i);
 
-                if (isCaught)
+                if (isAdCatch)
+                {
+                    leftFieldBadges[i].text = "$ HIDDEN AD";
+                    leftFieldBadgeBgs[i].color = new Color(0.80f, 0.56f, 0.06f, 1f);
+                    leftFieldBgs[i].color = new Color(1f, 0.96f, 0.80f, 1f);
+                    if (leftFieldAccentBars[i] != null) leftFieldAccentBars[i].color = new Color(0.92f, 0.66f, 0.10f, 1f);
+                    if (leftFieldOutlines[i] != null) leftFieldOutlines[i].effectColor = new Color(0.90f, 0.66f, 0.12f, 0.95f);
+                    if (leftFieldStatusGlyphs[i] != null)
+                    {
+                        leftFieldStatusGlyphs[i].text = "$";
+                        leftFieldStatusGlyphs[i].color = new Color(0.80f, 0.56f, 0.06f, 1f);
+                    }
+                    if (leftFieldProofSublines[i] != null)
+                    {
+                        leftFieldProofSublines[i].gameObject.SetActive(true);
+                        leftFieldProofSublines[i].color = new Color(0.55f, 0.38f, 0.02f, 1f);
+                        leftFieldProofSublines[i].text = string.IsNullOrEmpty(proofLabel) ? "Hidden ad found" : $"Hidden ad found with <b>{proofLabel}</b>";
+                    }
+                }
+                else if (isCaught)
                 {
                     leftFieldBadges[i].text = "✕ CAUGHT";
                     leftFieldBadgeBgs[i].color = Case01Palette.AlertCrimson;
@@ -1708,21 +1999,22 @@ namespace HealthFiles
                 }
                 else if (isSel)
                 {
+                    Color selBlue = new Color(0.20f, 0.45f, 0.86f, 1f);
                     leftFieldBadges[i].text = f.badge;
-                    leftFieldBadgeBgs[i].color = Case01Palette.WarningOchre;
-                    leftFieldBgs[i].color = new Color(1f, 0.95f, 0.76f, 1f);
-                    if (leftFieldAccentBars[i] != null) leftFieldAccentBars[i].color = Case01Palette.WarningOchre;
-                    if (leftFieldOutlines[i] != null) leftFieldOutlines[i].effectColor = Case01Palette.WarningOchre;
+                    leftFieldBadgeBgs[i].color = selBlue;
+                    leftFieldBgs[i].color = new Color(0.91f, 0.95f, 1f, 1f);
+                    if (leftFieldAccentBars[i] != null) leftFieldAccentBars[i].color = selBlue;
+                    if (leftFieldOutlines[i] != null) leftFieldOutlines[i].effectColor = selBlue;
                     if (leftFieldStatusGlyphs[i] != null)
                     {
-                        leftFieldStatusGlyphs[i].text = "→";
-                        leftFieldStatusGlyphs[i].color = Case01Palette.WarningOchre;
+                        leftFieldStatusGlyphs[i].text = "●";
+                        leftFieldStatusGlyphs[i].color = selBlue;
                     }
                     if (leftFieldProofSublines[i] != null)
                     {
                         leftFieldProofSublines[i].gameObject.SetActive(true);
-                        leftFieldProofSublines[i].color = new Color(0.62f, 0.38f, 0.04f, 1f);
-                        leftFieldProofSublines[i].text = "→ Selected — click the matching record in the RIGHT Binder";
+                        leftFieldProofSublines[i].color = new Color(0.14f, 0.34f, 0.68f, 1f);
+                        leftFieldProofSublines[i].text = "Selected. Now pick a record in the Binder.";
                     }
                 }
                 else
@@ -1785,9 +2077,13 @@ namespace HealthFiles
         {
             int curIdx = sm.CurrentFileIndex;
             int waveMaxUnlockedIdx = sm.CurrentWave * 3 - 1;
+            int visiblePills = sm.IsTrainingMode ? Day0TrainingData.Files.Length : dossierWavePills.Length;
             for (int i = 0; i < dossierWavePills.Length; i++)
             {
                 if (dossierWavePills[i] == null) continue;
+                bool pillVisible = i < visiblePills;
+                if (dossierWavePills[i].gameObject.activeSelf != pillVisible) dossierWavePills[i].gameObject.SetActive(pillVisible);
+                if (!pillVisible) continue;
                 bool completed = i < sm.FilesAuditedCount;
                 bool current = i == curIdx && sm.IsShiftRunning;
                 bool unlocked = i <= waveMaxUnlockedIdx;
@@ -1992,8 +2288,8 @@ namespace HealthFiles
             if (added)
             {
                 Case01DesktopOS.Instance?.ShowOSToast(
-                    "EVIDENCE COLLECTED — affiliate_link",
-                    "NovaSleep SAFE20 affiliate banner logged (Clickora Ad Network)! Present it to Alex & pin it next to Section 4.2.",
+                    "EVIDENCE SAVED",
+                    "The NovaSleep ad on Alex's blog. Could be useful later.",
                     false,
                     null);
             }
@@ -2007,13 +2303,18 @@ namespace HealthFiles
                 int cCount = sm.CountCaughtDiscrepanciesForCurrentFile();
                 int checkable = sm.CountCheckableForCurrentFile();
                 int rem = Mathf.Max(0, checkable - (vCount + cCount));
+                int adCount = 0;
+                foreach (AuditField af in file.fields)
+                    if (af.discrepancyId >= 0 && sm.HasMatchedDiscrepancy(af.discrepancyId) && IsAdDiscrepancy(af.discrepancyId)) adCount++;
+                int redCount = Mathf.Max(0, cCount - adCount);
                 string bonusReady = sm.IsFullAuditReadyForCurrentFile()
-                    ? "   <color=#F5CC5C><b>★ +2 BONUS READY</b></color>"
+                    ? "   <color=#F5CC5C><b>★ All checked</b></color>"
                     : "";
                 findingsSummaryText.text =
-                    $"<b>FINDINGS:</b>  <color=#4ADE80><b>✓ {vCount} Verified</b></color>   ·   " +
-                    $"<color=#F87171><b>✕ {cCount} Contradictions</b></color>   ·   " +
-                    $"<color=#94A3B8>○ {rem} Unchecked</color>{bonusReady}";
+                    $"<b>FINDINGS:</b>  <color=#4ADE80><b>✓ {vCount} verified</b></color>   ·   " +
+                    $"<color=#F87171><b>✕ {redCount} false</b></color>   ·   " +
+                    $"<color=#FBBF24><b>$ {adCount} ads</b></color>   ·   " +
+                    $"<color=#94A3B8>○ {rem} unchecked</color>{bonusReady}";
             }
 
             if (verdictHintText != null)
@@ -2100,7 +2401,7 @@ namespace HealthFiles
                 bool hasGuidedMatch = false;
                 if (targetDiscrepancyId >= 0 || targetVerificationId >= 0)
                 {
-                    foreach (var entry in Case01AuditData.ReferenceEntries)
+                    foreach (var entry in Case01AuditData.ActiveReferenceEntries)
                     {
                         if ((int)entry.tab != t || entry.minWaveUnlocked > wave) continue;
                         bool dHit = targetDiscrepancyId >= 0 && Array.IndexOf(entry.matchingDiscrepancyIds, targetDiscrepancyId) >= 0;
@@ -2117,15 +2418,22 @@ namespace HealthFiles
                     : (hasGuidedMatch ? Case01Palette.InkPrimary : new Color(0.26f, 0.18f, 0.20f, 1f));
             }
 
-            refTabTexts[0].text = wave >= 2 ? $"[1] RULES (1-{wave * 2})" : "[1] RULES (1-2)";
-            refTabTexts[1].text = "[2] POLICY v4.2";
-            refTabTexts[2].text = "[3] EU & SSL DB";
+            if (sm != null && sm.IsTrainingMode)
+            {
+                for (int t = 0; t < 3; t++) refTabTexts[t].text = Day0TrainingData.BinderTabLabels[t];
+            }
+            else
+            {
+                refTabTexts[0].text = wave >= 2 ? $"[1] RULES (1-{wave * 2})" : "[1] RULES (1-2)";
+                refTabTexts[1].text = "[2] POLICY v4.2";
+                refTabTexts[2].text = "[3] EU & SSL DB";
+            }
 
             for (int i = refCardsParent.childCount - 1; i >= 0; i--) Destroy(refCardsParent.GetChild(i).gameObject);
             refCardBtns.Clear();
             visibleRefEntries.Clear();
 
-            foreach (RefEntryDef entry in Case01AuditData.ReferenceEntries)
+            foreach (RefEntryDef entry in Case01AuditData.ActiveReferenceEntries)
             {
                 if (entry.tab != activeRefTab || entry.minWaveUnlocked > wave) continue;
 
@@ -2236,8 +2544,7 @@ namespace HealthFiles
             tabSiteBtn = MakeButton(tabStrip.transform, "TabSite", "Active Site (Audit)", new Color(0.11f, 0.14f, 0.20f, 1f), Case01Palette.TextLight, 15, () =>
             {
                 var sm = Case01ShiftManager.Instance;
-                bool preShiftNow = (MissionManager.Instance != null && MissionManager.Instance.CurrentState < MissionState.Alex_InspectBlogAndPolicy)
-                                   || (sm != null && sm.Phase == ShiftPhase.LockedPreShift);
+                bool preShiftNow = IsPreShift(sm);
                 if (preShiftNow)
                 {
                     NavigateTo(BrowserViewMode.ActiveAuditSite);
@@ -2249,7 +2556,7 @@ namespace HealthFiles
                     SoundManager.Instance?.Play("ui_click", 0.35f);
                     Case01DesktopOS.Instance?.ShowOSToast(
                         "Find Site on HealthFind First",
-                        "Select the active ticket's real website from HealthFind Search below (watch out for typosquat clones!).",
+                        "Open the ticket's real website from the results below. Watch out for copycat addresses.",
                         false,
                         null);
                     NavigateTo(BrowserViewMode.SearchHome, recordHistory: false);
@@ -2343,6 +2650,50 @@ namespace HealthFiles
             BuildSupervisorWaitOverlay(viewport);
             BuildShiftFailedOverlay(viewport);
             BuildSslPopover(viewport);
+
+            // Thin page-loading bar along the top of the viewport (plays on every navigation)
+            RectTransform lb = MakePanel(viewport, "PageLoadingBar", new Color(0.23f, 0.51f, 0.96f, 1f), false, false);
+            lb.anchorMin = new Vector2(0f, 1f); lb.anchorMax = new Vector2(0f, 1f); lb.pivot = new Vector2(0f, 1f);
+            lb.sizeDelta = new Vector2(0f, 3f); lb.anchoredPosition = Vector2.zero;
+            pageLoadingBar = lb;
+            pageLoadingBar.gameObject.SetActive(false);
+        }
+
+        private RectTransform pageLoadingBar;
+        private Coroutine pageLoadingRoutine;
+
+        private void PlayPageLoading()
+        {
+            if (pageLoadingBar == null || !isActiveAndEnabled) return;
+            if (pageLoadingRoutine != null) StopCoroutine(pageLoadingRoutine);
+            pageLoadingRoutine = StartCoroutine(PageLoadingRoutine());
+        }
+
+        private System.Collections.IEnumerator PageLoadingRoutine()
+        {
+            RectTransform parentRt = pageLoadingBar.parent as RectTransform;
+            float width = parentRt != null ? parentRt.rect.width : 1200f;
+            pageLoadingBar.gameObject.SetActive(true);
+            pageLoadingBar.SetAsLastSibling();
+            Image img = pageLoadingBar.GetComponent<Image>();
+            float t = 0f;
+            while (t < 0.45f)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / 0.45f);
+                pageLoadingBar.sizeDelta = new Vector2(width * (1f - Mathf.Pow(1f - u, 3f)), 3f);
+                if (img != null) img.color = new Color(0.23f, 0.51f, 0.96f, 1f);
+                yield return null;
+            }
+            t = 0f;
+            while (t < 0.2f)
+            {
+                t += Time.unscaledDeltaTime;
+                if (img != null) img.color = new Color(0.23f, 0.51f, 0.96f, 1f - t / 0.2f);
+                yield return null;
+            }
+            pageLoadingBar.gameObject.SetActive(false);
+            pageLoadingRoutine = null;
         }
 
         private void BuildSslPopover(Transform parent)
@@ -2368,8 +2719,8 @@ namespace HealthFiles
             HorizontalLayoutGroup h = row.AddComponent<HorizontalLayoutGroup>();
             h.spacing = 10; h.childControlWidth = true; h.childForceExpandWidth = true; h.childControlHeight = true;
 
-            sslInspectCertBtn = MakeButton(row.transform, "InspectSsl", "Flag Bad SSL (Rule #4)", Case01Palette.WarningOchre, Color.white, 14, OnInspectSslCertClicked);
-            sslFlagTypoBtn = MakeButton(row.transform, "FlagTypoSsl", "Flag Typosquat (+5 DHLI)", Case01Palette.VerifiedPine, Color.white, 14, OnFlagTyposquatClicked);
+            sslInspectCertBtn = MakeButton(row.transform, "InspectSsl", "Flag Fake Certificate", Case01Palette.WarningOchre, Color.white, 14, OnInspectSslCertClicked);
+            sslFlagTypoBtn = MakeButton(row.transform, "FlagTypoSsl", "Report Fake Site", Case01Palette.VerifiedPine, Color.white, 14, OnFlagTyposquatClicked);
             sslFlagTypoBtn.gameObject.SetActive(false);
             MakeButton(row.transform, "CloseSsl", "Close", new Color(0.22f, 0.26f, 0.34f), Color.white, 14, () => pop.gameObject.SetActive(false));
 
@@ -2460,27 +2811,33 @@ namespace HealthFiles
 
         private void BuildSearchHomePage(Transform parent)
         {
-            // Airy, Aesthetic Soft Cloud-Mist Chrome Start & Search Page (never gloomy, never glaring!)
-            RectTransform page = MakePanel(parent, "SearchHomePage", new Color(0.93f, 0.95f, 0.98f, 1f), true, true);
+            // Clean white search engine start page (centered logo + pill search bar, compact header once you search)
+            RectTransform page = MakePanel(parent, "SearchHomePage", Color.white, true, true);
             SetFill(page, 0f, 0f);
             VerticalLayoutGroup v = page.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(86, 86, 20, 16); v.spacing = 12;
+            v.padding = new RectOffset(86, 86, 14, 10); v.spacing = 10;
             v.childControlWidth = true; v.childForceExpandWidth = true;
             v.childControlHeight = true; v.childForceExpandHeight = false;
 
-            // Active Ticket / Standby Prompt Banner
-            RectTransform ticketCard = MakePanel(page, "TicketBanner", new Color(0.87f, 0.93f, 0.99f, 1f), false, true);
+            // Active ticket strip (slim)
+            RectTransform ticketCard = MakePanel(page, "TicketBanner", new Color(0.93f, 0.96f, 1f, 1f), false, true);
             LayoutElement tcLe = ticketCard.gameObject.AddComponent<LayoutElement>();
-            tcLe.preferredHeight = 44f; tcLe.minHeight = 40f; tcLe.flexibleHeight = 0f;
+            tcLe.preferredHeight = 38f; tcLe.minHeight = 34f; tcLe.flexibleHeight = 0f;
             Outline tOl = ticketCard.gameObject.AddComponent<Outline>();
-            tOl.effectColor = new Color(0.62f, 0.78f, 0.96f, 1f); tOl.effectDistance = new Vector2(1f, -1f);
-            searchTicketPromptText = MakeText(ticketCard, "TickTxt", "", 15, new Color(0.08f, 0.16f, 0.28f, 1f), TextAnchor.MiddleLeft, false);
-            SetFill(searchTicketPromptText.GetComponent<RectTransform>(), 18f, 4f);
+            tOl.effectColor = new Color(0.74f, 0.84f, 0.97f, 1f); tOl.effectDistance = new Vector2(1f, -1f);
+            searchTicketPromptText = MakeText(ticketCard, "TickTxt", "", 14, new Color(0.08f, 0.16f, 0.28f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(searchTicketPromptText.GetComponent<RectTransform>(), 16f, 3f);
 
-            // Brand + Search Input Row
-            Text brand = MakeText(page, "Brand", "<color=#2563EB><b>Health</b></color><color=#059669><b>Find</b></color>   <color=#475569><size=15>EU Public Health Search Engine  •  Inspect URLs Carefully Before Clicking</size></color>", 30, Case01Palette.WebInk, TextAnchor.MiddleLeft, true);
-            LayoutElement brLe = brand.gameObject.AddComponent<LayoutElement>();
-            brLe.preferredHeight = 38f; brLe.minHeight = 34f; brLe.flexibleHeight = 0f;
+            // Logo (big + centered on the start page, small + left on results)
+            searchBrandText = MakeText(page, "Brand",
+                "<color=#2563EB>H</color><color=#DC2626>e</color><color=#F59E0B>a</color><color=#2563EB>l</color><color=#059669>t</color><color=#DC2626>h</color><color=#2563EB>Find</color>",
+                58, Case01Palette.WebInk, TextAnchor.MiddleCenter, true);
+            searchBrandLe = searchBrandText.gameObject.AddComponent<LayoutElement>();
+            searchBrandLe.preferredHeight = 78f; searchBrandLe.minHeight = 40f; searchBrandLe.flexibleHeight = 0f;
+
+            searchTaglineText = MakeText(page, "Tagline", "Public health search for Europe", 14, new Color(0.40f, 0.45f, 0.53f, 1f), TextAnchor.MiddleCenter, false);
+            LayoutElement tgLe = searchTaglineText.gameObject.AddComponent<LayoutElement>();
+            tgLe.preferredHeight = 20f; tgLe.minHeight = 18f; tgLe.flexibleHeight = 0f;
 
             GameObject searchRow = new GameObject("SearchBarRow");
             searchRow.transform.SetParent(page, false);
@@ -2489,38 +2846,50 @@ namespace HealthFiles
             srLe.preferredHeight = 48f; srLe.minHeight = 44f; srLe.flexibleHeight = 0f;
             HorizontalLayoutGroup sLay = searchRow.AddComponent<HorizontalLayoutGroup>();
             sLay.spacing = 10; sLay.childControlWidth = true; sLay.childForceExpandWidth = false; sLay.childControlHeight = true; sLay.childForceExpandHeight = true;
+            searchRowLayout = sLay;
 
             RectTransform inpRt = MakePanel(searchRow.transform, "InputBg", Case01Palette.WebWhite, true, true);
             LayoutElement inpLe = inpRt.gameObject.AddComponent<LayoutElement>();
             inpLe.minWidth = 200f; inpLe.preferredWidth = 0f; inpLe.flexibleWidth = 1f;
             Outline iOl = inpRt.gameObject.AddComponent<Outline>();
-            iOl.effectColor = new Color(0.75f, 0.81f, 0.88f, 1f); iOl.effectDistance = new Vector2(1.5f, -1.5f);
+            iOl.effectColor = new Color(0.80f, 0.84f, 0.90f, 1f); iOl.effectDistance = new Vector2(1.5f, -1.5f);
+            Shadow iSh = inpRt.gameObject.AddComponent<Shadow>();
+            iSh.effectColor = new Color(0f, 0f, 0f, 0.10f); iSh.effectDistance = new Vector2(0f, -3f);
+            Image searchGlass = Case01IconLibrary.AttachIcon(inpRt, "search", 20f, new Color(0.50f, 0.55f, 0.62f));
+            if (searchGlass != null)
+            {
+                RectTransform sgRt = searchGlass.rectTransform;
+                sgRt.anchorMin = new Vector2(0f, 0.5f); sgRt.anchorMax = new Vector2(0f, 0.5f); sgRt.pivot = new Vector2(0f, 0.5f);
+                sgRt.anchoredPosition = new Vector2(16f, 0f);
+                searchGlass.raycastTarget = false;
+            }
 
             searchInputField = inpRt.gameObject.AddComponent<InputField>();
             Text inpTxt = MakeText(inpRt, "Text", "", 17, Case01Palette.WebInk, TextAnchor.MiddleLeft, false);
             inpTxt.supportRichText = false;
-            SetFill(inpTxt.GetComponent<RectTransform>(), 18f, 4f);
-            Text phTxt = MakeText(inpRt, "Placeholder", "Search HealthFind — type a domain, topic, or click a quick-search chip...", 15, new Color(0.45f, 0.52f, 0.62f, 1f), TextAnchor.MiddleLeft, false);
-            SetFill(phTxt.GetComponent<RectTransform>(), 18f, 4f);
+            SetFill(inpTxt.GetComponent<RectTransform>(), 48f, 4f);
+            Text phTxt = MakeText(inpRt, "Placeholder", "Search health topics, websites or people", 15, new Color(0.50f, 0.55f, 0.62f, 1f), TextAnchor.MiddleLeft, false);
+            SetFill(phTxt.GetComponent<RectTransform>(), 48f, 4f);
             searchInputField.textComponent = inpTxt;
             searchInputField.placeholder = phTxt;
             searchInputField.caretColor = Case01Palette.WebBlue;
             searchInputField.onValueChanged.AddListener(OnSearchInputChanged);
             searchInputField.onEndEdit.AddListener(val => { if (!string.IsNullOrEmpty(val)) RunSearch(val); });
 
-            Button searchGoBtn = MakeButton(searchRow.transform, "SearchGo", "Search  →", Case01Palette.WebBlue, Color.white, 16, () => RunSearch(searchInputField.text));
+            Button searchGoBtn = MakeButton(searchRow.transform, "SearchGo", "Search", Case01Palette.WebBlue, Color.white, 16, () => RunSearch(searchInputField.text));
             LayoutElement sgLe = searchGoBtn.gameObject.AddComponent<LayoutElement>();
-            sgLe.minWidth = 150f; sgLe.preferredWidth = 150f; sgLe.flexibleWidth = 0f;
+            sgLe.minWidth = 130f; sgLe.preferredWidth = 130f; sgLe.flexibleWidth = 0f;
 
-            // Compact Horizontal Quick-Search Suggestions Strip (38px — never pushes results off-screen!)
+            // Quick-search chips
             GameObject autoBox = new GameObject("AutocompleteChips");
             autoBox.transform.SetParent(page, false);
             autoBox.AddComponent<RectTransform>();
             LayoutElement abLe = autoBox.AddComponent<LayoutElement>();
-            abLe.preferredHeight = 36f; abLe.minHeight = 34f; abLe.flexibleHeight = 0f;
+            abLe.preferredHeight = 34f; abLe.minHeight = 32f; abLe.flexibleHeight = 0f;
             HorizontalLayoutGroup aLay = autoBox.AddComponent<HorizontalLayoutGroup>();
             aLay.spacing = 8; aLay.childControlWidth = true; aLay.childForceExpandWidth = true; aLay.childControlHeight = true; aLay.childForceExpandHeight = true;
             autocompleteParent = autoBox.transform;
+            searchChipsLayout = aLay;
 
             // Optional "no exact match" feedback note
             searchMetaHintText = MakeText(page, "MetaHint", "", 14, new Color(0.70f, 0.36f, 0.08f), TextAnchor.MiddleLeft, false);
@@ -2536,7 +2905,103 @@ namespace HealthFiles
             rLay.childControlHeight = true; rLay.childForceExpandHeight = false;
             searchResultsParent = resContent;
 
+            searchFooterText = MakeText(page, "Footer", "Privacy     Terms     About HealthFind     EU Public Health Network", 12, new Color(0.50f, 0.55f, 0.62f, 1f), TextAnchor.MiddleCenter, false);
+            LayoutElement ftLe = searchFooterText.gameObject.AddComponent<LayoutElement>();
+            ftLe.preferredHeight = 22f; ftLe.minHeight = 20f; ftLe.flexibleHeight = 0f;
+
             searchHomeObj = page.gameObject;
+        }
+
+        private RawImage webHeroImage;
+        private AspectRatioFitter webHeroImageFitter;
+        private GameObject webHeroImageHolder;
+        private Text webBreadcrumbText;
+        private readonly Dictionary<string, Texture2D> siteHeroCache = new Dictionary<string, Texture2D>();
+
+        /// <summary>AI hero picture for a site: Resources/Sites/site_t{n} (Day 0 practice) or site_f{n} (Day 1 files).</summary>
+        private Texture2D SiteHeroTexture(AuditFileDef file)
+        {
+            if (file == null) return null;
+            bool training = System.Array.IndexOf(Day0TrainingData.Files, file) >= 0;
+            string key = (training ? "Sites/site_t" : "Sites/site_f") + file.index;
+            if (!siteHeroCache.TryGetValue(key, out Texture2D tex))
+            {
+                tex = Resources.Load<Texture2D>(key);
+                siteHeroCache[key] = tex;
+            }
+            return tex;
+        }
+
+        private Text searchBrandText;
+        private LayoutElement searchBrandLe;
+        private Text searchTaglineText;
+        private Text searchFooterText;
+        private HorizontalLayoutGroup searchRowLayout;
+        private HorizontalLayoutGroup searchChipsLayout;
+        private bool? searchLayoutIsHome;
+
+        /// <summary>Start page: big centered logo and a narrower search bar. Results: compact logo on the left, full-width bar.</summary>
+        private void ApplySearchLayout(bool home)
+        {
+            if (searchLayoutIsHome == home) return;
+            searchLayoutIsHome = home;
+            if (searchBrandText != null)
+            {
+                searchBrandText.fontSize = home ? 58 : 30;
+                searchBrandText.alignment = home ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+            }
+            if (searchBrandLe != null) searchBrandLe.preferredHeight = home ? 78f : 40f;
+            if (searchTaglineText != null) searchTaglineText.gameObject.SetActive(home);
+            if (searchFooterText != null) searchFooterText.gameObject.SetActive(home);
+            int pad = home ? 170 : 0;
+            if (searchRowLayout != null) searchRowLayout.padding = new RectOffset(pad, pad, 0, 0);
+            if (searchChipsLayout != null) searchChipsLayout.padding = new RectOffset(pad, pad, 0, 0);
+            if (autocompleteParent != null && !home) autocompleteParent.gameObject.SetActive(false);
+        }
+
+        private static string HostOf(string url)
+        {
+            string u = url ?? "";
+            int p = u.IndexOf("://");
+            if (p >= 0) u = u.Substring(p + 3);
+            int slash = u.IndexOf('/');
+            string host = slash >= 0 ? u.Substring(0, slash) : u;
+            if (host.StartsWith("www.")) host = host.Substring(4);
+            return host;
+        }
+
+        private static string BreadcrumbOf(string url)
+        {
+            string u = url ?? "";
+            int p = u.IndexOf("://");
+            if (p >= 0) u = u.Substring(p + 3);
+            return u.TrimEnd('/').Replace("/", "  ›  ");
+        }
+
+        private static Color FaviconColor(string host)
+        {
+            int h = 0;
+            foreach (char c in host ?? "") h = h * 31 + c;
+            Color[] palette =
+            {
+                new Color(0.15f, 0.39f, 0.92f), new Color(0.02f, 0.59f, 0.41f), new Color(0.86f, 0.15f, 0.15f),
+                new Color(0.96f, 0.62f, 0.04f), new Color(0.49f, 0.23f, 0.93f), new Color(0.06f, 0.46f, 0.43f)
+            };
+            return palette[Mathf.Abs(h) % palette.Length];
+        }
+
+        /// <summary>Small round "favicon" with the site's first letter.</summary>
+        private RectTransform MakeFavicon(Transform parent, string host, float size)
+        {
+            RectTransform fav = MakePanel(parent, "Favicon", FaviconColor(host), false, true);
+            fav.sizeDelta = new Vector2(size, size);
+            LayoutElement le = fav.gameObject.AddComponent<LayoutElement>();
+            le.minWidth = size; le.preferredWidth = size; le.flexibleWidth = 0f;
+            le.minHeight = size; le.preferredHeight = size;
+            string letter = string.IsNullOrEmpty(host) ? "?" : host.Substring(0, 1).ToUpperInvariant();
+            Text t = MakeText(fav, "L", letter, Mathf.RoundToInt(size * 0.55f), Color.white, TextAnchor.MiddleCenter, true);
+            SetFill(t.GetComponent<RectTransform>(), 0f, 0f);
+            return fav;
         }
 
         private void BuildTyposquatDecoyPage(Transform parent)
@@ -2662,7 +3127,7 @@ namespace HealthFiles
             LayoutElement sblLe = decoySandboxLabelText.gameObject.AddComponent<LayoutElement>();
             sblLe.minWidth = 120f; sblLe.preferredWidth = 0f; sblLe.flexibleWidth = 1f;
 
-            Button flagBtn = MakeButton(sandboxBar, "FlagTypo", "FLAG TYPOSQUAT & REPORT (+5 DHLI)", Case01Palette.VerifiedPine, Color.white, 14, OnFlagTyposquatClicked);
+            Button flagBtn = MakeButton(sandboxBar, "FlagTypo", "REPORT THIS FAKE SITE", Case01Palette.VerifiedPine, Color.white, 14, OnFlagTyposquatClicked);
             decoyFlagBtnObj = flagBtn.gameObject;
             LayoutElement flLe = flagBtn.gameObject.AddComponent<LayoutElement>();
             flLe.minWidth = 310f; flLe.preferredWidth = 310f; flLe.flexibleWidth = 0f;
@@ -3116,11 +3581,29 @@ namespace HealthFiles
             smcLay.childControlWidth = true; smcLay.childForceExpandWidth = true;
             smcLay.childControlHeight = true; smcLay.childForceExpandHeight = false;
 
+            // Site hero picture (AI image per site), cropped to a wide banner
+            GameObject heroImgHolder = new GameObject("HeroImage");
+            heroImgHolder.transform.SetParent(siteMainCol.transform, false);
+            heroImgHolder.AddComponent<RectTransform>();
+            LayoutElement hiLe = heroImgHolder.AddComponent<LayoutElement>();
+            hiLe.preferredHeight = 96f; hiLe.minHeight = 80f; hiLe.flexibleHeight = 0f;
+            heroImgHolder.AddComponent<RectMask2D>();
+            GameObject heroImgGo = new GameObject("Img");
+            heroImgGo.transform.SetParent(heroImgHolder.transform, false);
+            RectTransform hiRt = heroImgGo.AddComponent<RectTransform>();
+            hiRt.anchorMin = Vector2.zero; hiRt.anchorMax = Vector2.one; hiRt.offsetMin = Vector2.zero; hiRt.offsetMax = Vector2.zero;
+            webHeroImage = heroImgGo.AddComponent<RawImage>();
+            webHeroImage.raycastTarget = false;
+            webHeroImageFitter = heroImgGo.AddComponent<AspectRatioFitter>();
+            webHeroImageFitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            webHeroImageFitter.aspectRatio = 2.4f;
+            webHeroImageHolder = heroImgHolder;
+
             // Template-Aware Hero Box (Ribbon + optional Social/Forum Aside + Headline/Author)
             RectTransform heroBox = MakePanel(siteMainCol.transform, "HeroBox", Case01Palette.WebSurface, false, false);
             webHeroBg = heroBox.GetComponent<Image>();
             LayoutElement hbLe = heroBox.gameObject.AddComponent<LayoutElement>();
-            hbLe.preferredHeight = 110f; hbLe.minHeight = 104f; hbLe.flexibleHeight = 0f;
+            hbLe.preferredHeight = 104f; hbLe.minHeight = 98f; hbLe.flexibleHeight = 0f;
             VerticalLayoutGroup hbLay = heroBox.gameObject.AddComponent<VerticalLayoutGroup>();
             hbLay.padding = new RectOffset(14, 14, 8, 6); hbLay.spacing = 4;
             hbLay.childControlWidth = true; hbLay.childForceExpandWidth = true;
@@ -3134,6 +3617,8 @@ namespace HealthFiles
             SetFill(webRibbonText.GetComponent<RectTransform>(), 10f, 0f);
             webRibbonObj = ribbon.gameObject;
             webRibbonBg = ribbon.GetComponent<Image>();
+            webBreadcrumbText = MakeText(ribbon, "Breadcrumb", "", 11, new Color(0.92f, 0.94f, 0.97f, 0.85f), TextAnchor.MiddleRight, false);
+            SetFill(webBreadcrumbText.GetComponent<RectTransform>(), 10f, 0f);
 
             // Middle Hero Row: Optional Social Reel / Forum Upvote Aside + Text Stack
             GameObject heroMid = new GameObject("HeroMidRow");
@@ -3515,21 +4000,27 @@ namespace HealthFiles
             LayoutElement svLe = sv.gameObject.AddComponent<LayoutElement>();
             svLe.minWidth = 162f; svLe.preferredWidth = 166f; svLe.flexibleWidth = 0f;
             sv.gameObject.AddComponent<VerdictHoverBridge>().Init(
-                () => SetVerdictHoverHint("<color=#4ADE80><b>VERIFIED:</b></color> Official/traceable source, Policy v4.2, valid TLS & transparent disclosures."),
+                () => SetVerdictHoverHint(Case01ShiftManager.IsTrainingActive
+                    ? "<color=#4ADE80><b>VERIFIED:</b></color> A real expert, up to date, nothing hidden."
+                    : "<color=#4ADE80><b>VERIFIED:</b></color> A real source, the current policy, a valid certificate, nothing hidden."),
                 () => SetVerdictHoverHint(""));
 
             Button smBtn = MakeButton(actRow.transform, "StampMisleading", "⚠  MISLEADING AD", Case01Palette.WarningOchre, Color.white, 15, () => OnStampClicked(AuditVerdict.MisleadingAd));
             LayoutElement smLe = smBtn.gameObject.AddComponent<LayoutElement>();
             smLe.minWidth = 196f; smLe.preferredWidth = 204f; smLe.flexibleWidth = 0f;
             smBtn.gameObject.AddComponent<VerdictHoverBridge>().Init(
-                () => SetVerdictHoverHint("<color=#FBBF24><b>MISLEADING AD:</b></color> Miracle cure claims, undisclosed promo codes (VITA20/DETOX50), or fake Trial IDs."),
+                () => SetVerdictHoverHint(Case01ShiftManager.IsTrainingActive
+                    ? "<color=#FBBF24><b>MISLEADING AD:</b></color> Selling something without saying so, like a secret discount code."
+                    : "<color=#FBBF24><b>MISLEADING AD:</b></color> A miracle cure, a hidden discount code, or a fake study."),
                 () => SetVerdictHoverHint(""));
 
             Button su = MakeButton(actRow.transform, "StampUnverified", "✕  UNVERIFIED", Case01Palette.AlertCrimson, Color.white, 15, () => OnStampClicked(AuditVerdict.Unverified));
             LayoutElement suLe = su.gameObject.AddComponent<LayoutElement>();
             suLe.minWidth = 172f; suLe.preferredWidth = 178f; suLe.flexibleWidth = 0f;
             su.gameObject.AddComponent<VerdictHoverBridge>().Init(
-                () => SetVerdictHoverHint("<color=#F87171><b>UNVERIFIED:</b></color> Anonymous/new domain (<30d), outdated v1.0 policy, bad SSL/typosquat, or false EU ban."),
+                () => SetVerdictHoverHint(Case01ShiftManager.IsTrainingActive
+                    ? "<color=#F87171><b>UNVERIFIED:</b></color> Unknown author, brand-new site, or false information."
+                    : "<color=#F87171><b>UNVERIFIED:</b></color> Unknown author, brand-new or copycat site, old policy, or false facts."),
                 () => SetVerdictHoverHint(""));
         }
 
@@ -3570,7 +4061,7 @@ namespace HealthFiles
             RectTransform ov = MakePanel(scrim, "SupervisorCard", new Color(0.075f, 0.094f, 0.133f, 0.97f), true, true);
             ov.anchorMin = new Vector2(0.5f, 0.5f); ov.anchorMax = new Vector2(0.5f, 0.5f);
             ov.pivot = new Vector2(0.5f, 0.5f);
-            ov.sizeDelta = new Vector2(680f, 268f);
+            ov.sizeDelta = new Vector2(780f, 300f);
             ov.anchoredPosition = Vector2.zero;
             Outline ol = ov.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0.20f, 0.82f, 0.58f, 0.65f); ol.effectDistance = new Vector2(2f, -2f);
@@ -3592,14 +4083,14 @@ namespace HealthFiles
             trH.spacing = 10; trH.childControlWidth = true; trH.childControlHeight = true;
             trH.childForceExpandWidth = false; trH.childForceExpandHeight = true;
 
-            Text voipLbl = MakeText(topRow.transform, "VoipId", "MDHA VOIP-504  ·  EXT. 5001  ·  DIRECTOR OFFICE", 12, new Color(0.60f, 0.70f, 0.82f, 1f), TextAnchor.MiddleLeft, true);
+            Text voipLbl = MakeText(topRow.transform, "VoipId", "☎  INCOMING CALL  ·  EXT. 5001", 12, new Color(0.60f, 0.70f, 0.82f, 1f), TextAnchor.MiddleLeft, true);
             if (monoFont != null) voipLbl.font = monoFont;
             voipLbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             RectTransform ringPill = MakePanel(topRow.transform, "RingingPill", new Color(0.06f, 0.36f, 0.25f, 0.90f), false, true);
             LayoutElement rpLe = ringPill.gameObject.AddComponent<LayoutElement>();
             rpLe.minWidth = 152f; rpLe.preferredWidth = 158f; rpLe.flexibleWidth = 0f;
-            Text ringTxt = MakeText(ringPill, "RingTxt", "●  LINE 1 · RINGING", 11, new Color(0.45f, 0.96f, 0.76f, 1f), TextAnchor.MiddleCenter, true);
+            Text ringTxt = MakeText(ringPill, "RingTxt", "●  RINGING", 11, new Color(0.45f, 0.96f, 0.76f, 1f), TextAnchor.MiddleCenter, true);
             if (monoFont != null) ringTxt.font = monoFont;
             SetFill(ringTxt.GetComponent<RectTransform>(), 6f, 2f);
 
@@ -3650,10 +4141,10 @@ namespace HealthFiles
             frH.childControlWidth = true; frH.childForceExpandWidth = false;
             frH.childControlHeight = false; frH.childForceExpandHeight = false;
 
-            Text hintTxt = MakeText(footRow.transform, "VoipHint", "Desk Telephone is ringing in Room 504...", 13, new Color(0.60f, 0.68f, 0.78f, 1f), TextAnchor.MiddleLeft, false);
+            Text hintTxt = MakeText(footRow.transform, "VoipHint", "Your desk phone is ringing", 13, new Color(0.60f, 0.68f, 0.78f, 1f), TextAnchor.MiddleLeft, false);
             hintTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            Button ansBtn = MakeButton(footRow.transform, "AnswerDeskPhoneBtn", "PICK UP DESK PHONE  →", new Color(0.06f, 0.58f, 0.39f, 1f), Color.white, 14, () =>
+            Button ansBtn = MakeButton(footRow.transform, "AnswerDeskPhoneBtn", "ANSWER THE PHONE  →", new Color(0.06f, 0.58f, 0.39f, 1f), Color.white, 14, () =>
             {
                 CloseToOffice(true, true);
             });
@@ -3682,7 +4173,7 @@ namespace HealthFiles
             vLay.childControlWidth = true; vLay.childForceExpandWidth = true;
             vLay.childControlHeight = false; vLay.childForceExpandHeight = false;
 
-            Text hdr = MakeText(ov, "Hdr", "SHIFT SUSPENDED — AUDIT FAILED", Case01Palette.FontDisplay, new Color(1f, 0.45f, 0.45f), TextAnchor.MiddleCenter, true);
+            Text hdr = MakeText(ov, "Hdr", "SHIFT FAILED", Case01Palette.FontDisplay, new Color(1f, 0.45f, 0.45f), TextAnchor.MiddleCenter, true);
             hdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 48f);
 
             shiftFailedReasonText = MakeText(ov, "Reason", "", Case01Palette.FontField, Case01Palette.TextLight, TextAnchor.MiddleCenter, false);
@@ -3697,14 +4188,14 @@ namespace HealthFiles
             HorizontalLayoutGroup bLay = btnRow.AddComponent<HorizontalLayoutGroup>();
             bLay.spacing = 18; bLay.childControlWidth = true; bLay.childForceExpandWidth = true; bLay.childControlHeight = true;
 
-            Button retryWave = MakeButton(btnRow.transform, "RetryWaveBtn", "Retry Wave Checkpoint", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, () =>
+            Button retryWave = MakeButton(btnRow.transform, "RetryWaveBtn", "Retry This Batch", Case01Palette.VerifiedPine, Color.white, Case01Palette.FontBody, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.6f);
                 Case01ShiftManager.Instance?.RetryCurrentWave();
             });
             retryWaveBtnText = retryWave.GetComponentInChildren<Text>();
 
-            MakeButton(btnRow.transform, "RestartShiftBtn", "Restart Full Shift (09:00)", Case01Palette.BezelCharcoal, Case01Palette.TextLight, Case01Palette.FontBody, () =>
+            MakeButton(btnRow.transform, "RestartShiftBtn", "Restart the Day (09:00)", Case01Palette.BezelCharcoal, Case01Palette.TextLight, Case01Palette.FontBody, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.6f);
                 Case01ShiftManager.Instance?.RestartFullShift();

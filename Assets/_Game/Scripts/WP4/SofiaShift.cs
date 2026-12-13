@@ -66,8 +66,39 @@ namespace HealthFiles.WP4
             }
         }
 
-        /// <summary>0.4 during Caffeine Focus, otherwise 1. Used by SoftTimer and the patience bar.</summary>
-        public static float CurrentTimeScale => Instance != null && Instance.IsFocusActive ? FocusClockMultiplier : 1f;
+        /// <summary>0.4 during Caffeine Focus, 0.85 during an eye break, otherwise 1. Used by SoftTimer and the patience bar.</summary>
+        public static float CurrentTimeScale =>
+            Instance == null ? 1f : (Instance.IsFocusActive ? FocusClockMultiplier : (Instance.IsEyeBreakActive ? EyeBreakClockMultiplier : 1f));
+
+        // ---- Office break buffs (water cooler + window), once per day each ----
+        public const float BreakBuffRealSeconds = 60f;
+        public const float EyeBreakClockMultiplier = 0.85f;
+        public float WaterTimeRemaining { get; private set; }
+        public float EyeBreakTimeRemaining { get; private set; }
+        public bool IsWaterActive => WaterTimeRemaining > 0.01f;
+        public bool IsEyeBreakActive => EyeBreakTimeRemaining > 0.01f;
+        public bool HasUsedWater { get; private set; }
+        public bool HasUsedWindow { get; private set; }
+
+        /// <summary>Water cooler: for the next minute, mistakes only push the rumor half as much.</summary>
+        public (bool activated, string message) ActivateWater()
+        {
+            if (!IsRunning) return (false, "Fresh water. Save it for when the shift is running.");
+            if (HasUsedWater) return (false, "You already had a water break today.");
+            HasUsedWater = true;
+            WaterTimeRemaining = BreakBuffRealSeconds;
+            return (true, "Water break: for the next hour, mistakes spread the rumor only half as much.");
+        }
+
+        /// <summary>Window: for the next minute, the clock and timers run at 0.85x.</summary>
+        public (bool activated, string message) ActivateWindow()
+        {
+            if (!IsRunning) return (false, "Nice view. Save the break for when the shift is running.");
+            if (HasUsedWindow) return (false, "You already took an eye break today.");
+            HasUsedWindow = true;
+            EyeBreakTimeRemaining = BreakBuffRealSeconds;
+            return (true, "Eye break: the clock and timers run a bit slower for the next hour.");
+        }
 
         public event Action<string, float> OnMistake;    // (reason, rumor added)
         public event Action OnOvertimeStarted;
@@ -119,6 +150,10 @@ namespace HealthFiles.WP4
             InOvertime = false;
             FocusTimeRemaining = 0f;
             FocusCooldownRemaining = 0f;
+            WaterTimeRemaining = 0f;
+            EyeBreakTimeRemaining = 0f;
+            HasUsedWater = false;
+            HasUsedWindow = false;
             IsRunning = true;
         }
 
@@ -156,6 +191,7 @@ namespace HealthFiles.WP4
         public void RegisterMistake(string reason, float rumor)
         {
             Mistakes++;
+            if (IsWaterActive) rumor *= 0.5f;
             AddRumor(rumor);
             OnMistake?.Invoke(reason, rumor);
         }
@@ -202,6 +238,8 @@ namespace HealthFiles.WP4
                 FocusTimeRemaining = Mathf.Max(0f, FocusTimeRemaining - realDt);
                 if (FocusTimeRemaining <= 0.001f) OnFocusChanged?.Invoke(false);
             }
+            if (WaterTimeRemaining > 0f) WaterTimeRemaining = Mathf.Max(0f, WaterTimeRemaining - realDt);
+            if (EyeBreakTimeRemaining > 0f) EyeBreakTimeRemaining = Mathf.Max(0f, EyeBreakTimeRemaining - realDt);
 
             if (!IsRunning || IsClockPaused) return;
 

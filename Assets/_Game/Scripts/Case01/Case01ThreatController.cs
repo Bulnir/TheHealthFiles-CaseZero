@@ -1,7 +1,9 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using Random = UnityEngine.Random;
 using UnityEngine.UI;
 
 namespace HealthFiles
@@ -155,6 +157,9 @@ namespace HealthFiles
 
             if (!sm.IsShiftRunning || sm.IsInfected || sm.IsFocusActive || spawningAmbush) return;
 
+            // Day 0 training: only the tutorial's scripted pop-up and update appear.
+            if (sm.IsTrainingMode) return;
+
             // Legitimate vs Fake Defender Module Update Offers (from Marco's IT Tickets!)
             moduleUpdateTimer -= Time.deltaTime;
             if (moduleUpdateTimer <= 0f)
@@ -171,7 +176,7 @@ namespace HealthFiles
                 {
                     rogueUsbTimer = 17f;
                     SpawnPopupCard(0, new Vector2(Random.Range(-360f, 360f), Random.Range(-100f, 120f)),
-                        "HID BADUSB ANOMALY — UNPLUG UNKNOWN USB AT PC TOWER!");
+                        "CONGRATULATIONS! YOU WON A FREE PHONE!");
                 }
             }
 
@@ -208,6 +213,8 @@ namespace HealthFiles
             ClearList(activePopups);
             ClearList(scarewareChaosWindows);
             if (activeModuleDialog != null) { Destroy(activeModuleDialog); activeModuleDialog = null; }
+            if (trainingPopup != null) { Destroy(trainingPopup); trainingPopup = null; }
+            if (trainingModuleDialog != null) { Destroy(trainingModuleDialog); trainingModuleDialog = null; }
             breachBannerDefenderBtn = null;
             breachBannerText = null;
             if (crimsonEdgeVignette != null) crimsonEdgeVignette.gameObject.SetActive(false);
@@ -239,9 +246,182 @@ namespace HealthFiles
         public void SpawnTyposquatPopup()
         {
             var sm = Case01ShiftManager.Instance;
-            if (sm == null || !sm.IsShiftRunning || sm.IsInfected || activePopups.Count >= 3) return;
-            SpawnPopupCard(1, new Vector2(Random.Range(-220f, 220f), Random.Range(-60f, 80f)),
+            if (sm == null || !sm.IsShiftRunning || sm.IsTrainingMode || sm.IsInfected || activePopups.Count >= 3) return;
+            SpawnPopupCard(1,new Vector2(Random.Range(-220f, 220f), Random.Range(-60f, 80f)),
                 "MALICIOUS TYPOSQUAT SCRIPT DETECTED!");
+        }
+
+        // ================= DAY 0 TRAINING (scripted, no infection) =================
+
+        private GameObject trainingPopup;
+        private GameObject trainingModuleDialog;
+
+        public bool HasActiveTrainingPopup => trainingPopup != null;
+        public bool HasActiveTrainingModuleOffer => trainingModuleDialog != null;
+
+        public RectTransform GetTutorialAnchor(string key)
+        {
+            if (key == "training_popup") return trainingPopup != null ? trainingPopup.GetComponent<RectTransform>() : null;
+            if (key == "training_module") return trainingModuleDialog != null ? trainingModuleDialog.GetComponent<RectTransform>() : null;
+            if (key == "training_popup_dismiss" && trainingPopup != null)
+            {
+                Transform t = trainingPopup.transform.Find("SafeDismiss");
+                return t as RectTransform;
+            }
+            return null;
+        }
+
+        public void SetTrainingModuleVisible(bool visible)
+        {
+            if (trainingModuleDialog != null && trainingModuleDialog.activeSelf != visible)
+            {
+                trainingModuleDialog.SetActive(visible);
+            }
+        }
+
+        public void ClearTrainingObjects()
+        {
+            if (trainingPopup != null) { Destroy(trainingPopup); trainingPopup = null; }
+            if (trainingModuleDialog != null) { Destroy(trainingModuleDialog); trainingModuleDialog = null; }
+            if (crimsonEdgeVignette != null) crimsonEdgeVignette.gameObject.SetActive(false);
+        }
+
+        /// <summary>Day 0: a classic fake "BLOCK & CLEAN VIRUS" pop-up. The trap never infects; it just reports back.</summary>
+        public void SpawnTrainingPopup(Action onSafe, Action onTrap)
+        {
+            if (popupLayer == null) return;
+            if (trainingPopup != null) Destroy(trainingPopup);
+
+            GameObject card = new GameObject("TrainingPopup");
+            card.transform.SetParent(popupLayer, false);
+            RectTransform rt = card.AddComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(520f, 285f);
+            rt.anchoredPosition = new Vector2(180f, 40f);
+
+            Image bg = card.AddComponent<Image>();
+            bg.sprite = roundedSprite; bg.type = Image.Type.Sliced;
+            bg.color = new Color(0.14f, 0.11f, 0.13f, 0.99f);
+            Outline ol = card.AddComponent<Outline>();
+            ol.effectColor = Case01Palette.MalwareRed; ol.effectDistance = new Vector2(3f, -3f);
+
+            RectTransform tBar = MakePanel(card.transform, "TitleBar", Case01Palette.AlertCrimson, false, false);
+            tBar.anchorMin = new Vector2(0f, 1f); tBar.anchorMax = new Vector2(1f, 1f); tBar.pivot = new Vector2(0.5f, 1f);
+            tBar.sizeDelta = new Vector2(0f, 42f); tBar.anchoredPosition = Vector2.zero;
+            WindowDragHandle.Attach(tBar, rt);
+            MakeText(tBar, "Title", "SECURITY WARNING", 15, Color.white, TextAnchor.MiddleLeft, true)
+                .GetComponent<RectTransform>().SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 14f, 460f);
+
+            RectTransform urlBar = MakePanel(card.transform, "HoverUrlStrip", new Color(0.08f, 0.10f, 0.13f, 1f), false, false);
+            urlBar.anchorMin = new Vector2(0f, 0f); urlBar.anchorMax = new Vector2(1f, 0f); urlBar.pivot = new Vector2(0.5f, 0f);
+            urlBar.sizeDelta = new Vector2(0f, 32f); urlBar.anchoredPosition = Vector2.zero;
+            Text hoverTxt = MakeText(urlBar, "HoverTxt", "Hover a button to see where it leads...", 14, new Color(0.75f, 0.80f, 0.88f), TextAnchor.MiddleLeft, false);
+            if (monoFont != null) hoverTxt.font = monoFont;
+            SetFill(hoverTxt.GetComponent<RectTransform>(), 12f, 2f);
+
+            Text head = MakeText(card.transform, "H", "YOUR COMPUTER HAS 3 VIRUSES!\nClean them now for free", 20, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
+            PlaceRect(head.GetComponent<RectTransform>(), 0.06f, 0.48f, 0.94f, 0.80f);
+
+            Button trap = MakeButton(card.transform, "FakeGreenBlock", "BLOCK & CLEAN VIRUS", Case01Palette.VerifiedPine, Color.white, 18, () =>
+            {
+                if (trainingPopup == card) trainingPopup = null;
+                Destroy(card);
+                SoundManager.Instance?.Play("wrong_buzz", 0.7f);
+                StartCoroutine(TrainingRedFlashRoutine());
+                Case01DesktopOS.Instance?.ShakeDesktop(9f, 0.25f);
+                onTrap?.Invoke();
+            });
+            AttachHover(trap, hoverTxt, "http://free-pc-clean.ru/virus.exe", true);
+            PlaceRect(trap.GetComponent<RectTransform>(), 0.06f, 0.18f, 0.64f, 0.42f);
+
+            Button safe = MakeButton(card.transform, "SafeDismiss", "Dismiss", new Color(0.28f, 0.31f, 0.36f, 1f), Case01Palette.TextLight, 16, () =>
+            {
+                if (trainingPopup == card) trainingPopup = null;
+                Destroy(card);
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                Case01ShiftManager.Instance?.RecordPopupBlocked();
+                Case01WorkstationUI.Instance?.SetStatusLine("Pop-up closed safely.", Case01Palette.VerifiedPine);
+                onSafe?.Invoke();
+            });
+            AttachHover(safe, hoverTxt, "healthos://close-safe", false);
+            PlaceRect(safe.GetComponent<RectTransform>(), 0.68f, 0.18f, 0.94f, 0.42f);
+
+            trainingPopup = card;
+            Case01AudioSynth.Instance?.PlayPopupSpawn();
+            StartCoroutine(Case01Palette.ScalePop(rt, 0.74f, 1f, 0.20f, Case01Palette.OutBack));
+        }
+
+        private IEnumerator TrainingRedFlashRoutine()
+        {
+            if (crimsonEdgeVignette == null || crimsonEdgeGroup == null) yield break;
+            crimsonEdgeVignette.gameObject.SetActive(true);
+            float t = 0f;
+            while (t < 1.1f)
+            {
+                t += Time.unscaledDeltaTime;
+                crimsonEdgeGroup.alpha = Mathf.Lerp(0.85f, 0f, t / 1.1f);
+                yield return null;
+            }
+            crimsonEdgeVignette.gameObject.SetActive(false);
+            crimsonEdgeGroup.alpha = 0.65f;
+        }
+
+        /// <summary>Day 0: one real Defender update that matches Marco's training mail.</summary>
+        public void SpawnTrainingModuleOffer(Action onInstalled, Action onBlocked)
+        {
+            if (popupLayer == null) return;
+            if (trainingModuleDialog != null) Destroy(trainingModuleDialog);
+
+            GameObject card = new GameObject("TrainingModuleUpdate");
+            card.transform.SetParent(popupLayer, false);
+            RectTransform rt = card.AddComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(540f, 305f);
+            rt.anchoredPosition = new Vector2(220f, 20f);
+
+            Image bg = card.AddComponent<Image>();
+            bg.sprite = roundedSprite; bg.type = Image.Type.Sliced;
+            bg.color = Case01Palette.GlassDark;
+            Outline ol = card.AddComponent<Outline>();
+            ol.effectColor = Case01Palette.FocusCyan; ol.effectDistance = new Vector2(2.5f, -2.5f);
+
+            RectTransform tBar = MakePanel(card.transform, "TitleBar", new Color(0.12f, 0.24f, 0.36f, 1f), false, false);
+            tBar.anchorMin = new Vector2(0f, 1f); tBar.anchorMax = new Vector2(1f, 1f); tBar.pivot = new Vector2(0.5f, 1f);
+            tBar.sizeDelta = new Vector2(0f, 42f);
+            WindowDragHandle.Attach(tBar, rt);
+            MakeText(tBar, "T", "HEALTHOS DEFENDER — SECURITY UPDATE", 15, Color.white, TextAnchor.MiddleLeft, true)
+                .GetComponent<RectTransform>().SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 16f, 480f);
+
+            Text body = MakeText(card.transform, "Body",
+                $"<b>Package:</b>  {Day0TrainingData.ModulePackage}\n" +
+                $"<b>Ticket:</b>  {Day0TrainingData.ModuleTicket}   <b>Code:</b>  <color=#7DD3FC>{Day0TrainingData.ModuleCode}</color>\n" +
+                $"<b>From:</b>  <color=#FDE047>{Day0TrainingData.ModuleDomain}</color>\n\n" +
+                "<color=#94A3B8><i>Check the Ticket and Code against IT's email in DHIO Mail!</i></color>",
+                16, Case01Palette.TextLight, TextAnchor.UpperLeft, false);
+            if (monoFont != null) body.font = monoFont;
+            PlaceRect(body.GetComponent<RectTransform>(), 0.05f, 0.32f, 0.95f, 0.82f);
+
+            Button installBtn = MakeButton(card.transform, "Install", "INSTALL UPDATE", Case01Palette.VerifiedPine, Color.white, 16, () =>
+            {
+                if (trainingModuleDialog == card) trainingModuleDialog = null;
+                Destroy(card);
+                Case01ShiftManager.Instance?.InstallDefenderModule("adshield");
+                Case01DesktopOS.Instance?.ShowOSToast("DEFENDER UPGRADED", $"{Day0TrainingData.ModulePackage} installed.", false, null);
+                Case01DesktopOS.Instance?.RefreshSystemTrayAndBadges();
+                onInstalled?.Invoke();
+            });
+            PlaceRect(installBtn.GetComponent<RectTransform>(), 0.05f, 0.08f, 0.56f, 0.26f);
+
+            Button blockBtn = MakeButton(card.transform, "Block", "BLOCK", new Color(0.24f, 0.28f, 0.36f), Color.white, 15, () =>
+            {
+                if (trainingModuleDialog == card) trainingModuleDialog = null;
+                Destroy(card);
+                SoundManager.Instance?.Play("ui_click", 0.45f);
+                onBlocked?.Invoke();
+            });
+            PlaceRect(blockBtn.GetComponent<RectTransform>(), 0.60f, 0.08f, 0.95f, 0.26f);
+
+            trainingModuleDialog = card;
+            Case01AudioSynth.Instance?.PlayPopupSpawn();
+            StartCoroutine(Case01Palette.ScalePop(rt, 0.80f, 1f, 0.18f, Case01Palette.OutBack));
         }
 
         private void TrySpawnModuleUpdateDialog(Case01ShiftManager sm)
@@ -282,6 +462,7 @@ namespace HealthFiles
             RectTransform tBar = MakePanel(card.transform, "TitleBar", new Color(0.12f, 0.24f, 0.36f, 1f), false, false);
             tBar.anchorMin = new Vector2(0f, 1f); tBar.anchorMax = new Vector2(1f, 1f); tBar.pivot = new Vector2(0.5f, 1f);
             tBar.sizeDelta = new Vector2(0f, 42f);
+            WindowDragHandle.Attach(tBar, rt);
             MakeText(tBar, "T", "HEALTHOS DEFENDER — SECURITY MODULE UPDATE", 15, Color.white, TextAnchor.MiddleLeft, true)
                 .GetComponent<RectTransform>().SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 16f, 480f);
 
@@ -289,7 +470,7 @@ namespace HealthFiles
                 $"<b>Package:</b>  {pkgName}\n" +
                 $"<b>Ticket:</b>  {ticket}   •   <b>SHA:</b>  <color=#7DD3FC>{sha}</color>\n" +
                 $"<b>Publisher:</b>  <color=#FDE047>{domain}</color>\n\n" +
-                "<color=#94A3B8><i>Cross-check Ticket # and SHA against Marco's message in DHIO Chat!</i></color>",
+                "<color=#94A3B8><i>Check the Ticket and Code against IT's email in DHIO Mail!</i></color>",
                 16, Case01Palette.TextLight, TextAnchor.UpperLeft, false);
             if (monoFont != null) body.font = monoFont;
             PlaceRect(body.GetComponent<RectTransform>(), 0.05f, 0.32f, 0.95f, 0.82f);
@@ -318,7 +499,7 @@ namespace HealthFiles
                 Destroy(card);
                 if (isFakeTrap)
                 {
-                    DismissSafely(null, $"Blocked spoofed update ({domain}) — matched IT Chat SHA!", 4);
+                    DismissSafely(null, $"Blocked a fake update ({domain}). It didn't match IT's email!", 4);
                 }
                 else
                 {
@@ -402,6 +583,7 @@ namespace HealthFiles
             RectTransform tBar = MakePanel(card.transform, "TitleBar", darkScare ? Case01Palette.AlertCrimson : new Color(0.20f, 0.24f, 0.30f, 1f), false, false);
             tBar.anchorMin = new Vector2(0f, 1f); tBar.anchorMax = new Vector2(1f, 1f); tBar.pivot = new Vector2(0.5f, 1f);
             tBar.sizeDelta = new Vector2(0f, 42f); tBar.anchoredPosition = Vector2.zero;
+            WindowDragHandle.Attach(tBar, rt);
 
             RectTransform urlBar = MakePanel(card.transform, "HoverUrlStrip", new Color(0.08f, 0.10f, 0.13f, 1f), false, false);
             urlBar.anchorMin = new Vector2(0f, 0f); urlBar.anchorMax = new Vector2(1f, 0f); urlBar.pivot = new Vector2(0.5f, 0f);
@@ -521,7 +703,7 @@ namespace HealthFiles
             if (ambushTelegraphRect != null) ambushTelegraphRect.gameObject.SetActive(false);
 
             var sm = Case01ShiftManager.Instance;
-            bool c2Lock = forceC2Lock || (sm != null && sm.CurrentWave >= 3 && sm.IsLanConnected);
+            bool c2Lock = sm != null && !sm.IsTrainingMode && (forceC2Lock || (sm.CurrentWave >= 3 && sm.IsLanConnected));
             sm?.SetInfected(true, c2Lock);
             Case01AudioSynth.Instance?.PlayMalwareAlarm();
             if (c2Lock) Case01AudioSynth.Instance?.PlayC2Static();

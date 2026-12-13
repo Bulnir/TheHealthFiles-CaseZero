@@ -373,18 +373,15 @@ namespace HealthFiles.WP4
                 overlay.ShowMorningBriefing(
                     2,
                     "\"VITAPULSE SAVED MY LIFE?\"",
-                    "\"Morning. Everyone is sharing this reel: Giulia Vale says VitaPulse caught a disease her doctors missed. " +
-                    "Two million views since midnight.\n\n" +
-                    "Overnight the MDHA added two pages to your Investigation Manual, one on popularity and one on app permissions. " +
-                    "Read them first: the calls are coming. And remember, popular isn't proven.\"",
+                    "Everyone is sharing Giulia Vale's reel: she says VitaPulse caught a disease her doctors missed. Two million views since midnight. Popular isn't proven.",
                     Day2Goals,
                     () =>
                     {
                         ferrettiCallDone = true;
                         SetStep(Step.Rules); // refresh the objective
-                        Toast("Turn right to the bookshelf and open the Investigation Manual: 2 new MDHA pages.");
                     },
-                    "BACK TO ROOM 504  →");
+                    "BACK TO ROOM 504  →",
+                    "Two new pages in your Manual: popularity and app permissions. Read them first.");
             });
         }
 
@@ -401,7 +398,7 @@ namespace HealthFiles.WP4
                 MissionManager mm = MissionManager.Instance;
                 if (interactableId == "desk_phone" && mm != null && mm.CurrentState == MissionState.Sofia_Ready)
                 {
-                    mm.NotifyStatus("No calls right now. Day 1 is over: head home through the Glass Office Door.");
+                    mm.NotifyStatus("Nobody's calling. You're done for today, head home.");
                     return true;
                 }
                 return false;
@@ -505,7 +502,7 @@ namespace HealthFiles.WP4
                     break;
 
                 case Step.Cafe:
-                    Toast("It's lunch time. Caffè Aurora reopened today: click the Glass Office Door.");
+                    Toast("It's lunch time. Caffè Aurora reopened today: click the office door.");
                     break;
 
                 case Step.Interrogation:
@@ -739,9 +736,11 @@ namespace HealthFiles.WP4
             WP4Audio.Play("evidence_unlock", 0.85f);
             Shift.AddRumor(-4f);
             SetStep(Step.Cafe);
-            Toast(hasOffice ? "Evidence: 2024 Warning Letter. Lunch time: Caffè Aurora reopened today. Click the Glass Office Door."
+            Toast(hasOffice ? "Evidence: 2024 Warning Letter. Lunch time: Caffè Aurora reopened today. Click the office door."
                             : "Evidence: 2024 Warning Letter. Lunch time: click \"Caffè Aurora\".");
         }
+
+        private bool walkedBackFromCafe;
 
         /// <summary>Lunch at Caffè Aurora (office door): Luca's search results.</summary>
         public void HandleCafe()
@@ -753,6 +752,16 @@ namespace HealthFiles.WP4
                 return;
             }
             Shift.JumpClockTo(12 * 60); // Screenplay 2.6: lunch at Caffè Aurora, 12:00
+            DayTransitionController dt = DayTransitionController.Instance;
+            if (dt != null && hasOffice)
+            {
+                dt.PlayWalkOutThen(() =>
+                {
+                    CafeAuroraScene.Enter(() => cafe.Open(OnLucaSolved, OnLucaWrongPick, OnLeaveCafe));
+                    dt.ReleaseBlack(0f, returnToDesk: false, delay: 0.65f);
+                });
+                return;
+            }
             CafeAuroraScene.Enter(() => cafe.Open(OnLucaSolved, OnLucaWrongPick, OnLeaveCafe)); 
         }
 
@@ -778,6 +787,12 @@ namespace HealthFiles.WP4
             if (CafeAuroraScene.IsInside)
             {
                 CafeAuroraScene.Exit("The barista hands you a takeaway cup. Back to Room 504.", OnLeaveCafe);
+                return;
+            }
+            if (hasOffice && DayTransitionController.Instance != null && !walkedBackFromCafe)
+            {
+                walkedBackFromCafe = true;
+                DayTransitionController.Instance.PlayWalkIn(OnLeaveCafe);
                 return;
             }
             Shift.JumpClockTo(13 * 60); // back in Room 504 at 13:00
@@ -1324,7 +1339,7 @@ namespace HealthFiles.WP4
                 case Step.ArchiveDrawer:    return archiveCallDone
                                                 ? string.Format(tag, 6) + "Open Drawer B-03 of the filing cabinet (archive, 2024)"
                                                 : string.Format(tag, 6) + "Answer the Desk Phone: Director Ferretti";
-                case Step.Cafe:             return string.Format(tag, 7) + "Lunch: click the Glass Office Door → Caffè Aurora";
+                case Step.Cafe:             return string.Format(tag, 7) + "Lunch: click the Office door → Caffè Aurora";
                 case Step.Interrogation:    return string.Format(tag, 8) + "Sofia is back → OBJECTION! (call her if she left)";
                 case Step.FixPermissions:   return string.Format(tag, 9) + "Desk Phone → Fix Sofia's permissions. Data is leaking!";
                 case Step.LinkToAlex:       return string.Format(tag, 10) + "Desk Phone → Connect \"Allow All\" to Alex's case";
@@ -1345,9 +1360,11 @@ namespace HealthFiles.WP4
             MissionManager mm = MissionManager.Instance;
             if (mm == null || mm.CurrentState != MissionState.Sofia_Ready) return;
 
-            string text = CurrentStep == Step.NotStarted
-                ? "<color=#69F0AE>[CASE 01 ✓]</color>  Day 1 is over → Click the Glass Office Door to go home"
-                : PillObjective();
+            string text = DailyBriefClipboard.IsPending
+                ? CaseZeroHUD.FormatObjective("DAY 2", DailyBriefClipboard.PendingObjectiveTitle + "||" + DailyBriefClipboard.PendingObjectiveHint)
+                : (CurrentStep == Step.NotStarted
+                    ? CaseZeroHUD.FormatObjective("DAY 1", "Head home||Click the office door")
+                    : PillObjective());
             if (string.IsNullOrEmpty(text)) return;
 
             if (hudObjectiveText == null)
@@ -1412,6 +1429,8 @@ namespace HealthFiles.WP4
             string focus = Shift.IsFocusActive
                 ? $"<color=#7DD3FC>FOCUS {Mathf.CeilToInt(Shift.FocusTimeRemaining)}s</color>"
                 : (Shift.FocusCooldownRemaining > 0.5f ? $"Coffee in {Mathf.CeilToInt(Shift.FocusCooldownRemaining)}s" : "Coffee ready");
+            if (Shift.IsWaterActive) focus += $"   <color=#93C5FD>Water {Mathf.CeilToInt(Shift.WaterTimeRemaining)}s</color>";
+            if (Shift.IsEyeBreakActive) focus += $"   <color=#A7F3D0>Eye break {Mathf.CeilToInt(Shift.EyeBreakTimeRemaining)}s</color>";
             bool late = Shift.InOvertime || Shift.MinutesLeft < 45f;
             string clock = late ? $"<color=#FF6B6B><b>{Shift.ClockText}</b></color>" : $"<b>{Shift.ClockText}</b>";
             shiftText.text = $"DAY 2  ·  CASE 02  ·  SOFIA     {clock} <size=12>(shift ends {SofiaShift.DeadlineText})</size>     {focus}";

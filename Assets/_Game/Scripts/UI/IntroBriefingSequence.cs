@@ -16,11 +16,11 @@ namespace HealthFiles
 
         private static readonly Slide[] Slides =
         {
-            new Slide{ Tag="CASE FILE #00  ·  MEDORA, 2026", Caption="Medora, 2026. Health advice now spreads faster than any virus.", Fallback="MEDORA · 2026", FocusFromTop=.5f },
-            new Slide{ Tag="TRENDING  ·  VITAPULSE", Caption="A new app called VitaPulse promises perfect health — and a million people are about to trust it.", Fallback="VitaPulse", FocusFromTop=.48f },
-            new Slide{ Tag="MEDORA DIGITAL HEALTH AUTHORITY", Caption="You've just joined the Digital Health Investigation Office. Room 504.", Fallback="ROOM 504", FocusFromTop=.38f },
-            new Slide{ Tag="SOURCE  ·  EVIDENCE  ·  CONTEXT", Caption="Your job: check the source, weigh the evidence, read the context — then stamp it. Verified. Misleading. Unverified.", Fallback="VERIFIED · MISLEADING · UNVERIFIED", FocusFromTop=.5f },
-            new Slide{ Tag="DIRECTOR ELENA FERRETTI", Caption="Director Ferretti is waiting. Your first case starts now.", Fallback="CASE ZERO", FocusFromTop=.45f },
+            new Slide{ Tag="CASE FILE #00  ·  MEDORA, 2026", Caption="Medora, 2026. Health advice now spreads faster than any virus.", Fallback="MEDORA · 2026", FocusFromTop=.56f },
+            new Slide{ Tag="TRENDING  ·  VITAPULSE", Caption="A new app called VitaPulse promises perfect health, and a million people are about to trust it.", Fallback="VitaPulse", FocusFromTop=.46f },
+            new Slide{ Tag="MEDORA DIGITAL HEALTH AUTHORITY", Caption="You've just joined the Digital Health Investigation Office. Room 504.", Fallback="ROOM 504", FocusFromTop=.55f },
+            new Slide{ Tag="SOURCE  ·  EVIDENCE  ·  CONTEXT", Caption="Your job: check the source, weigh the evidence and read the context. Then stamp it: Verified, Misleading or Unverified.", Fallback="VERIFIED · MISLEADING · UNVERIFIED", FocusFromTop=.60f },
+            new Slide{ Tag="DIRECTOR ELENA FERRETTI", Caption="Director Ferretti is waiting. Your first case starts now.", Fallback="CASE ZERO", FocusFromTop=.50f },
         };
 
         private const float MinSlideSeconds = 4.5f;
@@ -180,7 +180,7 @@ namespace HealthFiles
                 captionText.text = Slides[i].Caption;
                 if (clips[i] != null && (SoundManager.Instance == null || !SoundManager.Instance.IsMuted))
                 {
-                    voice.volume = SoundManager.Instance != null ? SoundManager.Instance.MasterVolume : 1f;
+                    voice.volume = SoundManager.Instance != null ? SoundManager.Instance.SfxVolume : 1f;
                     voice.clip = clips[i];
                     voice.Play();
                 }
@@ -206,12 +206,23 @@ namespace HealthFiles
                 var swapTxt = currentFallback; currentFallback = nextFallback; nextFallback = swapTxt;
             }
 
+            // Fade to black (not to transparent): the Day Arrival screen takes over from a black frame,
+            // so the office/corridor is never visible in between.
+            var blackGo = new GameObject("FadeToBlack", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            blackGo.transform.SetParent(transform, false);
+            var blackRt = (RectTransform)blackGo.transform;
+            blackRt.anchorMin = Vector2.zero; blackRt.anchorMax = Vector2.one;
+            blackRt.offsetMin = Vector2.zero; blackRt.offsetMax = Vector2.zero;
+            var blackImg = blackGo.GetComponent<UnityEngine.UI.Image>();
+            blackImg.color = new Color(0f, 0f, 0f, 0f);
+            blackImg.raycastTarget = false;
             for (float t = 0f; t < 0.6f; t += Time.unscaledDeltaTime)
             {
-                rootGroup.alpha = 1f - t / 0.6f;
+                blackImg.color = new Color(0f, 0f, 0f, t / 0.6f);
                 voice.volume = Mathf.Lerp(voice.volume, 0f, t / 0.6f);
                 yield return null;
             }
+            blackImg.color = Color.black;
             Finish();
         }
 

@@ -57,6 +57,8 @@ namespace HealthFiles
         public event Action<CameraViewpoint> OnViewpointChanged;
         public IReadOnlyList<CameraViewpoint> Viewpoints => viewpoints;
         public string CurrentViewpointId => currentTarget != null ? currentTarget.viewpointId : "";
+        /// <summary>True while a cinematic / menu camera pose overrides the room viewpoints.</summary>
+        public bool HasOverridePose => hasOverridePose;
 
         private void Awake()
         {
@@ -167,6 +169,29 @@ namespace HealthFiles
             MoveToViewpoint(RoomTurnOrder[nextIdx]);
         }
 
+        /// <summary>Viewpoint id the left/right turn arrow would move to (or "" if none).</summary>
+        public string GetTurnTargetId(bool left)
+        {
+            if (CurrentViewpointId == "Computer") return left ? "Cabinet" : "Bookshelf";
+            int idx = Array.IndexOf(RoomTurnOrder, CurrentViewpointId);
+            if (idx < 0) idx = 3;
+            int next = left ? idx - 1 : idx + 1;
+            return next >= 0 && next < RoomTurnOrder.Length ? RoomTurnOrder[next] : "";
+        }
+
+        public static string GetViewpointDisplayName(string id)
+        {
+            switch (id)
+            {
+                case "Printer": return "Printer & Water";
+                case "EvidenceBoard": return "Evidence Board";
+                case "Cabinet": return "Filing Cabinet";
+                case "Desk": return "Desk";
+                case "Bookshelf": return "Bookshelf";
+                default: return id;
+            }
+        }
+
         public bool CanTurnLeft()
         {
             int idx = Array.IndexOf(RoomTurnOrder, CurrentViewpointId);
@@ -233,6 +258,15 @@ namespace HealthFiles
 
         public void SetTemporaryOverridePose(Vector3 pos, Quaternion rot)
         {
+            // A new cinematic pose that is far from the camera (e.g. the corridor start of a walk-in) is a cut:
+            // snap there at once. Easing would show the desk for a moment and then glide out to the corridor.
+            bool newShot = !hasOverridePose || Vector3.Distance(overridePos, pos) > 2.5f;
+            if (newShot && cameraTransform != null && Vector3.Distance(cameraTransform.position, pos) > 2.5f)
+            {
+                cameraTransform.SetPositionAndRotation(pos, rot);
+                currentParallaxYaw = 0f;
+                currentParallaxPitch = 0f;
+            }
             hasOverridePose = true;
             overridePos = pos;
             overrideRot = rot;

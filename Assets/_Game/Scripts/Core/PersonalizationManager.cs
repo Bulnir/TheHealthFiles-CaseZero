@@ -48,10 +48,71 @@ namespace HealthFiles
             reliabilityScore = ConfidenceToInitialScore(reliabilityConfidence);
             privacyScore = ConfidenceToInitialScore(privacyConfidence);
             navigationScore = ConfidenceToInitialScore(navigationConfidence);
+            SetDifficultyFromAnswers(reliabilityConfidence, privacyConfidence, navigationConfidence);
 
             onboardingCompleted = true;
             onboardingSummary = $"Calibrated via Self-Check (Focus: {GetWeakestDomain()})";
             OnProfileUpdated?.Invoke();
+        }
+
+        // ================= DIFFICULTY (one stable source for the whole game) =================
+
+        public enum DifficultyTier { Guided = 0, Balanced = 1, Independent = 2 }
+
+        /// <summary>Set once by the 3 interview answers; only changes at the end of a day (AdjustTierAtDayEnd). Never during a shift.</summary>
+        public DifficultyTier Tier { get; private set; } = DifficultyTier.Balanced;
+
+        /// <summary>Domains where the player picked the first (least confident) answer get extra time on their timers.</summary>
+        private readonly bool[] domainAssist = new bool[3];
+
+        /// <summary>Answers are 1..3 per question (Reliability, Privacy, Navigation). Sum 3-4 Guided, 5-7 Balanced, 8-9 Independent.</summary>
+        public void SetDifficultyFromAnswers(int reliability, int privacy, int navigation)
+        {
+            int r = Mathf.Clamp(reliability, 1, 3), p = Mathf.Clamp(privacy, 1, 3), n = Mathf.Clamp(navigation, 1, 3);
+            int sum = r + p + n;
+            Tier = sum <= 4 ? DifficultyTier.Guided : (sum >= 8 ? DifficultyTier.Independent : DifficultyTier.Balanced);
+            domainAssist[(int)DhliDomain.Reliability] = r == 1;
+            domainAssist[(int)DhliDomain.Privacy] = p == 1;
+            domainAssist[(int)DhliDomain.Navigation] = n == 1;
+        }
+
+        public bool IsDomainAssisted(DhliDomain domain)
+        {
+            int i = (int)domain;
+            return i >= 0 && i < domainAssist.Length && domainAssist[i];
+        }
+
+        /// <summary>One short line for the player, e.g. on the interview's last screen.</summary>
+        public string GetTierDescription()
+        {
+            switch (Tier)
+            {
+                case DifficultyTier.Guided: return "Guided: more time and extra hints";
+                case DifficultyTier.Independent: return "Independent: faster pace, fewer hints";
+                default: return "Balanced: standard pace";
+            }
+        }
+
+        /// <summary>
+        /// Fair end-of-day review: a C grade makes tomorrow one step easier, an S grade one step harder.
+        /// Returns a line to show on the day report (empty when nothing changes).
+        /// </summary>
+        public string AdjustTierAtDayEnd(string grade)
+        {
+            string g = (grade ?? "").ToUpperInvariant();
+            if (g == "C" && Tier > DifficultyTier.Guided)
+            {
+                Tier = Tier - 1;
+                OnProfileUpdated?.Invoke();
+                return "Tomorrow: a bit more time and extra hints.";
+            }
+            if (g == "S" && Tier < DifficultyTier.Independent)
+            {
+                Tier = Tier + 1;
+                OnProfileUpdated?.Invoke();
+                return "Tomorrow: a faster pace. You've earned it.";
+            }
+            return "";
         }
 
         private static int ConfidenceToInitialScore(int level)
@@ -82,18 +143,20 @@ namespace HealthFiles
             }
         }
 
+        /// <summary>Extra help in this domain: the whole game is Guided, or the player rated themselves lowest here.</summary>
         public bool IsGuidedMode(DhliDomain domain)
         {
-            return GetScore(domain) < 45;
+            return Tier == DifficultyTier.Guided || IsDomainAssisted(domain);
         }
 
         public string GetAssignedModeLabel()
         {
-            if (reliabilityScore < 45 || privacyScore < 45 || navigationScore < 45)
-                return "Guided Investigator";
-            if (reliabilityScore >= 70 && privacyScore >= 70 && navigationScore >= 70)
-                return "Independent Analyst";
-            return "Balanced Investigator";
+            switch (Tier)
+            {
+                case DifficultyTier.Guided: return "Guided Investigator";
+                case DifficultyTier.Independent: return "Independent Analyst";
+                default: return "Balanced Investigator";
+            }
         }
 
         public string GetInvestigatorRank(int collectedEvidenceCount)
@@ -114,15 +177,54 @@ namespace HealthFiles
             return weakest;
         }
 
+        /// <summary>While true (Day 0 PC training), DHLI scores never change so the meeting calibration stays intact.</summary>
+        public bool IsScoringSuppressed { get; set; }
+
+        /// <summary>Last few score changes (newest first), e.g. "+6 Reliability".</summary>
+        public readonly System.Collections.Generic.List<string> RecentChanges = new System.Collections.Generic.List<string>();
+
+        private void PushRecent(DhliDomain domain, int delta)
+        {
+            if (delta == 0) return;
+            RecentChanges.Insert(0, (delta > 0 ? "+" : "−") + Mathf.Abs(delta) + " " + domain);
+            if (RecentChanges.Count > 3) RecentChanges.RemoveAt(RecentChanges.Count - 1);
+        }
+
+        public static string GetDomainQuestion(DhliDomain d)
+        {
+            switch (d)
+            {
+                case DhliDomain.Reliability: return "Can you tell good sources from bad ones?";
+                case DhliDomain.Privacy: return "Do you protect your data and your devices?";
+                default: return "Can you find the right information?";
+            }
+        }
+
+        public static string GetDomainTip(DhliDomain d)
+        {
+            switch (d)
+            {
+                case DhliDomain.Reliability: return "Check claims against the Binder. Catch fake authors and old policies.";
+                case DhliDomain.Privacy: return "Check updates against IT's mail, skip pop-up traps, remove unknown devices.";
+                default: return "Find the real site, report fake ones, spot copycat addresses.";
+            }
+        }
+
         public void RecordCorrectAction(DhliDomain domain, int bonus = 15)
         {
+            if (IsScoringSuppressed) return;
+            int before = GetScore(domain);
             AdjustScore(domain, bonus);
+            PushRecent(domain, GetScore(domain) - before);
             OnProfileUpdated?.Invoke();
         }
 
         public void RecordMistake(DhliDomain domain, int penalty = 10)
         {
+            if (IsScoringSuppressed) return;
+            int before = GetScore(domain);
             AdjustScore(domain, -penalty);
+            PushRecent(domain, GetScore(domain) - before);
             switch (domain)
             {
                 case DhliDomain.Reliability: reliabilityMistakes++; break;
@@ -144,7 +246,7 @@ namespace HealthFiles
                 case DhliDomain.Reliability:
                     bool concreteRel = reliabilityMistakes >= 2 || (reliabilityScore < 45 && reliabilityMistakes >= 1);
                     return concreteRel
-                        ? "Adaptive Tip (Source Check): Look for the card proving the blog has NO author and NO traceable source ('Unverified Blog Claim')."
+                        ? "Tip: Which card shows the blog has no author and no sources?"
                         : "Tip (Source - Evidence - Context): Check who wrote the claim and whether solid evidence backs it up.";
                 case DhliDomain.Privacy:
                     bool concretePriv = privacyMistakes >= 2 || (privacyScore < 45 && privacyMistakes >= 1);

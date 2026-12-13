@@ -68,7 +68,7 @@ namespace HealthFiles
             SetState(MissionState.Prologue_SupervisorCall);
             if (Day1IntroController.Instance == null)
             {
-                NotifyStatus("Day 1 at the Digital Health Investigation Office. Three viral VitaPulse alerts just hit your computer—answer the ringing phone!");
+                NotifyStatus("Your phone is ringing.");
             }
         }
 
@@ -86,6 +86,12 @@ namespace HealthFiles
         /// </summary>
         public void HandleInteractableClicked(string interactableId)
         {
+            // The desk clipboard is the Daily Brief on Days 1-4 (works in every day's flow).
+            if (interactableId == "desk_mail_log" && DailyBriefClipboard.HasBrief)
+            {
+                DailyBriefClipboard.Instance.Open();
+                return;
+            }
             // Day 4 (Final Day): while the final day runs, the phone, board, computer and door open its steps.
             if (HealthFiles.Day4.FinalDayController.Instance != null &&
                 HealthFiles.Day4.FinalDayController.Instance.TryHandleInteractable(interactableId)) return;
@@ -137,7 +143,7 @@ namespace HealthFiles
                     Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
                     Case01ShiftManager.Instance?.GrantBreachCheatCard();
                     OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_it_cheatcard");
-                    NotifyStatus("Found Marco's Hex Cheat-Sheet! Permanent +4s Breach Protocol trace time (+4 Navigation DHLI).");
+                    NotifyStatus("Marco's cheat sheet: you'll have 4 extra seconds in every hack fight.");
                     break;
                 case "drawer_espresso_pod":
                     if (Case01ShiftManager.Instance != null)
@@ -150,15 +156,15 @@ namespace HealthFiles
                     {
                         Case01AudioSynth.Instance?.PlayFocusBoost();
                         OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_espresso_pod");
-                        NotifyStatus("Picked up Pocket Coffee (liquid espresso chocolates)!");
+                        NotifyStatus("Pocket Coffee. Good for one quick boost.");
                     }
                     break;
                 case "drawer_prev_note":
                     SoundManager.Instance?.Play("paper_rustle", 0.8f);
                     PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 5);
-                    Case01DesktopApps.Instance?.AppendCaseNote("DRAWER B-03 NOTE: \"Ferretti cut IT firewall funds to renovate Floor 5. Watch for typosquats & BadUSB!\"");
+                    Case01DesktopApps.Instance?.AppendCaseNote("Old note in Drawer B-03: \"Watch for copycat websites. And check what's plugged into your PC.\"");
                     OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("drawer_prev_note");
-                    NotifyStatus("Previous Specialist's Note (+5 Privacy DHLI): \"Ferretti cut IT firewall funds — always check HealthOS Defender!\"");
+                    NotifyStatus("An old note: \"Always keep Defender up to date.\"");
                     break;
                 case "cabinet_drawer_1":
                 case "cabinet_drawer_2":
@@ -183,7 +189,7 @@ namespace HealthFiles
                     else
                     {
                         SoundManager.Instance?.Play("ui_click", 0.7f);
-                        NotifyStatus("Investigation Workstation PC — Privacy Firewall: ACTIVE | Encrypted Storage: ON | Local Audit Mode Ready.");
+                        NotifyStatus("Your work computer.");
                     }
                     break;
                 case "pc_rear_lan":
@@ -214,9 +220,14 @@ namespace HealthFiles
 
         private void HandleBookshelfClick()
         {
+            if (DailyBriefClipboard.IsPending && currentState <= MissionState.Prologue_FindManual)
+            {
+                NotifyStatus("Read today's brief first. It's the clipboard on your desk.");
+                return;
+            }
             if (currentState == MissionState.Prologue_SupervisorCall)
             {
-                NotifyStatus("Your desk telephone is ringing! Answer your Supervisor first.");
+                NotifyStatus("Your phone is ringing. Answer it first.");
                 return;
             }
 
@@ -227,7 +238,7 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("evidence_unlock", 0.7f);
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 8);
                 SetState(MissionState.Alex_AnswerFirstCall);
-                NotifyStatus("Found the Investigation Manual (Source - Evidence - Context)! Now the phone is ringing with Case 01...");
+                NotifyStatus("Got the Manual. The phone is ringing.");
             }
             OnManualOpened?.Invoke();
             OnBookOpened?.Invoke("manual");
@@ -235,6 +246,11 @@ namespace HealthFiles
 
         private void HandlePhoneClick()
         {
+            if (DailyBriefClipboard.IsPending)
+            {
+                NotifyStatus("Read today's brief first. It's the clipboard on your desk.");
+                return;
+            }
             if (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone)
             {
                 string blockMsg = Day1IntroController.Instance.IsWaitingForMorningNews
@@ -249,31 +265,29 @@ namespace HealthFiles
                 case MissionState.Prologue_SupervisorCall:
                 {
                     string supText =
-                        "\"Good morning, Investigator. I see you've already seen the HealthWire Daily bulletin on VitaPulse. As our Grade III Cyber-Literacy Specialist, this crisis is on your desk—and I expect zero excuses.\n\n" +
-                        "Note: Because I froze IT's firewall upgrade this quarter, the Sandbox browser is catching external adware turbulence. Don't click sketchy links—we have a reputation to protect.\n\n" +
-                        "First, grab the Investigation Manual from the Bookshelf on your right.\"";
+                        "\"Good morning. You've seen the news about VitaPulse. It's on your desk now.\n\n" +
+                        "Grab the Investigation Manual from the bookshelf on your right first.\"";
                     OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001", "supervisor", supText, false);
                     SetState(MissionState.Prologue_FindManual);
                     break;
                 }
 
                 case MissionState.Prologue_FindManual:
-                    NotifyStatus("Check the Bookshelf on the right wall (key 4) to pick up the Investigation Manual.");
+                    NotifyStatus("The Manual is on the bookshelf.");
                     break;
 
                 case MissionState.Alex_AnswerFirstCall:
                 {
                     string alexIntro = DialogueManager.Instance.GetLine("alex", "intro");
-                    OnPhoneCallRequested?.Invoke("Incoming Citizen Call  •  +39 347 812 4092", "alex", alexIntro, false);
+                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", alexIntro, false);
                     SetState(MissionState.Alex_FindHiddenLetter);
-                    NotifyStatus("Tip: Check the Daily Mailroom Register on your desk to see which Filing Cabinet drawer holds Alex's envelope!");
                     break;
                 }
 
                 case MissionState.Alex_FindHiddenLetter:
                 {
                     string alexHint = DialogueManager.Instance.GetLine("alex", "hint");
-                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", alexHint + "\n\n(Check the Daily Mailroom Register on your desk, then slide open the Archive Cabinet drawer!)", false);
+                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", alexHint, false);
                     break;
                 }
 
@@ -283,26 +297,25 @@ namespace HealthFiles
                     if (sm != null && sm.Phase == ShiftPhase.WaitingSupervisorCall1)
                     {
                         string msg =
-                            "\"Adequate morning sweep, Specialist. Two updates—and check your DHIO Mail, IT claims some spoofed phishing messages slipped past our legacy gateway:\n\n" +
-                            "1. DIRECTIVE #44-B (RULE #3): Flag hidden promo codes (e.g. VITA20) and unproven miracle cures as MISLEADING AD.\n" +
-                            "2. EXTERNAL ADWARE: Inspect hover URLs before dismissing pop-ups. If you trigger a breach, fix it yourself in Defender—IT is swamped.\"";
-                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001 (Directive #44-B)", "supervisor", msg, false);
+                            "\"Good start. The next batch has copycat download sites. " +
+                            "Click the padlock next to the address. If the certificate doesn't match the site, it's fake.\"";
+                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001", "supervisor", msg, false);
                         sm.ResolvePendingSupervisorCall();
-                        NotifyStatus("Rule #3 unlocked! Check DHIO Mail/Chat & Browser to begin Wave 2.");
+                        DailyBriefClipboard.Instance?.SetNewToday("Click the padlock next to a web address. If the certificate doesn't match the site, it's fake.");
                     }
                     else if (sm != null && sm.Phase == ShiftPhase.WaitingSupervisorCall2)
                     {
                         string msg =
-                            "\"My phone is ringing off the hook from the Ministry! Alex Moretti's anonymous blog just crossed 150K shares and it's packed with trackers.\n\n" +
-                            "Clear the final 3 files before 18:00 or I'm reassigning Floor 5 to basement archive duty—and stop blaming my firewall budget!\"";
-                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001 (Escalation)", "supervisor", msg, false);
+                            "\"Alex's blog just passed 150,000 shares. Last batch: some sites quote medical studies. " +
+                            "Look every study code up. And remember, sharing data isn't the same as selling it.\"";
+                        OnPhoneCallRequested?.Invoke("Director Elena Ferretti  •  EXT. 5001", "supervisor", msg, false);
                         sm.ResolvePendingSupervisorCall();
-                        NotifyStatus("Wave 3 unlocked! Return to HealthOS to finish the audit before 18:00.");
+                        DailyBriefClipboard.Instance?.SetNewToday("Look up every study code in the EU trial database. Sharing data isn't selling records.");
                     }
                     else
                     {
                         string alexHint = DialogueManager.Instance.GetLine("alex", "hint", randomize: true);
-                        OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", alexHint + "\n\n(Finish auditing the queue on your Office Computer first!)", false);
+                        OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", alexHint, false);
                     }
                     break;
                 }
@@ -310,18 +323,22 @@ namespace HealthFiles
                 case MissionState.Alex_ObjectionCall:
                 {
                     string prompt = alexObjectionRound == 2
-                        ? "\"Fine, maybe the blog is anonymous — but why would a whistleblower lie? Money has nothing to do with it!\"\n\nPresent the evidence showing who profits from the panic blog (OBJECTION Round 2)!"
-                        : "\"That blog proves VitaPulse is selling everyone's medical records!\"\n\nSelect the right evidence card below to challenge Alex's claim with OBJECTION!";
-                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092  [OBJECTION!]", "alex", prompt, true);
+                        ? "\"Fine, the blog is anonymous. But why would anyone make this up? Nobody gets paid for a warning.\""
+                        : "\"So? That blog proves VitaPulse is selling everyone's medical records.\"";
+                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", prompt, true);
                     break;
                 }
 
                 case MissionState.Alex_PinPolicyClause:
                 {
                     string clue = DialogueManager.Instance.GetLine("alex", "clue");
-                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", clue + "\n\n(Click the Cork Evidence Board behind your desk to pin Section 4.2!)", false);
+                    OnPhoneCallRequested?.Invoke("Alex Moretti  •  +39 347 812 4092", "alex", clue, false);
                     break;
                 }
+
+                case MissionState.Sofia_Ready when CampaignStateManager.Instance != null && CampaignStateManager.Instance.ActiveDay <= 1:
+                    NotifyStatus("Nobody's calling. You're done for today, head home.");
+                    break;
 
                 case MissionState.Sofia_Ready:
                 {
@@ -331,7 +348,7 @@ namespace HealthFiles
                 }
 
                 default:
-                    NotifyStatus("No active phone calls right now.");
+                    NotifyStatus("Nobody's on the line.");
                     break;
             }
         }
@@ -340,7 +357,7 @@ namespace HealthFiles
         {
             if (currentState < MissionState.Alex_FindHiddenLetter)
             {
-                NotifyStatus("An archive envelope labeled 'A. Moretti'. Answer your incoming calls first!");
+                NotifyStatus("A letter from A. Moretti. Answer the phone first.");
                 return;
             }
 
@@ -353,7 +370,7 @@ namespace HealthFiles
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 12);
                 SetState(MissionState.Alex_InspectBlogAndPolicy);
                 Case01ShiftManager.Instance?.UnlockPreShiftReady();
-                NotifyStatus("Collected Alex's Letter! Click your Office Computer (key 2) to start your Case 01 Audit Shift.");
+                NotifyStatus("Alex's letter. Time to check those websites.");
             }
             // Physically remove the envelope from Drawer B-02 once collected so clicking inside doesn't reopen it
             GameObject env = GameObject.Find("AlexHiddenEnvelope");
@@ -371,18 +388,18 @@ namespace HealthFiles
             if (sm != null && !sm.IsPcPoweredOn)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.35f);
-                NotifyStatus("Workstation-12 is powered OFF — click the PC Tower on the right to plug in the power cord!");
+                NotifyStatus("The computer is off. Check the back of the PC tower.");
                 return;
             }
             if (sm != null && sm.IsPcBooting)
             {
-                NotifyStatus("Workstation-12 is booting HealthOS 26.2... please wait a moment.");
+                NotifyStatus("The computer is starting. Give it a few seconds.");
                 return;
             }
             if (sm != null && !sm.IsDisplayCableConnected)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.55f);
-                NotifyStatus("Monitor shows NO SIGNAL — click the PC Tower on your desk and plug the Display/HDMI cable back in!");
+                NotifyStatus("No signal. The monitor cable at the back of the PC is loose.");
                 return;
             }
             if (Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen)
@@ -422,16 +439,16 @@ namespace HealthFiles
                 OfficeWorldEnricher.Instance?.SetDoorBeaconActive(true);
                 OnCase01Completed?.Invoke();
                 NotifyStatus(hasBanner
-                    ? "Board Pinned! Section 4.2 & NovaSleep SAFE20 ad linked side by side (Open Question: Clickora?) — click the Glass Office Door for Evening TV!"
-                    : "Case 01 Complete! Section 4.2 pinned — Day 1 shift is over. Click the Glass Office Door for Evening TV!");
+                    ? "Pinned: Section 4.2 next to the NovaSleep ad. Same ad network on both sides... interesting. Case closed."
+                    : "Pinned: Section 4.2. Case closed.");
             }
             else if (currentState == MissionState.FinalBoard_Ready)
             {
-                NotifyStatus("Final Evidence Board unlocked! Ready for WP5's drag-and-drop finale.");
+                NotifyStatus("The evidence board.");
             }
             else
             {
-                NotifyStatus("Evidence Cork Board: Every major clue you uncover gets pinned right here.");
+                NotifyStatus("Your evidence board. Clues get pinned here.");
             }
         }
 
@@ -440,7 +457,7 @@ namespace HealthFiles
             if (currentState < MissionState.Sofia_Ready)
             {
                 SoundManager.Instance?.Play("wrong_buzz", 0.35f);
-                NotifyStatus("Shift isn't over yet — wrap up Case 01 on the Cork Evidence Board before leaving Room 504!");
+                NotifyStatus("Not yet. Finish today's case first.");
                 return;
             }
             if (!HasCompletedDay1Commute)
@@ -449,7 +466,7 @@ namespace HealthFiles
             }
             else
             {
-                NotifyStatus("Day 2 morning just started! Answer your Desk Telephone for Case 02 (Sofia Romano).");
+                NotifyStatus("It's a new morning. Your phone is ringing.");
             }
         }
 
@@ -470,18 +487,18 @@ namespace HealthFiles
 
             var day1Goals = new (string id, string label)[]
             {
-                ("d1_alex_call",   "Answer Alex Moretti's urgent call & find his hidden letter (Drawer B-02)"),
-                ("d1_audit_shift", "Complete the 3-wave VitaPulse website audit (9 files)"),
-                ("d1_banner",      "Collect the NovaSleep SAFE20 affiliate banner on Alex's blog"),
-                ("d1_objection",   "Answer Alex's objection with verified evidence"),
-                ("d1_board_pin",   "Pin Section 4.2 & NovaSleep SAFE20 ad side by side on the Evidence Board")
+                ("d1_alex_call",   "Answer Alex's call and find his letter (Drawer B-02)"),
+                ("d1_audit_shift", "Check all 9 VitaPulse websites"),
+                ("d1_banner",      "Find the hidden ad on Alex's blog"),
+                ("d1_objection",   "Show Alex the evidence"),
+                ("d1_board_pin",   "Pin your findings on the Evidence Board")
             };
 
             System.Action startDay1Shift = () =>
             {
                 SetState(MissionState.Alex_AnswerFirstCall);
                 RingingPhoneEffect.Instance?.TriggerImmediateRing();
-                NotifyStatus("Day 1 Morning Briefing complete! Alex Moretti is calling on your Desk Phone (key 1).");
+                NotifyStatus("Your phone is ringing.");
             };
 
             if (DayBriefingAndTvOverlay.Instance != null)
@@ -495,12 +512,11 @@ namespace HealthFiles
                         DayBriefingAndTvOverlay.Instance.ShowMorningBriefing(
                             1,
                             "\"IS VITAPULSE SELLING YOUR DATA?\"",
-                            "\"Good morning, Specialist. Overnight, an anonymous exposé claiming VitaPulse sells all medical records went viral across Medora.\n\n" +
-                            "Alex Moretti is about to call Room 504 — he's angry and convinced the rumor is true. Audit all 9 incoming VitaPulse web claims, watch for fake pop-ups (IT's firewall is still thin), and don't miss any hidden ads on Alex's blog.\n\n" +
-                            "Remember: mistakes never end your shift, but they raise the Shared Rumor Meter and push you past 17:00 into overtime.\"",
+                            "An anonymous blog says VitaPulse sells everyone's medical records. A man called Alex Moretti believes it, and he'll call you this morning. Check the facts, not the noise.",
                             day1Goals,
                             startDay1Shift,
-                            "RETURN TO ROOM 504  →");
+                            "RETURN TO ROOM 504  →",
+                            "Alex's letter came in this morning. It's in the filing cabinet, Drawer B-02.");
                     });
             }
             else
@@ -538,7 +554,7 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("evidence_unlock", 0.85f);
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 8);
                 Case01DesktopApps.Instance?.AppendCaseNote("BLOG SIDEBAR AD (affiliate_link): Anti-VitaPulse panic blog runs a NovaSleep SAFE20 sponsor banner (Clickora Ad Network).");
-                NotifyStatus("Collected 'affiliate_link': NovaSleep SAFE20 banner on Alex's blog! Pin it next to Section 4.2 later.");
+                NotifyStatus("Saved: the NovaSleep ad on Alex's blog.");
             }
             return added;
         }
@@ -555,7 +571,7 @@ namespace HealthFiles
             SoundManager.Instance?.Play("evidence_unlock", 0.85f);
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 15);
             SetState(MissionState.Alex_ObjectionCall);
-            NotifyStatus("Obtained 'Unverified Blog Claim'! Click the Desk Telephone (key 1) to call Alex back and present your OBJECTION!");
+            NotifyStatus("All nine websites checked. Time to call Alex back.");
         }
 
         /// <summary>
@@ -581,8 +597,8 @@ namespace HealthFiles
                         {
                             alexObjectionRound = 2;
                             LastObjectionAdvancedRound = true;
-                            npcResponse = $"Alex: \"{conceded}\"\n\nAlex: \"Wait — even if the blog is anonymous, why would someone make this up? It's not like they're making money off it!\"\n\n(Round 2: Present the NovaSleep SAFE20 ad evidence!)";
-                            NotifyStatus("Round 1 cleared! Now present the NovaSleep SAFE20 affiliate banner to show why the blog runs on panic!");
+                            npcResponse = $"Alex: \"{conceded}\"\n\nAlex: \"But why would anyone make this up? Nobody gets paid for a warning.\"";
+                            NotifyStatus("He's not convinced yet.");
                             return false; // Keep call open for Round 2
                         }
 
@@ -592,7 +608,7 @@ namespace HealthFiles
                         CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
                         CampaignStateManager.Instance?.CompleteObjective("d1_objection");
                         SetState(MissionState.Alex_PinPolicyClause);
-                        NotifyStatus("OBJECTION succeeded! Now click the Cork Evidence Board (key 6) to pin Section 4.2.");
+                        NotifyStatus("Alex gets it. Pin the evidence on the board.");
                         return true;
                     }
                     else
@@ -622,7 +638,7 @@ namespace HealthFiles
                         CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
                         CampaignStateManager.Instance?.CompleteObjective("d1_objection");
                         SetState(MissionState.Alex_PinPolicyClause);
-                        NotifyStatus("Both OBJECTIONS succeeded! Click the Cork Evidence Board (key 6) to pin Section 4.2 & NovaSleep SAFE20 side by side.");
+                        NotifyStatus("Alex gets it. Pin the evidence on the board.");
                         return true;
                     }
                     else
@@ -632,7 +648,7 @@ namespace HealthFiles
                         PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 8);
                         CampaignStateManager.Instance?.AddRumor(5f, "Wrong Alex Round 2 evidence");
                         npcResponse = $"Alex: \"{DialogueManager.Instance.GetLine("alex", "reaction_wrong", randomize: true)}\"";
-                        adaptiveHint = "Tip: Present the NovaSleep SAFE20 Affiliate Banner you collected from the blog's sidebar!";
+                        adaptiveHint = "Who makes money when people panic? Look at what was on the blog's sidebar.";
                         return false;
                     }
                 }
@@ -662,7 +678,7 @@ namespace HealthFiles
             Case01ShiftManager.Instance?.RestartFullShift();
             OfficeWorldEnricher.Instance?.ResetDrawerItemsForShiftRestart();
             Case01DesktopOS.Instance?.MinimizeToDesktop(false);
-            NotifyStatus("Case 01 Shift restarted (09:00)! Click your Office Computer to begin.");
+            NotifyStatus("Day 1 restarted. It's 09:00 again.");
         }
 
         public void NotifyStatus(string message)
@@ -681,7 +697,7 @@ namespace HealthFiles
                 case MissionState.Alex_AnswerFirstCall:
                     return "CASE 01 (ALEX): Incoming call! Click the Telephone on your desk.";
                 case MissionState.Alex_FindHiddenLetter:
-                    return "CASE 01 (ALEX): Check the Mail Delivery Log on your desk, then slide open the Archive Cabinet (key 3) to find Alex's envelope.";
+                    return "CASE 01 (ALEX): Find Alex's letter in Drawer B-02.";
                 case MissionState.Alex_InspectBlogAndPolicy:
                     return "CASE 01 (ALEX): Click the Office Computer (key 2) to inspect Alex's blog against VitaPulse's Privacy Policy.";
                 case MissionState.Alex_ObjectionCall:
@@ -691,7 +707,7 @@ namespace HealthFiles
                 case MissionState.Sofia_Ready:
                     return Instance != null && Instance.HasCompletedDay1Commute
                         ? "DAY 2 (08:55 AM): Answer your ringing Desk Phone for Case 02 (Sofia Romano)!"
-                        : "DAY 1 COMPLETE! Click the Glass Office Door (Room 504) to head home for the evening.";
+                        : "Day 1 is done. Click the office door to head home.";
                 case MissionState.Daniel_Ready:
                     return "CASE 03 (DANIEL): Check the Printer tray and Verified Health Portal (WP5).";
                 case MissionState.FinalBoard_Ready:

@@ -21,6 +21,8 @@ namespace HealthFiles
         private InteractableObject currentHovered;
 
         public event Action<string> OnHoverLabelChanged;
+        /// <summary>Raised with the hovered object (or null) whenever hover changes.</summary>
+        public static event Action<InteractableObject> OnHoverObjectChanged;
 
         private void Awake()
         {
@@ -64,11 +66,12 @@ namespace HealthFiles
                 }
 
                 currentHovered = hitObj;
+                OnHoverObjectChanged?.Invoke(currentHovered);
 
                 if (currentHovered != null)
                 {
                     currentHovered.SetHighlighted(true);
-                    OnHoverLabelChanged?.Invoke(currentHovered.displayLabel);
+                    OnHoverLabelChanged?.Invoke(InteractableLabels.Get(currentHovered));
                 }
                 else
                 {
@@ -98,6 +101,7 @@ namespace HealthFiles
             {
                 currentHovered.SetHighlighted(false);
                 currentHovered = null;
+                OnHoverObjectChanged?.Invoke(null);
                 OnHoverLabelChanged?.Invoke(string.Empty);
             }
         }

@@ -63,6 +63,15 @@ namespace HealthFiles
             BuildPhoneLcdDisplay();
             BuildOfficeLightSwitch();
             SetupOfficeEntranceDoor();
+            CorridorEnricher.EnsureBuilt();
+            OfficeBackWallEnricher.EnsureBuilt();
+
+            // Upgrades above add new child meshes (water cooler, vending machine, mug, bookcase...) after
+            // InteractableObject.Awake cached its materials, so those parts would not glow on hover. Refresh.
+            foreach (InteractableObject io in FindObjectsByType<InteractableObject>(FindObjectsSortMode.None))
+            {
+                io.RefreshCachedRenderers();
+            }
         }
 
         /// <summary>
@@ -85,7 +94,8 @@ namespace HealthFiles
             enricher.UpgradeCitySkyline();
             enricher.BuildPhoneLcdDisplay();
             enricher.BuildOfficeLightSwitch();
-            enricher.runtimeMats.Clear(); // keep materials alive on Edit-Mode preview meshes
+            CorridorEnricher.EnsureBuilt();
+            enricher.runtimeMats.Clear();// keep materials alive on Edit-Mode preview meshes
             enricher.runtimeTextures.Clear();
             DestroyImmediate(tempHost);
         }
@@ -610,6 +620,8 @@ namespace HealthFiles
             GameObject glassPane = GameObject.Find("Door_GlassPane");
             if (glassPane == null) return;
 
+            EnsureDoorPlaqueFacesCorridor();
+
             Transform doorParent = glassPane.transform.parent;
             GameObject pivotGo = new GameObject("OfficeDoorSwingPivot");
             pivotGo.transform.SetParent(doorParent, false);
@@ -649,6 +661,29 @@ namespace HealthFiles
             doorExitBeaconLight.range = 1.8f;
             doorExitBeaconLight.shadows = LightShadows.None;
             doorExitBeaconLight.enabled = false;
+        }
+
+        /// <summary>
+        /// The Room 504 name plate belongs on the corridor side of the glass door (z &gt; 3.55) and must read from the corridor.
+        /// Older scene data had it on the office side facing in; this corrects it every time the office is enriched.
+        /// </summary>
+        public static void EnsureDoorPlaqueFacesCorridor()
+        {
+            GameObject plaque = GameObject.Find("DoorPlaque");
+            GameObject text = GameObject.Find("DoorPlaqueText");
+            if (plaque != null && plaque.transform.parent != null && plaque.transform.parent.name.Contains("SwingPivot")) return; // already attached to the swinging leaf
+            if (plaque != null)
+            {
+                Vector3 p = plaque.transform.position;
+                plaque.transform.position = new Vector3(p.x, p.y, 3.58f);
+                plaque.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            }
+            if (text != null)
+            {
+                Vector3 p = text.transform.position;
+                text.transform.position = new Vector3(p.x, p.y, 3.592f);
+                text.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            }
         }
 
         // ================= WALL LIGHT SWITCH, VENDING BRANDING & WATER COOLER =================
@@ -897,14 +932,64 @@ namespace HealthFiles
             liqGroup.transform.SetParent(mug.transform, false);
             coffeeLiquidGroup = liqGroup;
 
+            // Measure the mug opening so the liquid sits inside the rim (the mug mesh is not centred on its pivot)
+            Vector3 rimCenter = new Vector3(0f, 0.094f, -0.0136f);
+            float innerRadius = 0.034f;
+            MeasureMugOpening(mug.transform, ref rimCenter, ref innerRadius);
+            liqGroup.transform.localPosition = new Vector3(rimCenter.x, 0f, rimCenter.z);
+
+            float surfaceY = rimCenter.y - 0.016f;
+            float d = innerRadius * 2f * 0.94f;
             // Rich dark espresso liquid + warm hazelnut crema rim inside the mug
-            CreateCylinder(liqGroup.transform, "CoffeeSurface",   new Vector3(0f, 0.075f, 0f), new Vector3(0.064f, 0.0028f, 0.064f), new Color(0.11f, 0.055f, 0.028f));
-            CreateCylinder(liqGroup.transform, "CoffeeCremaRing", new Vector3(0f, 0.0772f, 0f), new Vector3(0.060f, 0.0010f, 0.060f), new Color(0.42f, 0.25f, 0.12f));
-            CreateCylinder(liqGroup.transform, "CoffeeCenter",    new Vector3(0f, 0.0778f, 0f), new Vector3(0.044f, 0.0011f, 0.044f), new Color(0.09f, 0.045f, 0.022f));
+            CreateCylinder(liqGroup.transform, "CoffeeSurface",   new Vector3(0f, surfaceY, 0f), new Vector3(d, 0.0028f, d), new Color(0.11f, 0.055f, 0.028f));
+            CreateCylinder(liqGroup.transform, "CoffeeCremaRing", new Vector3(0f, surfaceY + 0.0022f, 0f), new Vector3(d * 0.94f, 0.0010f, d * 0.94f), new Color(0.42f, 0.25f, 0.12f));
+            CreateCylinder(liqGroup.transform, "CoffeeCenter",    new Vector3(0f, surfaceY + 0.0028f, 0f), new Vector3(d * 0.68f, 0.0011f, d * 0.68f), new Color(0.09f, 0.045f, 0.022f));
 
             bool filled = isEditorBuild || Case01ShiftManager.Instance == null || !Case01ShiftManager.Instance.HasUsedCoffeeMug;
             SetCoffeeMugFilled(filled);
             if (!isEditorBuild) mug.GetComponent<InteractableObject>()?.RefreshCachedRenderers();
+        }
+
+        /// <summary>Finds the mug body mesh and measures its top opening (centre + inner radius) in mug-root local space.</summary>
+        private static void MeasureMugOpening(Transform mugRoot, ref Vector3 rimCenter, ref float innerRadius)
+        {
+            MeshFilter body = null;
+            foreach (MeshFilter mf in mugRoot.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.name == "mug_body") { body = mf; break; }
+            }
+            if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable) return;
+
+            Vector3[] verts = body.sharedMesh.vertices;
+            if (verts.Length == 0) return;
+            var local = new Vector3[verts.Length];
+            float maxY = float.MinValue;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                local[i] = mugRoot.InverseTransformPoint(body.transform.TransformPoint(verts[i]));
+                if (local[i].y > maxY) maxY = local[i].y;
+            }
+
+            Vector3 c = Vector3.zero;
+            int n = 0;
+            for (int i = 0; i < local.Length; i++)
+            {
+                if (local[i].y > maxY - 0.003f) { c += local[i]; n++; }
+            }
+            if (n == 0) return;
+            c /= n;
+
+            float rMin = float.MaxValue;
+            for (int i = 0; i < local.Length; i++)
+            {
+                if (local[i].y > maxY - 0.004f)
+                {
+                    float r = new Vector2(local[i].x - c.x, local[i].z - c.z).magnitude;
+                    if (r > 0.01f && r < rMin) rMin = r;
+                }
+            }
+            rimCenter = new Vector3(c.x, maxY, c.z);
+            if (rMin < 0.2f) innerRadius = rMin;
         }
 
         public void SetCoffeeMugFilled(bool filled)
@@ -924,7 +1009,7 @@ namespace HealthFiles
             if (hdrT != null)
             {
                 Text h = hdrT.GetComponent<Text>();
-                if (h != null) h.text = "DAILY MAILROOM REGISTER";
+                if (h != null) h.text = "DAILY BRIEF";
             }
 
             Transform bodyT = canvasGo.transform.Find("LogText3D");
@@ -936,16 +1021,14 @@ namespace HealthFiles
                     b.fontSize = 36;
                     b.lineSpacing = 1.15f;
                     b.text =
-                        "<b>ROOM 504 · FILING INDEX:</b>\n" +
-                        "──────────────────────\n\n" +
-                        "<b>• B-01 (Top) — IT & Archive</b>\n" +
-                        "   2023–25 Audits & Reference\n\n" +
-                        "<color=#9E1A1A><b>• B-02 (Mid) — Incoming Mail (3)</b></color>\n" +
-                        "   1. G. Bianchi · Public Inquiry\n" +
-                        "   2. <b>A. Moretti · App Privacy Tip ★</b>\n" +
-                        "   3. C. Bellini · Wellness Claim\n\n" +
-                        "<b>• B-03 (Bot) — Desk Supplies</b>\n" +
-                        "   Stationery, Notes & Snacks";
+                        "<b>FROM THE DIRECTOR</b>\n" +
+                        "──────────────────────\n" +
+                        "<i>Check the facts,\nnot the noise.</i>\n\n" +
+                        "<b>TODAY</b>\n" +
+                        "☐  ______________\n" +
+                        "☐  ______________\n" +
+                        "☐  ______________\n\n" +
+                        "<color=#9E1A1A><b>Mail: Drawer B-02</b></color>";
                 }
             }
         }

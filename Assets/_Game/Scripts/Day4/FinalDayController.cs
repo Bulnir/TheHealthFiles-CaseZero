@@ -129,6 +129,39 @@ namespace HealthFiles.Day4
         private float focusLeft;
         private float focusCooldownLeft;
 
+        // ---- Office break buffs (water cooler + window), once per day each ----
+        private float waterLeft;
+        private float eyeBreakLeft;
+        private bool usedWater;
+        private bool usedWindow;
+        private const float BreakSeconds = 60f;
+
+        /// <summary>Water cooler: for the next minute wrong answers do not push the rumor.</summary>
+        public (bool activated, string message) ActivateWater()
+        {
+            if (!IsRunning || !clockRunning) return (false, "Fresh water. Save it for when the clock is running.");
+            if (usedWater) return (false, "You already had a water break today.");
+            usedWater = true;
+            waterLeft = BreakSeconds;
+            return (true, "Water break: for the next hour, a wrong answer won't spread the rumor.");
+        }
+
+        /// <summary>Window: for the next minute the clock runs at 0.85x.</summary>
+        public (bool activated, string message) ActivateWindow()
+        {
+            if (!IsRunning || !clockRunning) return (false, "Nice view. Save the break for when the clock is running.");
+            if (usedWindow) return (false, "You already took an eye break today.");
+            usedWindow = true;
+            eyeBreakLeft = BreakSeconds;
+            return (true, "Eye break: the clock runs a bit slower for the next hour.");
+        }
+
+        private void AddMistakeRumor(float delta, string reason)
+        {
+            if (waterLeft > 0f) return;
+            CampaignStateManager.Instance?.AddRumor(delta, reason);
+        }
+
         private int vitoRound;
         private bool vitoMissedThisRound;
         private int vitoWrongThisRound;
@@ -327,7 +360,9 @@ namespace HealthFiles.Day4
                 overlay.ShowDayTitleCard(4, "Friday · The Case Zero Report", "Noon. Medora is waiting.", () =>
                 {
                     overlay.ShowMorningBriefing(4, "\"WHAT WE CAN PROVE, WHAT WE CAN'T, WHAT'S STILL OPEN\"",
-                        FinalDayData.BriefingQuote, goals, StartMorning, "TO ROOM 504  →");
+                        "Medora Live goes on air at noon and wants our statement. Four days of work are on that board. Link the evidence, sort the report, publish before noon.",
+                        goals, StartMorning, "TO ROOM 504  →",
+                        "No new case today. The clock runs from 09:00 to 12:00.");
                 });
             }
             else
@@ -558,7 +593,7 @@ namespace HealthFiles.Day4
 
         private void HandleWrongLink(string reason)
         {
-            CampaignStateManager.Instance?.AddRumor(2f, "Wrong board link");
+            AddMistakeRumor(2f, "Wrong board link");
             PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 3);
         }
 
@@ -668,7 +703,7 @@ namespace HealthFiles.Day4
             vitoMissedThisRound = true;
             vitoWrongThisRound++;
             vitoMistakes++;
-            CampaignStateManager.Instance?.AddRumor(3f, "Wrong answer to Vito");
+            AddMistakeRumor(3f, "Wrong answer to Vito");
             PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 4);
             SoundManager.Instance?.Play("wrong_buzz", 0.6f);
 
@@ -967,6 +1002,8 @@ namespace HealthFiles.Day4
                 }
             }
             if (focusCooldownLeft > 0f) focusCooldownLeft = Mathf.Max(0f, focusCooldownLeft - dt);
+            if (waterLeft > 0f) waterLeft = Mathf.Max(0f, waterLeft - dt);
+            if (eyeBreakLeft > 0f) eyeBreakLeft = Mathf.Max(0f, eyeBreakLeft - dt);
         }
 
         private bool ClockPaused()
@@ -985,7 +1022,7 @@ namespace HealthFiles.Day4
             float totalSeconds = OverrideShiftSeconds > 0f ? OverrideShiftSeconds : secondsPerHour * 3f;
             if (guided) totalSeconds *= GuidedClockFactor;
             float minutesPerSecond = (DeadlineMinutes - StartMinutes) / Mathf.Max(1f, totalSeconds);
-            float scale = focusLeft > 0f ? FocusMultiplier : 1f;
+            float scale = focusLeft > 0f ? FocusMultiplier : (eyeBreakLeft > 0f ? 0.85f : 1f);
             clockMinutes += Time.deltaTime * minutesPerSecond * scale;
 
             if (!inOvertime && clockMinutes >= DeadlineMinutes)
@@ -1021,6 +1058,8 @@ namespace HealthFiles.Day4
             string focus = focusLeft > 0f
                 ? $"<color=#7DD3FC>FOCUS {Mathf.CeilToInt(focusLeft)} s</color>"
                 : (focusCooldownLeft > 0.5f ? $"Coffee in {Mathf.CeilToInt(focusCooldownLeft)} s" : "Coffee ready");
+            if (waterLeft > 0f) focus += $"   <color=#93C5FD>Water {Mathf.CeilToInt(waterLeft)} s</color>";
+            if (eyeBreakLeft > 0f) focus += $"   <color=#A7F3D0>Eye break {Mathf.CeilToInt(eyeBreakLeft)} s</color>";
             bool late = inOvertime || DeadlineMinutes - clockMinutes < 30f;
             string clock = late ? $"<color=#FF6B6B><b>{ClockText}</b></color>" : $"<b>{ClockText}</b>";
             string paused = clockRunning && ClockPaused() ? "  <size=12>(paused)</size>" : "";
@@ -1071,6 +1110,8 @@ namespace HealthFiles.Day4
 
         private string PillObjective()
         {
+            if (DailyBriefClipboard.IsPending)
+                return CaseZeroHUD.FormatObjective("DAY 4", DailyBriefClipboard.PendingObjectiveTitle + "||" + DailyBriefClipboard.PendingObjectiveHint);
             const string tag = "<color=#FFD54F>[DAY 4 · {0}/6]</color>  ";
             switch (CurrentStep)
             {

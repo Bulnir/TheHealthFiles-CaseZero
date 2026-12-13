@@ -15,8 +15,10 @@ namespace HealthFiles
         private AudioSource voiceSource;
         private readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
 
-        public bool IsMuted { get; private set; }
-        public float MasterVolume { get; private set; } = 1f;
+        public bool IsMuted => GameSettings.Muted;
+        public float MasterVolume => GameSettings.Master;
+        public float SfxVolume => GameSettings.Sfx;
+        public float MusicVolume => GameSettings.Music;
         public event System.Action OnAudioSettingsChanged;
 
         private static readonly string[] ClipNames =
@@ -59,38 +61,37 @@ namespace HealthFiles
                     clips[clipName] = clip;
                 }
             }
+
+            GameSettings.EnsureLoaded();
+            GameSettings.Changed += HandleSettingsChanged;
+            HandleSettingsChanged();
         }
 
-        public void SetMuted(bool muted)
+        private void OnDestroy()
         {
-            IsMuted = muted;
+            GameSettings.Changed -= HandleSettingsChanged;
+        }
+
+        private void HandleSettingsChanged()
+        {
             if (sfxSource != null) sfxSource.mute = IsMuted;
             if (voiceSource != null) voiceSource.mute = IsMuted;
-            AudioListener.volume = IsMuted ? 0f : MasterVolume;
             OnAudioSettingsChanged?.Invoke();
         }
 
-        public void ToggleMute()
-        {
-            SetMuted(!IsMuted);
-        }
+        public void SetMuted(bool muted) => GameSettings.SetMuted(muted);
 
-        public void SetMasterVolume(float volume)
-        {
-            MasterVolume = Mathf.Clamp01(volume);
-            if (!IsMuted)
-            {
-                AudioListener.volume = MasterVolume;
-            }
-            OnAudioSettingsChanged?.Invoke();
-        }
+        public void ToggleMute() => GameSettings.SetMuted(!GameSettings.Muted);
+
+        /// <summary>Master volume (AudioListener). Effects and music have their own sliders on top.</summary>
+        public void SetMasterVolume(float volume) => GameSettings.SetMaster(volume);
 
         public void Play(string clipName, float volume = 0.85f)
         {
             if (IsMuted || sfxSource == null || string.IsNullOrEmpty(clipName)) return;
             if (clips.TryGetValue(clipName, out AudioClip clip) && clip != null)
             {
-                sfxSource.PlayOneShot(clip, volume * MasterVolume);
+                sfxSource.PlayOneShot(clip, volume * SfxVolume);
             }
         }
 
@@ -108,7 +109,7 @@ namespace HealthFiles
             if (clip == null) return;
 
             voiceSource.pitch = Random.Range(0.92f, 1.10f);
-            voiceSource.PlayOneShot(clip, volume * MasterVolume);
+            voiceSource.PlayOneShot(clip, volume * SfxVolume);
         }
 
         public void StopVoice()

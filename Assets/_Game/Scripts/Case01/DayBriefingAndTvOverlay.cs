@@ -104,7 +104,7 @@ namespace HealthFiles
 
         private Action currentPrimaryCallback;
         private Action currentSecondaryCallback;
-        private bool titleDismissed;
+
         private int openingSlideIndex;
         private Action openingCompleteCallback;
         private Coroutine popAnimRoutine;
@@ -146,25 +146,29 @@ namespace HealthFiles
             StartCoroutine(TitleCardRoutine(dayNumber, dayName, subtitle, onDone));
         }
 
+        private DayArrivalScreen arrivalScreen;
+
         private IEnumerator TitleCardRoutine(int dayNumber, string dayName, string subtitle, Action onDone)
         {
-            OpenPanel(titleCardPanel, "title_card");
-            titleDismissed = false;
-            titleDayBadge.text = $"DAY {dayNumber}  ·  {dayName.ToUpperInvariant()}";
-            titleHeadline.text = subtitle;
-            titleSubtitle.text = "MDHA — Digital Health Investigation Office · Room 504";
-
-            Case01AudioSynth.Instance?.PlayFocusBoost();
-
-            float elapsed = 0f;
-            while (elapsed < 2.8f && !titleDismissed)
+            // Full-screen arrival screen: keeps the overlay "open" (clock paused, camera locked) until the player presses START.
+            OpenPanel(null, "title_card");
+            if (arrivalScreen == null)
             {
-                elapsed += Time.unscaledDeltaTime;
-                yield return null;
+                arrivalScreen = GetComponent<DayArrivalScreen>();
+                if (arrivalScreen == null) arrivalScreen = gameObject.AddComponent<DayArrivalScreen>();
             }
+            string weekday = dayName;
+            int dot = weekday != null ? weekday.IndexOf('·') : -1;
+            if (dot > 0) weekday = weekday.Substring(0, dot).Trim();
 
-            CloseOverlayInternal();
-            onDone?.Invoke();
+            bool started = false;
+            arrivalScreen.Show(dayNumber, weekday, subtitle, () =>
+            {
+                started = true;
+                CloseOverlayInternal();
+                onDone?.Invoke();
+            });
+            while (!started) yield return null;
         }
 
         public void ShowNarratedOpening(Action onDone)
@@ -288,11 +292,23 @@ namespace HealthFiles
             string ferrettiQuote,
             (string id, string label)[] dayGoals,
             Action onStartShift,
-            string buttonLabel = "START SHIFT  →")
+            string buttonLabel = "START SHIFT  →",
+            string newTodayNote = null)
         {
             if (CampaignStateManager.Instance != null && dayGoals != null && dayGoals.Length > 0)
             {
                 CampaignStateManager.Instance.SetDayObjectives(dayNumber, dayGoals);
+            }
+
+            // Days 1-4: walk down the corridor into Room 504, sit down, then read the Daily Brief on the desk clipboard.
+            // Closing the brief starts the day.
+            if (dayNumber >= 1)
+            {
+                DailyBriefClipboard brief = DailyBriefClipboard.GetOrCreate();
+                Action armBrief = () => brief.Arm(dayNumber, ferrettiQuote, newTodayNote, onStartShift);
+                if (DayTransitionController.Instance != null) DayTransitionController.Instance.PlayWalkIn(armBrief);
+                else armBrief();
+                return;
             }
 
             currentPrimaryCallback = onStartShift;
@@ -321,6 +337,165 @@ namespace HealthFiles
         }
 
         public void ShowHallwayTvTeaser(
+            int completedDay,
+            string reportBodyRichText,
+            string tvChannel,
+            string tvHeadline,
+            string tvSubline,
+            string primaryButtonLabel,
+            Action onPrimary,
+            string secondaryButtonLabel = null,
+            Action onSecondary = null)
+        {
+            DayTransitionController dt = DayTransitionController.Instance;
+            bool ownWalk = dt != null && !dt.IsPlaying && !dt.IsHoldingBlack;
+            Action primary = onPrimary;
+            Action secondary = onSecondary;
+            if (ownWalk)
+            {
+                // We walked out for this report: lift the black screen once the player has chosen.
+                primary = () => { onPrimary?.Invoke(); dt.ReleaseBlack(0.6f); };
+                if (onSecondary != null) secondary = () => { onSecondary.Invoke(); dt.ReleaseBlack(0.6f); };
+                dt.PlayWalkOutThen(() => ShowEndOfDayReport(completedDay, reportBodyRichText, tvChannel, tvHeadline, tvSubline,
+                    primaryButtonLabel, primary, secondaryButtonLabel, secondary));
+                return;
+            }
+            ShowEndOfDayReport(completedDay, reportBodyRichText, tvChannel, tvHeadline, tvSubline, primaryButtonLabel, primary, secondaryButtonLabel, secondary);
+        }
+
+        private void ShowEndOfDayReport(
+            int completedDay,
+            string reportBodyRichText,
+            string tvChannel,
+            string tvHeadline,
+            string tvSubline,
+            string primaryButtonLabel,
+            Action onPrimary,
+            string secondaryButtonLabel,
+            Action onSecondary)
+        {
+            DayReportData data = BuildDayReport(completedDay, reportBodyRichText, tvChannel, tvHeadline, tvSubline, primaryButtonLabel, secondaryButtonLabel);
+            DayEndReportScreen.GetOrCreate().Show(data, onPrimary, onSecondary);
+        }
+
+        private static readonly string[] WeekDayNames = { "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY" };
+
+        /// <summary>Report content for Days 1-3, read from the live shift/campaign state.</summary>
+        private static DayReportData BuildDayReport(int day, string reportRich, string tvChannel, string tvHeadline, string tvSubline,
+            string primaryLabel, string secondaryLabel)
+        {
+            string grade = ParseGrade(reportRich);
+            CampaignStateManager cs = CampaignStateManager.Instance;
+            var d = new DayReportData
+            {
+                day = day,
+                eyebrow = $"{WeekDayNames[Mathf.Clamp(day, 0, 4)]}  ·  DAY {day}",
+                title = $"Day {day} Complete",
+                sealText = string.IsNullOrEmpty(grade) ? "DONE" : "GRADE " + grade,
+                tvChannel = string.IsNullOrEmpty(tvChannel) ? "Medora Live" : tvChannel,
+                tvHeadline = (tvHeadline ?? "").Trim('"', ' '),
+                primaryLabel = CleanLabel(primaryLabel),
+                secondaryLabel = string.IsNullOrEmpty(secondaryLabel) ? null : CleanLabel(secondaryLabel),
+                ferrettiLine = DayReportData.FerrettiForGrade(grade)
+            };
+
+            // Split "Tomorrow ..." out of the TV text
+            string story = tvSubline ?? "";
+            int tom = story.IndexOf("Tomorrow", StringComparison.OrdinalIgnoreCase);
+            if (tom > 0)
+            {
+                string t = story.Substring(tom).Trim();
+                int colon = t.IndexOf(':');
+                d.tomorrow = colon > 0 ? t.Substring(colon + 1).Trim().TrimEnd('.') : t;
+                story = story.Substring(0, tom).Trim();
+            }
+            d.tvBody = story;
+
+            bool Done(string id) => cs != null && cs.IsObjectiveCompleted(id);
+            DayReportData.Card Card(string tab, string title, bool ok, string okStamp, string note) => new DayReportData.Card
+            {
+                tab = tab, title = title, stamp = ok ? okStamp : "OPEN", color = ok ? DayReportData.Green : DayReportData.Grey, note = ok ? note : "Not finished today"
+            };
+            var (doneCount, totalCount) = cs != null ? cs.GetObjectiveCounts() : (0, 0);
+
+            if (day == 1)
+            {
+                d.subtitle = "Case 01: Alex Moretti and the anonymous blog";
+                d.tvImage = Resources.Load<Texture2D>("Sites/site_f3");
+                var sm = Case01ShiftManager.Instance;
+                int files = sm != null ? sm.FilesAuditedCount : 0;
+                d.cards.Add(Card("CASE 01", "Alex's blog", Done("d1_objection") || Done("d1_audit_shift"), "UNVERIFIED", "The rumor didn't hold up"));
+                d.cards.Add(Card("WEBSITES", "Nine VitaPulse sites", files >= 9, $"{files}/9 CHECKED", files >= 9 ? "All stamped" : "Some left"));
+                d.cards.Add(Card("EVIDENCE", "The hidden ad", Done("d1_banner"), "FOUND", "NovaSleep banner on the blog"));
+                d.stats.Add(new DayReportData.Stat { value = files, suffix = "/9", label = "websites checked" });
+                d.stats.Add(new DayReportData.Stat { value = sm != null ? sm.Citations : 0, suffix = "", label = "citations" });
+                d.stats.Add(new DayReportData.Stat { value = sm != null ? sm.MalwareBlockedCount : 0, suffix = "", label = "pop-ups blocked" });
+                d.stats.Add(new DayReportData.Stat { value = cs != null ? Mathf.RoundToInt(cs.RumorMeter) : 0, suffix = "%", label = "rumor level" });
+                if (sm != null) d.bonusLine = sm.BuildBonusSummary();
+                (int reported, int arrived, int fellFor) ph = Case01DesktopApps.Instance != null ? Case01DesktopApps.Instance.GetPhishingStats() : (0, 0, 0);
+                if (sm != null)
+                {
+                    d.securityLine =
+                        $"Pop-ups closed safely: <b>{sm.MalwareBlockedCount}</b>     ·     " +
+                        $"Phishing mails reported: <b>{ph.reported}/{ph.arrived}</b>     ·     " +
+                        (sm.InfectionsCount == 0 ? "<color=#1F5E48><b>No viruses got in</b></color>" : $"Viruses: <b>{sm.InfectionsCount}</b> got in, <b>{sm.MalwarePurgedCount}</b> cleaned");
+                    if (sm.FinishedFast)
+                        d.ferrettiLine = $"All nine sites done by {sm.CompletedClockText}. That was fast, and still careful. Well done.";
+                }
+            }
+            else if (day == 2)
+            {
+                d.subtitle = "Case 02: Sofia Romano and the viral reel";
+                d.tvImage = Resources.Load<Texture2D>("Sites/site_f2");
+                d.cards.Add(Card("REEL", "Giulia's viral reel", Done("d2_reel"), "PAID AD", "Popular isn't proven"));
+                d.cards.Add(Card("LUNCH", "Luca's search results", Done("d2_cafe"), "ADS FOUND", "Caffè Aurora"));
+                d.cards.Add(Card("PHONE", "Sofia's app permissions", Done("d2_permissions"), "FIXED", "Only what's needed"));
+                AddSofiaShiftStats(d, doneCount, totalCount);
+            }
+            else
+            {
+                d.subtitle = "Case 03: Daniel Conti and the hospital screenshot";
+                d.tvImage = Resources.Load<Texture2D>("Sites/site_f7");
+                d.cards.Add(Card("PORTAL", "San Rocco's real site", Done("d3_portal"), "FOUND", "Check the address"));
+                d.cards.Add(Card("SCREENSHOT", "The 'approval' image", Done("d3_difference"), "ALTERED", "Three changes spotted"));
+                d.cards.Add(Card("FORWARD", "Marta's message chain", Done("d3_marta"), "TRACED", "Back to Clickora"));
+                AddSofiaShiftStats(d, doneCount, totalCount);
+            }
+
+            // End-of-day difficulty review (one step at most, announced here)
+            PersonalizationManager pm = PersonalizationManager.Instance;
+            if (pm != null) d.difficultyLine = pm.AdjustTierAtDayEnd(grade);
+            return d;
+        }
+
+        private static void AddSofiaShiftStats(DayReportData d, int done, int total)
+        {
+            var shift = HealthFiles.WP4.SofiaShift.Instance;
+            d.stats.Add(new DayReportData.Stat { value = done, suffix = "/" + total, label = "goals done" });
+            d.stats.Add(new DayReportData.Stat { value = shift != null ? shift.Mistakes : 0, suffix = "", label = "mistakes" });
+            d.stats.Add(new DayReportData.Stat { value = CampaignStateManager.Instance != null ? Mathf.RoundToInt(CampaignStateManager.Instance.RumorMeter) : 0, suffix = "%", label = "rumor level" });
+            int minutes = shift != null ? Mathf.FloorToInt(shift.ClockMinutes) : 17 * 60;
+            d.stats.Add(new DayReportData.Stat { value = minutes / 60, suffix = $":{minutes % 60:00}", label = "closing time" });
+        }
+
+        private static string ParseGrade(string report)
+        {
+            if (string.IsNullOrEmpty(report)) return "";
+            int idx = report.IndexOf("Shift Grade:", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return "";
+            string tail = report.Substring(idx + 12).Replace("<b>", "").Replace("</b>", "").Trim();
+            int stop = tail.IndexOfAny(new[] { ' ', '\n', '\r', '·', '•', '<' });
+            string g = (stop > 0 ? tail.Substring(0, stop) : tail).Trim();
+            return g.Length >= 1 && g.Length <= 2 ? g.ToUpperInvariant() : "";
+        }
+
+        private static string CleanLabel(string label)
+        {
+            if (string.IsNullOrEmpty(label)) return "CONTINUE";
+            return label.Replace("→", "").Trim();
+        }
+
+        private void ShowHallwayTvPanel(
             int completedDay,
             string reportBodyRichText,
             string tvChannel,
@@ -573,7 +748,7 @@ namespace HealthFiles
             bh.childControlWidth = false; bh.childControlHeight = true;
             bh.childForceExpandWidth = false; bh.childForceExpandHeight = true;
 
-            titleSkipBtn = MakeButton(btnWrap.transform, uiFont, rounded, "CONTINUE  →", AccentBurgundy, PaperWhite, 44f, () => titleDismissed = true);
+            titleSkipBtn = MakeButton(btnWrap.transform, uiFont, rounded, "CONTINUE  →", AccentBurgundy, PaperWhite, 44f, () => { });
             titleSkipBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(260f, 44f);
             titleSkipBtn.GetComponent<LayoutElement>().preferredWidth = 260f;
         }

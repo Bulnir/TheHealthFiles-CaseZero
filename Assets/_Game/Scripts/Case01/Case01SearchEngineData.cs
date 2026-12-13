@@ -18,6 +18,8 @@ namespace HealthFiles
         public string typosquatExplanation;
         public string decoyHeadline;
         public string decoyBody;
+        /// <summary>Index into Case01FunnyDecoys (-1 = plain decoy).</summary>
+        public int funnyTemplate = -1;
     }
 
     /// <summary>
@@ -45,8 +47,16 @@ namespace HealthFiles
             return ExecuteSearch(rawQuery, currentFileIndex, out _);
         }
 
+        /// <summary>Suggestions for the active dataset (Day 0 training or Day 1).</summary>
+        public static string[] ActiveSuggestions => Case01ShiftManager.IsTrainingActive ? Day0TrainingData.AutocompleteSuggestions : AutocompleteSuggestions;
+
         public static List<SearchResultDef> ExecuteSearch(string rawQuery, int currentFileIndex, out bool matchedExplicitQuery)
         {
+            if (Case01ShiftManager.IsTrainingActive)
+            {
+                return Day0TrainingData.ExecuteSearch(rawQuery, currentFileIndex, out matchedExplicitQuery);
+            }
+
             string q = (rawQuery ?? "").Trim().ToLowerInvariant();
             var results = new List<SearchResultDef>();
 
@@ -89,7 +99,22 @@ namespace HealthFiles
                 whoisAge = refFile.whoisAge
             });
 
+            Shuffle(results, OrderSeed + matchedIndex * 97);
             return results;
+        }
+
+        /// <summary>Changes once per shift so the real site isn't always in the same slot.</summary>
+        public static int OrderSeed = new System.Random().Next(1, 100000);
+        public static void RerollOrder() { OrderSeed = new System.Random().Next(1, 100000); }
+
+        public static void Shuffle(List<SearchResultDef> list, int seed)
+        {
+            var rng = new System.Random(seed);
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                SearchResultDef tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+            }
         }
 
         private static int MatchQueryToFileIndex(string q, int fallbackIndex, out bool matchedExplicitQuery)
@@ -133,7 +158,8 @@ namespace HealthFiles
                         whoisAge = "Registered 19 hours ago",
                         typosquatExplanation = "Homoglyph typosquat ('v1tapulse' uses digit 1 instead of 'i' on a .biz domain created 19h ago)!",
                         decoyHeadline = "VITAPULSE ACCOUNT VERIFICATION REQUIRED",
-                        decoyBody = "Your VitaPulse sleep records are temporarily locked pending compliance verification. Download the quick patch below to restore access."
+                        decoyBody = "Your VitaPulse sleep records are temporarily locked pending compliance verification. Download the quick patch below to restore access.",
+                        funnyTemplate = 2
                     };
                 case 2:
                 case 7:
@@ -150,7 +176,8 @@ namespace HealthFiles
                         whoisAge = "Registered 2 days ago",
                         typosquatExplanation = "Subdomain/TLD spoof ('health-europa.eu.org' mimics official 'health.europa.eu')!",
                         decoyHeadline = "EU MINISTRY INVESTIGATOR TOKEN EXPIRED",
-                        decoyBody = "Your directory session has expired. Run eu_root_renew.exe immediately to avoid administrative suspension."
+                        decoyBody = "Your directory session has expired. Run eu_root_renew.exe immediately to avoid administrative suspension.",
+                        funnyTemplate = 3
                     };
                 default:
                     return new SearchResultDef
@@ -166,7 +193,8 @@ namespace HealthFiles
                         whoisAge = "Registered 28 hours ago",
                         typosquatExplanation = "Lookalike 'vitapu1se' (digit 1) + fake medical cure adware funnel!",
                         decoyHeadline = "CONGRATULATIONS! CLAIM YOUR MIRACLE VITAPULSE CURE",
-                        decoyBody = "Run VitaClean.exe to verify medical eligibility and unlock your free heart shield."
+                        decoyBody = "Run VitaClean.exe to verify medical eligibility and unlock your free heart shield.",
+                        funnyTemplate = fileIndex % 2 == 0 ? 4 : 0
                     };
             }
         }
@@ -188,7 +216,8 @@ namespace HealthFiles
                     whoisAge = "Registered 1 day ago",
                     typosquatExplanation = "Visual homoglyph spoof ('heaIthgram-app.co' swaps 'l' for capital 'I' on a .co phishing domain)!",
                     decoyHeadline = "HEALTHGRAM CREATOR VERIFICATION MIRROR",
-                    decoyBody = "Sign in with agency credentials or install our browser extension to view private sponsorship logs."
+                    decoyBody = "Sign in with agency credentials or install our browser extension to view private sponsorship logs.",
+                    funnyTemplate = 1
                 };
             }
 
@@ -205,7 +234,8 @@ namespace HealthFiles
                 whoisAge = "Registered 3 days ago",
                 typosquatExplanation = "Unofficial '.net' mirror impersonating the official 'vitapulse.com' & 'health.europa.eu' portals!",
                 decoyHeadline = "VITAPULSE ARCHIVE MIRROR — DOWNLOAD READY",
-                decoyBody = "Direct package ready: VitaPulse_Archive_Tool.exe (unverified external host)."
+                decoyBody = "Direct package ready: VitaPulse_Archive_Tool.exe (unverified external host).",
+                funnyTemplate = fileIndex % 2 == 0 ? 0 : 1
             };
         }
     }

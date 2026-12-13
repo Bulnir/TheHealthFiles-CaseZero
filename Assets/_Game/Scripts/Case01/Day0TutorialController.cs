@@ -10,30 +10,24 @@ namespace HealthFiles
     public enum Day0Step
     {
         NotStarted,
-        NarratedOpening,
         MeetFerrettiDoor,
         DhliSelfCheck,
         OfficeTour,
         ManualReading,
-        ManualQuiz,
-        File1Audit,
-        FerrettiFinalCall,
-        HallwayTvTeaser,
+        PowerUpPc,
+        SitAtPc,
+        PcTraining,
+        GoHome,
         Completed
     }
 
     /// <summary>
-    /// Day 0 · Monday · First Morning (Gameplay Spec — Cinematic Meeting Room 505 + 9-step tutorial, zero scene edits):
-    /// 1. Narrated Opening (VitaPulse viral Gazette, Vito pop-up, Ferretti SMS)
-    /// 2. Walk-In Cinematic into Meeting Room 505 across the hall -> face-to-face with 3D Director Elena Ferretti
-    /// 3. Face-to-Face 3-question DHLI interview in Meeting Room 505 (lower-third editorial bar so 3D Ferretti stays clearly visible!)
-    ///    -> Ferretti approves your investigator mode & sends you across the hall via Walk-Across Cinematic to Room 504 Desk!
-    /// 4. Office Tour — Visit all 7 stations (phone, PC, cabinet, shelf, printer, board, mug), 1 tooltip each
-    /// 5. Bookshelf — Opens the real two-page hardcover MDHA Manual (and all 3 reference books!)
-    /// 6. Phone — Ferretti's 3-question pop quiz (wrong answer opens real hardcover Manual on the right spread, retry)
-    /// 7. Top Drawer (B-01) — Manila folder Practice File 1, audit & angled green VERIFIED rubber stamp -> practice_verified
-    /// 8. Phone — Ferretti warns: Alex Moretti will call tomorrow
-    /// 9. Hallway TV — "VitaPulse passes a million downloads" -> Day 0 ends -> Day 1 begins!
+    /// Day 0 · Monday · First Day:
+    /// 1. Walk into Meeting Room 505 -> Director Ferretti welcome + 3 short profile questions
+    /// 2. Walk across to Room 504 -> Look around (7 items, one line each; the monitor never auto-zooms)
+    /// 3. Read the Manual on the bookshelf
+    /// 4. Sit at the PC -> guided HealthOS tutorial (Day0PcTutorialCoach): Mail, Browser, 3 practice sites, pop-up, Defender update
+    /// 5. Log off -> click the office door -> walk-out cinematic -> fade -> Day 0 summary -> Day 1
     /// </summary>
     public class Day0TutorialController : MonoBehaviour
     {
@@ -43,13 +37,9 @@ namespace HealthFiles
         public bool IsActive => CurrentStep != Day0Step.NotStarted && CurrentStep != Day0Step.Completed;
         public bool IsCinematicPlaying { get; private set; }
         public bool IsModalOpen =>
-            (modalRoot != null && modalRoot.activeSelf) ||
             (meetingBarRoot != null && meetingBarRoot.activeSelf) ||
             IsCinematicPlaying;
-        public bool IsPhoneRinging =>
-            (CurrentStep == Day0Step.ManualQuiz || CurrentStep == Day0Step.FerrettiFinalCall) &&
-            !IsModalOpen &&
-            (CaseZeroHUD.Instance == null || !CaseZeroHUD.Instance.HasAnyModalOpen);
+        public bool IsPhoneRinging => false;
 
         // Editorial Aged-Parchment Palette (1:1 with CaseZeroHUD)
         private static readonly Color PaperBase      = new Color(0.875f, 0.835f, 0.765f, 0.99f);
@@ -68,107 +58,60 @@ namespace HealthFiles
         private readonly HashSet<string> visitedStations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly (string key, string label, string tooltip)[] TourStations =
         {
-            ("phone",   "Desk Phone",     "Incoming citizen calls, Director Ferretti briefings, and live OBJECTION! rounds."),
-            ("pc",      "Office PC",      "HealthOS 26.2 workstation: inspect websites, run audits, and read DHIO Mail/Chat."),
-            ("cabinet", "Filing Cabinet", "Slide open archive drawers B-01 to B-03 for letters, practice files, and supplies."),
-            ("shelf",   "Bookshelf",      "Your MDHA Investigation Manual lives here — consult rules whenever you're unsure."),
-            ("printer", "Office Printer", "Incoming faxes and citizen printouts arrive here (fair warning: it jams easily)."),
-            ("board",   "Evidence Board", "Every verified clue gets pinned here with red yarn so you can link patterns."),
-            ("mug",     "Coffee Mug",     "One sip activates Caffeine Focus: slows the shift clock to 0.4x for 20 seconds.")
+            ("phone",   "Desk Phone",     "People who need help call you here. So do I."),
+            ("pc",      "Computer",       "Where you check websites and read your mail."),
+            ("cabinet", "Filing Cabinet", "Letters and papers people send us end up here."),
+            ("shelf",   "Bookshelf",      "The Manual lives here. Our rules, if you ever get stuck."),
+            ("printer", "Printer",        "Documents sometimes come in here."),
+            ("board",   "Evidence Board", "Pin the important clues here."),
+            ("mug",     "Coffee Mug",     "One sip slows the clock down for a while during a shift."),
+            ("window",  "Window",         "Look outside for a minute. Your eyes rest and the clock feels slower."),
+            ("water",   "Water Cooler",   "A glass of water means fewer pop-ups and a calmer head."),
+            ("brief",   "Daily Brief",    "Your daily brief. Every morning, your goals for the day are on this clipboard. Check it first.")
         };
 
-        // Face-to-Face DHLI Interview Questions in Meeting Room 505 (feeds directly into PersonalizationManager)
+        // Meeting Room 505: 3 short profile questions (feed PersonalizationManager)
         private static readonly string[] DhliDomainBadges =
         {
-            "QUESTION 1 OF 3  ·  SOURCE RELIABILITY",
-            "QUESTION 2 OF 3  ·  APP PRIVACY",
-            "QUESTION 3 OF 3  ·  PORTAL NAVIGATION"
+            "QUESTION 1 OF 3",
+            "QUESTION 2 OF 3",
+            "QUESTION 3 OF 3"
         };
 
         private static readonly string[] DhliFerrettiPrompts =
         {
-            "\"First question — <b>Source Reliability</b>. A viral post claims a new supplement cures fatigue overnight. What's your first instinct?\"",
-            "\"Good to know. Second — <b>App Privacy</b>. A free symptom-diary app asks for Contacts, GPS Location & Microphone access. What do you do?\"",
-            "\"Last one — <b>Portal Navigation</b>. You need official clinical guidance on an unfamiliar hospital portal. How does it usually feel?\""
+            "\"A post says a new supplement cures tiredness overnight. Thousands of people shared it. What do you do?\"",
+            "\"A free sleep app asks for your contacts, location and microphone. What do you do?\"",
+            "\"You need health info from an official site you've never used. How does that usually go?\""
         };
 
         private static readonly string[,] DhliChoiceTitles =
         {
-            { "Take it at face value", "Skim & double-check later", "Verify source & evidence first" },
-            { "Tap \"Allow All\" quickly", "Check a few permissions", "Allow only what's essential" },
-            { "Confusing & overwhelming", "Manageable with a bit of time", "Clear & straightforward" }
+            { "Believe it", "Stay doubtful", "Check the source" },
+            { "Allow all", "Allow some", "Only what's needed" },
+            { "Hard", "Okay", "Easy" }
         };
 
         private static readonly string[,] DhliChoiceDescs =
         {
             {
-                "If thousands shared it, there's probably some truth to it.",
-                "I stay skeptical, but don't always trace the original study.",
-                "Check author credentials, dates, and traceable medical sources."
+                "So many people can't be wrong.",
+                "I'm careful, but I don't always check.",
+                "Who wrote it? Is there real proof?"
             },
             {
-                "Just get into the app — permission details can wait.",
-                "I block obvious ones, though background access might slip by.",
-                "Deny Contacts, GPS & Mic unless a feature truly requires them."
+                "I just want to use the app.",
+                "I block the obvious ones.",
+                "Why would a sleep app need my contacts?"
             },
             {
-                "Too many menus and look-alike links — easy to lose track.",
-                "I find what I need after clicking around for a minute.",
-                "I spot verified domains and official guidance right away."
+                "I usually get lost.",
+                "I get there after some clicking.",
+                "I find the right page quickly."
             }
         };
 
-        private struct QuizQuestion
-        {
-            public string Prompt;
-            public string[] Options;
-            public int CorrectIndex;
-            public int ManualSpreadIndex; // 0 = Pages 1-2 (Rule #1 & #2 Author/Date), 1 = Pages 3-4 (Rule #3 Paid Ads & 3 Stamps)
-        }
-
-        private static readonly QuizQuestion[] QuizQuestions =
-        {
-            new QuizQuestion
-            {
-                Prompt = "Question 1/3: A viral health post has NO named author and the domain was registered 3 days ago. What is the first rule you apply?",
-                Options = new[]
-                {
-                    "Rule #1: Source & Author — anonymous or <30-day domains are Unverified.",
-                    "Rule #3: If it has 100K likes, trust it immediately.",
-                    "Ignore the author as long as the headline sounds urgent."
-                },
-                CorrectIndex = 0,
-                ManualSpreadIndex = 0
-            },
-            new QuizQuestion
-            {
-                Prompt = "Question 2/3: A blog recommends a sleep pill with discount code SAFE20, without clearly disclosing a sponsorship. Which rule catches this?",
-                Options = new[]
-                {
-                    "Rule #2: Date Check — only look at the publication year.",
-                    "Rule #3: Paid Ads & Disclosures — hidden promo codes or miracle cures are Misleading Ads.",
-                    "No rule applies — discount codes prove clinical approval."
-                },
-                CorrectIndex = 1,
-                ManualSpreadIndex = 1
-            },
-            new QuizQuestion
-            {
-                Prompt = "Question 3/3: A regional health bulletin names a licensed MD, has a current Oct 2026 date, cites MDHA guidance, and has zero ads. Which stamp fits?",
-                Options = new[]
-                {
-                    "MISLEADING AD",
-                    "UNVERIFIED / NEEDS REVIEW",
-                    "VERIFIED"
-                },
-                CorrectIndex = 2,
-                ManualSpreadIndex = 1
-            }
-        };
-
-        private int quizIndex;
-        private bool file1Stamped;
-        private int meetingStage; // 0=Welcome, 1=Q1, 2=Q2, 3=Q3, 4=Approved
+        private int meetingStage;// 0=Welcome, 1=Q1, 2=Q2, 3=Q3, 4=Approved
         private readonly int[] dhliAnswers = { 2, 2, 2 };
 
         // Typography
@@ -178,7 +121,6 @@ namespace HealthFiles
 
         // UI Elements
         private Canvas tutorialCanvas;
-        private GameObject modalRoot;
 
         // Lower-Third Face-to-Face Meeting Room 505 Bar (leaves upper ~65% open for 3D Director Ferretti!)
         private GameObject meetingBarRoot;
@@ -198,33 +140,12 @@ namespace HealthFiles
         private readonly Image[] meetingStatFills = new Image[3];
         private Action meetingContinueAction;
 
-        // Ferretti Final Call Card (Step 8 Desk Phone)
-        private GameObject ferrettiDoorCard;
-        private Text ferrettiRibbonText;
-        private Text ferrettiHeaderText;
-        private Text ferrettiDoorBody;
-        private Text ferrettiSkipHint;
-        private RawImage ferrettiDoorPortrait;
-        private Text ferrettiDoorBtnLabel;
-        private Action ferrettiDoorAction;
+        // Day 0 PC step
+        private Day0PcTutorialCoach pcCoach;
+        private Day0Summary lastSummary;
+        private Coroutine sitDownRoutine;
 
-        // Ferretti 3-Question Pop Quiz Card
-        private GameObject quizCard;
-        private RawImage quizPortrait;
-        private Text quizPromptText;
-        private Text quizSkipHint;
-        private Text quizStatusText;
-        private readonly Button[] quizOptionBtns = new Button[3];
-        private readonly Text[] quizOptionLabels = new Text[3];
-
-        // Practice File 1 Audit Card (Manila Folder + Bulletin + Animated Rubber Stamp)
-        private GameObject file1Card;
-        private Text file1FeedbackText;
-        private GameObject file1StampBadge;
-        private RectTransform file1StampRect;
-        private Button file1DoneBtn;
-
-        // Floating Tour Checklist (Yellow Legal Pad) & Warm Parchment Tooltip
+        // FloatingTour Checklist (Yellow Legal Pad) & Warm Parchment Tooltip
         private GameObject tourChecklistHud;
         private Text tourChecklistText;
         private GameObject tourTooltipBanner;
@@ -237,7 +158,6 @@ namespace HealthFiles
         private string activeTypewriterFullText;
         private Text activeTypewriterSkipHint;
         private Coroutine popAnimRoutine;
-        private Coroutine stampAnimRoutine;
         private Coroutine walkCinematicRoutine;
         private Vector3 meetingSeatPos;
         private Quaternion meetingSeatRot;
@@ -277,11 +197,136 @@ namespace HealthFiles
         private void OnEnable()
         {
             InteractableObject.OnAnyObjectClicked += HandleAny3DObjectClicked;
+            OfficeRaycaster.OnHoverObjectChanged += HandleTourHover;
         }
 
         private void OnDisable()
         {
             InteractableObject.OnAnyObjectClicked -= HandleAny3DObjectClicked;
+            OfficeRaycaster.OnHoverObjectChanged -= HandleTourHover;
+        }
+
+        /// <summary>During the Look Around step the HUD hover pill is replaced by the single tour info bar.</summary>
+        public bool IsTourInfoBarActive => CurrentStep == Day0Step.OfficeTour;
+
+        private string hoveredStationKey;
+
+        private void HandleTourHover(InteractableObject io)
+        {
+            if (CurrentStep != Day0Step.OfficeTour)
+            {
+                hoveredStationKey = null;
+                return;
+            }
+            string key = io != null ? MapInteractableToTourStation(io.interactableId) : null;
+            hoveredStationKey = key;
+            if (!string.IsNullOrEmpty(key))
+            {
+                ShowTourInfo(key, false);
+            }
+            else if (io != null)
+            {
+                ShowTourInfoRaw(InteractableLabels.Get(io), "Not on your list today.");
+            }
+        }
+
+        private void ShowTourInfo(string stationKey, bool justClicked)
+        {
+            for (int i = 0; i < TourStations.Length; i++)
+            {
+                if (TourStations[i].key != stationKey) continue;
+                bool done = visitedStations.Contains(stationKey);
+                string tick = done ? "   <color=#1F5E48><b>✓</b></color>" : "";
+                ShowTourInfoRaw(TourStations[i].label, TourStations[i].tooltip + tick);
+                tourTooltipTimer = justClicked ? 4.0f : 2.5f;
+                return;
+            }
+        }
+
+        private void ShowTourInfoRaw(string label, string text)
+        {
+            if (tourTooltipBanner == null || tourTooltipText == null) return;
+            tourTooltipBanner.SetActive(true);
+            tourTooltipText.text = $"<b><color=#7D2629>{label.ToUpperInvariant()}</color></b>   —   {text}";
+            tourTooltipTimer = 2.5f;
+        }
+
+        // ================= TOUR PROXIES: cabinet & bookshelf are clicked as one piece =================
+
+        private readonly List<GameObject> tourProxies = new List<GameObject>();
+        private readonly List<Collider> tourDisabledColliders = new List<Collider>();
+
+        private void CreateTourProxies()
+        {
+            RemoveTourProxies();
+            CreateTourProxy("ArchiveFilingCabinet", "tour_cabinet", "Filing Cabinet");
+            CreateTourProxy("OfficeBookcase", "tour_bookshelf", "Bookshelf");
+        }
+
+        private void CreateTourProxy(string rootName, string id, string label)
+        {
+            GameObject root = GameObject.Find(rootName);
+            if (root == null) return;
+
+            // Disable every child interactable collider (drawers, books, drawer items) for the tour
+            foreach (InteractableObject child in root.GetComponentsInChildren<InteractableObject>(true))
+            {
+                foreach (Collider c in child.GetComponents<Collider>())
+                {
+                    if (c.enabled) { c.enabled = false; tourDisabledColliders.Add(c); }
+                }
+            }
+
+            // Local bounds of all renderers
+            Renderer[] rs = root.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return;
+            bool has = false;
+            Vector3 min = Vector3.zero, max = Vector3.zero;
+            foreach (Renderer r in rs)
+            {
+                if (r is ParticleSystemRenderer || r.GetComponentInParent<Canvas>() != null) continue;
+                Bounds b = r.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                    Vector3 l = root.transform.InverseTransformPoint(corner);
+                    if (!has) { min = max = l; has = true; }
+                    else { min = Vector3.Min(min, l); max = Vector3.Max(max, l); }
+                }
+            }
+            if (!has) return;
+
+            GameObject proxy = new GameObject("TourProxy_" + id);
+            proxy.transform.SetParent(root.transform, false);
+            BoxCollider box = proxy.AddComponent<BoxCollider>();
+            box.center = (min + max) * 0.5f;
+            box.size = max - min;
+            InteractableObject io = proxy.AddComponent<InteractableObject>();
+            io.interactableId = id;
+            io.displayLabel = label;
+            io.focusViewpointId = "";
+            io.requiredViewpointId = "";
+            tourProxies.Add(proxy);
+
+            // Highlight the whole piece of furniture: cache the root's renderers on the proxy
+            io.SetHighlightTargets(root.GetComponentsInChildren<Renderer>(true));
+        }
+
+        private void RemoveTourProxies()
+        {
+            foreach (GameObject p in tourProxies)
+            {
+                if (p == null) continue;
+                InteractableObject io = p.GetComponent<InteractableObject>();
+                if (io != null) io.SetHighlighted(false);
+                Destroy(p);
+            }
+            tourProxies.Clear();
+            foreach (Collider c in tourDisabledColliders)
+            {
+                if (c != null) c.enabled = true;
+            }
+            tourDisabledColliders.Clear();
         }
 
         private void Update()
@@ -297,7 +342,8 @@ namespace HealthFiles
                 }
             }
 
-            if (tourTooltipBanner != null && tourTooltipBanner.activeSelf)
+            if (tourTooltipBanner != null && tourTooltipBanner.activeSelf &&
+                !(CurrentStep == Day0Step.OfficeTour && !string.IsNullOrEmpty(hoveredStationKey)))
             {
                 tourTooltipTimer -= Time.unscaledDeltaTime;
                 if (tourTooltipTimer <= 0f)
@@ -305,6 +351,8 @@ namespace HealthFiles
                     tourTooltipBanner.SetActive(false);
                 }
             }
+
+            PulseMonitorHint();
         }
 
         /// <summary>Starts the complete Day 0 Monday tutorial flow right after the Main Menu.</summary>
@@ -312,23 +360,25 @@ namespace HealthFiles
         {
             if (CurrentStep != Day0Step.NotStarted) return;
 
+            DailyBriefClipboard.Instance?.Clear();
             CampaignStateManager.Instance?.SetActiveDay(0);
             CampaignStateManager.Instance?.SetDayObjectives(0,
-                ("d0_selfcheck", "Meet Director Ferretti in Meeting Room 505 (3-question check)"),
-                ("d0_tour",      "Tour all 7 Room 504 stations"),
-                ("d0_manual",    "Read MDHA Manual (rules & 3 stamps)"),
-                ("d0_quiz",      "Pass Director Ferretti's 3-question quiz"),
-                ("d0_file1",     "Audit & stamp Practice File 1 (Drawer B-01)"));
+                ("d0_selfcheck", "Meet Director Ferretti"),
+                ("d0_tour",      "Look around your office"),
+                ("d0_manual",    "Read the Manual"),
+                ("d0_pc",        "Learn your computer and solve 3 practice cases"));
 
             // Ensure ALL office, corridor & Meeting Room 505 lights are ON and warm from frame 1!
             OfficeAtmosphereController.Instance?.SetOfficeCeilingLights(true, silent: true);
             OfficePropInteractions.Instance?.SetDeskLampOn(true, playSound: false);
             DirectorFerretti3D.Instance?.EnsureBuilt();
 
-            // Day 0 starts with PC already online (confirmed design choice)
-            Case01ShiftManager.Instance?.ForcePcOnline();
-            WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.Online, 1f, "", "", 0f);
             Day1IntroController.Instance?.ForceCompleteForReplayOrDay2();
+            // First day: the computer is unplugged from the moment you arrive (black, no-power screen).
+            // The player plugs it in later at the PC tower step. (Must come after ForceComplete, which turns the PC on.)
+            Case01ShiftManager.Instance?.SetInitialPoweredOffState();
+            WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.PoweredOff, 0f, "", "", 1f);
+            Case01HardwarePanel.Instance?.RefreshAll();
 
             // Pre-position camera in the bright corridor immediately so we NEVER flash sitting in Room 504 before walking in!
             Vector3 corrStartPos = new Vector3(-3.65f, 1.62f, 5.02f);
@@ -354,8 +404,8 @@ namespace HealthFiles
             {
                 DayBriefingAndTvOverlay.Instance.ShowDayTitleCard(
                     0,
-                    "Monday · First Morning",
-                    "DAY 0: ORIENTATION",
+                    "Monday · First Day",
+                    "DAY 0: YOUR FIRST DAY",
                     StartWalkIntoMeetingRoom);
             }
             else
@@ -372,9 +422,19 @@ namespace HealthFiles
                 StopCoroutine(walkCinematicRoutine);
                 walkCinematicRoutine = null;
             }
+            if (sitDownRoutine != null)
+            {
+                StopCoroutine(sitDownRoutine);
+                sitDownRoutine = null;
+            }
             IsCinematicPlaying = false;
             CurrentStep = Day0Step.Completed;
-            CloseDay0Modal();
+            BlocksPcExit = false;
+            RemoveTourProxies();
+            if (pcCoach != null) pcCoach.StopImmediately();
+            Case01ShiftManager.Instance?.EndTrainingShift();
+            if (PersonalizationManager.Instance != null) PersonalizationManager.Instance.IsScoringSuppressed = false;
+            UnlockCameraIfFree();
             CloseMeetingBar();
             DirectorFerretti3D.Instance?.HideImmediately();
             DirectorFerretti3D.Instance?.SetMeetingDoorAngle(0f);
@@ -388,27 +448,52 @@ namespace HealthFiles
         {
             switch (CurrentStep)
             {
-                case Day0Step.NarratedOpening:
-                    return "DAY 0 · MONDAY: Opening briefing...";
+                // Format: "Title||Hint" (CaseZeroHUD shows the hint as a smaller second line)
                 case Day0Step.MeetFerrettiDoor:
-                    return "DAY 0 · MEETING ROOM 505: Walk across the hall to meet Director Elena Ferretti.";
+                    return "Meet Director Ferretti||She's waiting in Meeting Room 505";
                 case Day0Step.DhliSelfCheck:
-                    return "DAY 0 · MEETING ROOM 505: Answer Director Ferretti's 3 investigator questions face-to-face.";
+                    return "Answer the Director's questions||There are no wrong answers";
                 case Day0Step.OfficeTour:
-                    return $"DAY 0 · OFFICE TOUR ({visitedStations.Count}/7): Click each station in Room 504 (Phone, PC, Cabinet, Bookshelf, Printer, Board, Coffee Mug).";
+                    return $"Look around your office ({visitedStations.Count}/{TourStations.Length})||Click each item on your list";
                 case Day0Step.ManualReading:
-                    return "DAY 0 · MANUAL: Click the Bookshelf (key 4) to read the MDHA Manual rules & 3 stamps.";
-                case Day0Step.ManualQuiz:
-                    return "DAY 0 · POP QUIZ: Answer your ringing Desk Phone (key 1) for Director Ferretti's 3-question quiz!";
-                case Day0Step.File1Audit:
-                    return "DAY 0 · PRACTICE AUDIT: Slide open Top Drawer B-01 (key 3) to inspect & stamp Practice File 1.";
-                case Day0Step.FerrettiFinalCall:
-                    return "DAY 0 · FINAL CALL: Answer your ringing Desk Phone (key 1) — Director Ferretti has tomorrow's case.";
-                case Day0Step.HallwayTvTeaser:
-                    return "DAY 0 COMPLETE: Click the Glass Office Door to watch the hallway TV and start Day 1 (Alex)!";
+                    return "Read the Investigation Manual||It's on the bookshelf (key 4)";
+                case Day0Step.PowerUpPc:
+                    return Case01HardwarePanel.Instance != null && Case01HardwarePanel.Instance.IsOpen
+                        ? "Turn on your computer||Plug in the blinking power cable"
+                        : "Turn on your computer||Check the back of the PC tower";
+                case Day0Step.SitAtPc:
+                    return "Sit down at your computer||Click the monitor";
+                case Day0Step.PcTraining:
+                    return "Finish the computer training||Follow Director Ferretti";
+                case Day0Step.GoHome:
+                    return "Head home||Click the office door";
                 default:
                     return null;
             }
+        }
+
+        /// <summary>False while Day 0 is in the corridor / meeting room (turn arrows stay hidden then).</summary>
+        public bool IsSeatedInOffice => !IsActive ||
+            (CurrentStep != Day0Step.MeetFerrettiDoor && CurrentStep != Day0Step.DhliSelfCheck && CurrentStep != Day0Step.NotStarted);
+
+        /// <summary>True while the PC tutorial runs: Esc / power button must not close the workstation.</summary>
+        public bool BlocksPcExit { get; private set; }
+
+        private void UnlockCameraIfFree()
+        {
+            if (CameraViewpointController.Instance == null) return;
+            if (IsCinematicPlaying) return;
+            if (meetingBarRoot != null && meetingBarRoot.activeSelf) return;
+            if (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen) return;
+            if (CaseZeroHUD.Instance != null && CaseZeroHUD.Instance.HasAnyModalOpen) return;
+            if (Case01DesktopOS.Instance != null && Case01DesktopOS.Instance.IsOpen) return;
+            CameraViewpointController.Instance.IsCameraLockedByModal = false;
+        }
+
+        /// <summary>Day 0: clicking the monitor must never auto-zoom the camera (the PC step runs its own sit-down cinematic).</summary>
+        public bool ShouldSuppressFocus(string interactableId)
+        {
+            return IsActive && interactableId == "desk_computer";
         }
 
         /// <summary>Intercepts 3D office clicks during Day 0 so Day 1 logic never triggers prematurely.</summary>
@@ -424,7 +509,7 @@ namespace HealthFiles
                     RecordTourStation(stationKey);
                     return true;
                 }
-                MissionManager.Instance?.NotifyStatus("Office Tour: click Phone, PC, Cabinet, Bookshelf, Printer, Board, or Coffee Mug!");
+                MissionManager.Instance?.NotifyStatus("That's not on your list. Check the yellow note for what's left.");
                 return true;
             }
 
@@ -433,23 +518,39 @@ namespace HealthFiles
                 if (interactableId == "bookshelf_manual")
                 {
                     SoundManager.Instance?.Play("paper_rustle", 0.8f);
-                    OpenRealBook("manual", 0, OnDay0ManualClosed, "Close Manual & Start Quiz  →");
+                    OpenRealBook("manual", 0, OnDay0ManualClosed, "Close Manual");
                     return true;
                 }
                 if (TryOpenReferenceBook(interactableId))
                 {
                     return true;
                 }
-                MissionManager.Instance?.NotifyStatus("Day 0: Click the Bookshelf on the right wall (key 4) to read the Investigation Manual.");
+                MissionManager.Instance?.NotifyStatus("Open the Manual on the bookshelf (key 4).");
                 return true;
             }
 
-            if (CurrentStep == Day0Step.ManualQuiz)
+            if (CurrentStep == Day0Step.PowerUpPc)
             {
-                if (interactableId == "desk_phone")
+                if (interactableId == "desk_pc_tower")
                 {
-                    SoundManager.Instance?.Play("ui_click", 0.6f);
-                    OpenQuizModal();
+                    Case01HardwarePanel.Instance?.OpenPanel();
+                    CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
+                    MissionManager.Instance?.NotifyStatus("There it is: the power cable is unplugged. Click it to plug it in.");
+                    return true;
+                }
+                if (interactableId == "pc_rear_psu")
+                {
+                    Case01HardwarePanel.Instance?.HandleRearInteractable(interactableId);
+                    return true;
+                }
+                if (interactableId.StartsWith("pc_rear_"))
+                {
+                    MissionManager.Instance?.NotifyStatus("Leave that one. Plug in the power cable (it's blinking).");
+                    return true;
+                }
+                if (interactableId == "desk_computer")
+                {
+                    MissionManager.Instance?.NotifyStatus("The screen is dead. Check the back of the PC tower.");
                     return true;
                 }
                 if (interactableId == "bookshelf_manual")
@@ -458,21 +559,15 @@ namespace HealthFiles
                     OpenRealBook("manual", 0, null, "Close Book");
                     return true;
                 }
-                if (TryOpenReferenceBook(interactableId))
-                {
-                    return true;
-                }
-                MissionManager.Instance?.NotifyStatus("Your desk phone is ringing! Click the Desk Phone (key 1) for Director Ferretti's quiz.");
+                MissionManager.Instance?.NotifyStatus("Your computer is off. Click the PC tower next to the monitor.");
                 return true;
             }
 
-            if (CurrentStep == Day0Step.File1Audit)
+            if (CurrentStep == Day0Step.SitAtPc)
             {
-                if (interactableId == "cabinet_drawer_1" || interactableId == "cabinet_drawer_2" ||
-                    interactableId == "cabinet_drawer_3" || interactableId == "cabinet_alex_letter")
+                if (interactableId == "desk_computer")
                 {
-                    SoundManager.Instance?.Play("paper_rustle", 0.8f);
-                    OpenFile1AuditModal();
+                    StartPcTraining();
                     return true;
                 }
                 if (interactableId == "bookshelf_manual")
@@ -481,50 +576,36 @@ namespace HealthFiles
                     OpenRealBook("manual", 0, null, "Close Book");
                     return true;
                 }
-                if (TryOpenReferenceBook(interactableId))
-                {
-                    return true;
-                }
-                MissionManager.Instance?.NotifyStatus("Day 0: Open the Top Archive Drawer (key 3 -> Drawer B-01) to audit Practice File 1!");
+                if (TryOpenReferenceBook(interactableId)) return true;
+                MissionManager.Instance?.NotifyStatus("Sit down at your computer. Click the monitor.");
                 return true;
             }
 
-            if (CurrentStep == Day0Step.FerrettiFinalCall)
+            if (CurrentStep == Day0Step.PcTraining)
             {
-                if (interactableId == "desk_phone")
+                if (interactableId == "desk_computer" && Case01DesktopOS.Instance != null && !Case01DesktopOS.Instance.IsOpen && !IsCinematicPlaying)
                 {
-                    SoundManager.Instance?.Play("ui_click", 0.6f);
-                    ShowFerrettiDialog(
-                        "● EXT. 5001 CONNECTED  ·  INCOMING OFFICE CALL",
-                        "DIRECTOR ELENA FERRETTI — CERTIFICATION COMPLETE",
-                        "\"Clean stamp on File 1! You're officially certified for live cases.\n\n" +
-                        "Tomorrow morning at 09:00 we meet in the briefing room first. Expect an urgent call right after from a citizen named <b>Alex Moretti</b> — he's convinced VitaPulse is secretly selling everyone's medical records.\n\n" +
-                        "Head out through the <b>Glass Office Door</b> to wrap up Monday.\"",
-                        "HEAD TO GLASS DOOR  →",
-                        () =>
-                        {
-                            CloseDay0Modal();
-                            CurrentStep = Day0Step.HallwayTvTeaser;
-                            OfficeWorldEnricher.Instance?.SetDoorBeaconActive(true);
-                            CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-                            MissionManager.Instance?.NotifyStatus("Day 0 orientation complete! Click the Glass Office Door to head into the hallway.");
-                        });
-                    return true;
+                    Case01DesktopOS.Instance.OpenFromMonitorClick();
                 }
-                MissionManager.Instance?.NotifyStatus("Answer your ringing Desk Phone (key 1) for Director Ferretti's final note.");
                 return true;
             }
 
-            if (CurrentStep == Day0Step.HallwayTvTeaser)
+            if (CurrentStep == Day0Step.GoHome)
             {
                 if (interactableId == "office_door")
                 {
-                    SoundManager.Instance?.Play("drawer_slide", 0.5f);
                     OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
-                    ShowDay0EveningTv();
+                    PlayGoHomeSequence();
                     return true;
                 }
-                MissionManager.Instance?.NotifyStatus("Click the Glass Office Door (glowing exit) to watch the evening hallway TV and begin Day 1!");
+                if (interactableId == "bookshelf_manual")
+                {
+                    SoundManager.Instance?.Play("paper_rustle", 0.7f);
+                    OpenRealBook("manual", 0, null, "Close Book");
+                    return true;
+                }
+                if (TryOpenReferenceBook(interactableId)) return true;
+                MissionManager.Instance?.NotifyStatus("Time to go home. Click the office door.");
                 return true;
             }
 
@@ -548,6 +629,7 @@ namespace HealthFiles
 
         private void OpenRealBook(string bookKey, int startSpread, Action onClosed, string closeLabel)
         {
+            if (tourTooltipBanner != null) tourTooltipBanner.SetActive(false);
             if (CaseZeroHUD.Instance != null)
             {
                 CaseZeroHUD.Instance.OpenBookReader(bookKey, startSpread, onClosed, closeLabel);
@@ -560,23 +642,7 @@ namespace HealthFiles
 
         private void HandleAny3DObjectClicked(InteractableObject obj)
         {
-            if (obj == null) return;
-            string interactableId = obj.interactableId;
-            if (CurrentStep == Day0Step.OfficeTour)
-            {
-                string stationKey = MapInteractableToTourStation(interactableId);
-                if (!string.IsNullOrEmpty(stationKey))
-                {
-                    RecordTourStation(stationKey);
-                }
-            }
-            else if (CurrentStep == Day0Step.File1Audit && interactableId == "cabinet_drawer_1")
-            {
-                if (!IsModalOpen)
-                {
-                    OpenFile1AuditModal();
-                }
-            }
+            // Day 0 clicks are routed once through MissionManager -> TryHandleInteractable.
         }
 
         private static string MapInteractableToTourStation(string id)
@@ -586,6 +652,11 @@ namespace HealthFiles
                 case "desk_phone": return "phone";
                 case "desk_computer":
                 case "desk_pc_tower": return "pc";
+                case "tour_cabinet": return "cabinet";
+                case "tour_bookshelf": return "shelf";
+                case "office_window": return "window";
+                case "office_water_cooler": return "water";
+                case "desk_mail_log": return "brief";
                 case "cabinet_drawer_1":
                 case "cabinet_drawer_2":
                 case "cabinet_drawer_3":
@@ -744,18 +815,18 @@ namespace HealthFiles
                 // Stage 0: Face-to-face Welcome in Meeting Room 505
                 CurrentStep = Day0Step.MeetFerrettiDoor;
                 CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-                meetingBadgeText.text = "MEETING ROOM 505  ·  FIRST MORNING WELCOME";
+                meetingBadgeText.text = "MEETING ROOM 505  ·  WELCOME";
                 if (meetingSpeechRowLe != null) meetingSpeechRowLe.preferredHeight = 138f;
                 if (meetingFooterInfoText != null)
                 {
                     meetingFooterInfoText.gameObject.SetActive(true);
-                    meetingFooterInfoText.text = "<color=#631F2C>●</color>  <b><color=#24161A>DAY 0 ORIENTATION</color></b>   <color=#5E494B>·   3 quick questions · No shift clock today</color>";
+                    meetingFooterInfoText.text = "<b><color=#24161A>DAY 0</color></b>   <color=#5E494B>3 quick questions</color>";
                 }
                 if (meetingStatsStripObj != null) meetingStatsStripObj.SetActive(false);
                 meetingChoicesRow.SetActive(false);
                 if (meetingContinueBtn != null && meetingContinueBtn.transform.parent != null) meetingContinueBtn.transform.parent.gameObject.SetActive(true);
                 meetingContinueBtn.gameObject.SetActive(true);
-                meetingContinueBtnLabel.text = "I'M READY — ASK THE 3 QUESTIONS  →";
+                meetingContinueBtnLabel.text = "SURE, GO AHEAD  →";
                 meetingContinueAction = () =>
                 {
                     SoundManager.Instance?.Play("ui_click", 0.55f);
@@ -766,9 +837,9 @@ namespace HealthFiles
                 dir?.TriggerApprovalNod();
                 StartTypewriter(
                     meetingSpeechText,
-                    "\"Good morning, and welcome to the Medora Digital Health Authority. I'm <b>Director Elena Ferretti</b>.\n\n" +
-                    "You've probably seen the viral buzz around <b>VitaPulse</b> — before real cases hit tomorrow, let's run through three quick questions face-to-face so I can calibrate your workspace in <b>Room 504</b> across the hall. " +
-                    "(And heads up: <b>Caffè Aurora</b> downstairs is closed for renovation until Wednesday, so desk espresso will keep you sharp.)\"",
+                    "\"Good morning, and welcome to the team. I'm <b>Elena Ferretti</b>, I run this office.\n\n" +
+                    "You've probably heard about <b>VitaPulse</b>, the app everyone's talking about. Starting tomorrow, you'll help us separate the facts from the rumors. " +
+                    "But first, three quick questions so I know where you're starting from.\"",
                     meetingSkipHint,
                     animateDirector: true);
             }
@@ -784,7 +855,7 @@ namespace HealthFiles
                     : (qIdx == 1
                         ? "<color=#F3CA7A>● ●</color> <color=#A86B76>○</color>"
                         : "<color=#F3CA7A>● ● ●</color>");
-                meetingBadgeText.text = $"{dots}   DHLI CALIBRATION  ·  {DhliDomainBadges[qIdx]}";
+                meetingBadgeText.text = $"{dots}   {DhliDomainBadges[qIdx]}";
                 if (meetingSpeechRowLe != null) meetingSpeechRowLe.preferredHeight = 62f;
                 meetingChoicesRow.SetActive(true);
                 if (meetingContinueBtn != null && meetingContinueBtn.transform.parent != null) meetingContinueBtn.transform.parent.gameObject.SetActive(false);
@@ -813,24 +884,25 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("evidence_unlock", 0.72f);
                 dir?.TriggerApprovalNod();
 
-                meetingBadgeText.text = $"CLEARANCE APPROVED  ·  {mode.ToUpperInvariant()}";
-                if (meetingSpeechRowLe != null) meetingSpeechRowLe.preferredHeight = 132f;
+                meetingBadgeText.text = $"PROFILE SET  ·  {(pm != null ? pm.GetTierDescription() : mode).ToUpperInvariant()}";
+                if (meetingSpeechRowLe != null) meetingSpeechRowLe.preferredHeight = 160f;
                 if (meetingFooterInfoText != null) meetingFooterInfoText.gameObject.SetActive(false);
                 if (meetingStatsStripObj != null)
                 {
                     meetingStatsStripObj.SetActive(true);
                     string[] labels = { "RELIABILITY", "PRIVACY", "NAVIGATION" };
+                    string[] meaning = { "good sources vs bad", "protecting your data", "finding the right info" };
                     int[] vals = { rel, priv, nav };
                     for (int s = 0; s < 3; s++)
                     {
-                        if (meetingStatTexts[s] != null) meetingStatTexts[s].text = $"{labels[s]}  <b><color=#1C1418>{vals[s]}</color></b>";
+                        if (meetingStatTexts[s] != null) meetingStatTexts[s].text = $"{labels[s]}  <b><color=#1C1418>{vals[s]}</color></b>   <size=10><color=#7A6A5A>{meaning[s]}</color></size>";
                         if (meetingStatFills[s] != null) meetingStatFills[s].rectTransform.anchorMax = new Vector2(Mathf.Clamp01(vals[s] / 100f), 1f);
                     }
                 }
                 meetingChoicesRow.SetActive(false);
                 if (meetingContinueBtn != null && meetingContinueBtn.transform.parent != null) meetingContinueBtn.transform.parent.gameObject.SetActive(true);
                 meetingContinueBtn.gameObject.SetActive(true);
-                meetingContinueBtnLabel.text = "WALK ACROSS TO ROOM 504  →";
+                meetingContinueBtnLabel.text = "GO TO ROOM 504  →";
                 meetingContinueAction = () =>
                 {
                     SoundManager.Instance?.Play("ui_click", 0.6f);
@@ -841,9 +913,9 @@ namespace HealthFiles
 
                 StartTypewriter(
                     meetingSpeechText,
-                    $"\"Perfect — I've calibrated your profile as <b>{mode}</b> " +
-                    $"(Reliability <b>{rel}</b> · Privacy <b>{priv}</b> · Navigation <b>{nav}</b>) and approved your Day 0 clearance!\n\n" +
-                    "Your office is right across the corridor — <b>Room 504</b>. Head over, settle in at your desk, and check all seven stations. No shift clock and no Rumor Meter today.\"",
+                    "\"Thanks, that helps. These three scores are your <b>DHLI profile</b>: how well you judge sources, protect data, and find the right information. " +
+                    "They change as you work, and you can check them anytime with the <b>★ DHLI</b> button, top right.\n\n" +
+                    "Your office is right across the hall, <b>Room 504</b>.\"",
                     meetingSkipHint,
                     animateDirector: true);
             }
@@ -1031,10 +1103,11 @@ namespace HealthFiles
         {
             CurrentStep = Day0Step.OfficeTour;
             visitedStations.Clear();
+            CreateTourProxies();
             if (tourChecklistHud != null) tourChecklistHud.SetActive(true);
             RefreshTourChecklistUi();
             CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-            MissionManager.Instance?.NotifyStatus("Welcome to Room 504! Click all 7 stations on your yellow checklist (use left/right arrows or keys 1–6).");
+            MissionManager.Instance?.NotifyStatus("Look around: click each item on your list once. Use the arrow keys to turn.");
         }
 
         // =========================================================================
@@ -1136,24 +1209,22 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("ui_click", 0.45f);
             }
 
-            if (tourTooltipBanner != null && tourTooltipText != null)
-            {
-                tourTooltipBanner.SetActive(true);
-                tourTooltipText.text = $"<b><color=#7D2629>{label.ToUpperInvariant()}</color></b>   —   {tip}";
-                tourTooltipTimer = 4.6f;
-            }
+            ShowTourInfo(stationKey, true);
 
             RefreshTourChecklistUi();
             CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
 
             if (visitedStations.Count >= TourStations.Length)
             {
+                RemoveTourProxies();
+                hoveredStationKey = null;
+                tourTooltipTimer = Mathf.Min(tourTooltipTimer, 2.5f);
                 CampaignStateManager.Instance?.CompleteObjective("d0_tour");
                 if (tourChecklistHud != null) tourChecklistHud.SetActive(false);
                 CurrentStep = Day0Step.ManualReading;
                 SoundManager.Instance?.Play("evidence_unlock", 0.7f);
                 CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-                MissionManager.Instance?.NotifyStatus("Office Tour Complete (7/7)! Turn to the Bookshelf (key 4) and open the hardcover Investigation Manual.");
+                MissionManager.Instance?.NotifyStatus("Nice. Now open the Manual on the bookshelf (key 4).");
             }
         }
 
@@ -1161,7 +1232,7 @@ namespace HealthFiles
         {
             if (tourChecklistText == null) return;
             var sb = new StringBuilder();
-            sb.AppendLine($"<b><color=#7D2629>ROOM 504 OFFICE TOUR  ({visitedStations.Count}/7)</color></b>");
+            sb.AppendLine($"<b><color=#7D2629>LOOK AROUND  ({visitedStations.Count}/{TourStations.Length})</color></b>");
             for (int i = 0; i < TourStations.Length; i++)
             {
                 bool done = visitedStations.Contains(TourStations[i].key);
@@ -1178,164 +1249,182 @@ namespace HealthFiles
 
             EvidenceManager.Instance?.AddEvidence("manual_guide");
             CampaignStateManager.Instance?.CompleteObjective("d0_manual");
-            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 5);
-            CurrentStep = Day0Step.ManualQuiz;
-            quizIndex = 0;
-            RingingPhoneEffect.Instance?.TriggerImmediateRing();
+            CurrentStep = Day0Step.PowerUpPc;
+            // The PC starts unplugged on the first day: the player checks the back of the tower and plugs it in.
+            Case01ShiftManager.Instance?.SetInitialPoweredOffState();
+            WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.PoweredOff, 0f, "", "", 1f);
+            Case01HardwarePanel.Instance?.RefreshAll();
             CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-            MissionManager.Instance?.NotifyStatus("Manual read! Director Ferretti is calling on your Desk Phone (key 1) for a quick 3-question pop quiz.");
-        }
-
-        private void ReturnToQuizAfterManual()
-        {
-            if (CurrentStep != Day0Step.ManualQuiz) return;
-            SoundManager.Instance?.Play("ui_click", 0.55f);
-            OpenQuizModal();
-        }
-
-        private void OpenQuizModal()
-        {
-            ShowModalCard(quizCard);
-            Texture2D supTex = Resources.Load<Texture2D>("Portraits/supervisor");
-            if (supTex != null && quizPortrait != null) quizPortrait.texture = supTex;
-            RefreshQuizQuestion();
-        }
-
-        private void RefreshQuizQuestion()
-        {
-            var q = QuizQuestions[Mathf.Clamp(quizIndex, 0, QuizQuestions.Length - 1)];
-            StartTypewriter(quizPromptText, q.Prompt, quizSkipHint, animateDirector: false);
-            quizStatusText.text = "<color=#5E4045>Pick the rule from the MDHA Manual. If you miss, the hardcover Manual opens straight to that spread.</color>";
-            string[] prefixes = { "A", "B", "C" };
-            for (int i = 0; i < 3; i++)
+            SoundManager.Instance?.Play("evidence_unlock", 0.6f);
+            MissionManager.Instance?.NotifyStatus("Looks like your computer is off. Check the back of the PC tower.");
+            if (CameraViewpointController.Instance != null && CameraViewpointController.Instance.CurrentViewpointId != "Desk")
             {
-                quizOptionLabels[i].text = $"<b><color=#631F2C>[{prefixes[i]}]</color></b>   {q.Options[i]}";
+                CameraViewpointController.Instance.MoveToViewpoint("Desk");
             }
         }
 
-        private void OnQuizOptionClicked(int optionIdx)
+        /// <summary>Called by Case01HardwarePanel after the power cable is plugged in during Day 0.</summary>
+        public void OnPcPoweredOn()
         {
-            var q = QuizQuestions[quizIndex];
-            if (optionIdx == q.CorrectIndex)
+            if (CurrentStep != Day0Step.PowerUpPc) return;
+            if (towerPulseOn && cachedTower != null) { cachedTower.SetHighlighted(false); towerPulseOn = false; }
+            MissionManager.Instance?.NotifyStatus("Power's on. Give it a few seconds to start up.");
+            System.Action done = () =>
             {
-                Case01AudioSynth.Instance?.PlayVerifyTick();
-                quizIndex++;
-                if (quizIndex >= QuizQuestions.Length)
+                Case01ShiftManager.Instance?.ForcePcOnline();
+                CurrentStep = Day0Step.SitAtPc;
+                CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
+                SoundManager.Instance?.Play("evidence_unlock", 0.6f);
+                MissionManager.Instance?.NotifyStatus("Now sit down at your computer. Click the monitor.");
+            };
+            if (Day1IntroController.Instance != null) Day1IntroController.Instance.PlayBootVisualsOnly(done);
+            else done();
+        }
+
+        // =========================================================================
+        // DAY 0 PC TRAINING (guided by Day0PcTutorialCoach)
+        // =========================================================================
+
+        private InteractableObject cachedMonitor;
+        private float monitorPulseTimer;
+        private bool monitorPulseOn;
+
+        private InteractableObject cachedTower;
+        private float towerPulseTimer;
+        private bool towerPulseOn;
+
+        private void PulseTowerHint()
+        {
+            bool want = CurrentStep == Day0Step.PowerUpPc && (Case01HardwarePanel.Instance == null || !Case01HardwarePanel.Instance.IsOpen);
+            if (!want)
+            {
+                if (towerPulseOn && cachedTower != null) { cachedTower.SetHighlighted(false); towerPulseOn = false; }
+                return;
+            }
+            if (cachedTower == null)
+            {
+                foreach (InteractableObject io in FindObjectsByType<InteractableObject>(FindObjectsSortMode.None))
                 {
-                    CampaignStateManager.Instance?.CompleteObjective("d0_quiz");
-                    PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 5);
-                    CloseDay0Modal();
-                    CurrentStep = Day0Step.File1Audit;
-                    SoundManager.Instance?.Play("evidence_unlock", 0.75f);
-                    CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-                    MissionManager.Instance?.NotifyStatus("Pop Quiz Passed (3/3)! Now open Top Archive Drawer B-01 (key 3) to audit Practice File 1.");
+                    if (io.interactableId == "desk_pc_tower") { cachedTower = io; break; }
                 }
-                else
+                if (cachedTower == null) return;
+            }
+            towerPulseTimer -= Time.unscaledDeltaTime;
+            if (towerPulseTimer <= 0f)
+            {
+                towerPulseTimer = 0.55f;
+                towerPulseOn = !towerPulseOn;
+                cachedTower.SetHighlighted(towerPulseOn);
+            }
+        }
+
+        private void PulseMonitorHint()
+        {
+            PulseTowerHint();
+            if (CurrentStep != Day0Step.SitAtPc)
+            {
+                if (monitorPulseOn && cachedMonitor != null) { cachedMonitor.SetHighlighted(false); monitorPulseOn = false; }
+                return;
+            }
+            if (cachedMonitor == null)
+            {
+                foreach (InteractableObject io in FindObjectsByType<InteractableObject>(FindObjectsSortMode.None))
                 {
-                    RefreshQuizQuestion();
+                    if (io.interactableId == "desk_computer") { cachedMonitor = io; break; }
                 }
+                if (cachedMonitor == null) return;
             }
-            else
+            monitorPulseTimer -= Time.unscaledDeltaTime;
+            if (monitorPulseTimer <= 0f)
             {
-                SoundManager.Instance?.Play("wrong_buzz", 0.65f);
-                if (CaseZeroHUD.Instance != null)
-                {
-                    CloseDay0Modal();
-                    CaseZeroHUD.Instance.OpenBookReader(
-                        "manual",
-                        q.ManualSpreadIndex,
-                        ReturnToQuizAfterManual,
-                        "↩ Return to Ferretti's Quiz");
-                    MissionManager.Instance?.NotifyStatus("Not quite — Director Ferretti opened the exact Manual spread for you. Review it and retry!");
-                }
-                else
-                {
-                    quizStatusText.text = "<color=#991B1B><b>Not quite!</b></color> <color=#2D333D>Review the MDHA rules and try again.</color>";
-                }
+                monitorPulseTimer = 0.55f;
+                monitorPulseOn = !monitorPulseOn;
+                cachedMonitor.SetHighlighted(monitorPulseOn);
             }
         }
 
-        private void OpenFile1AuditModal()
+        private void StartPcTraining()
         {
-            file1Stamped = false;
-            ShowModalCard(file1Card);
-            file1FeedbackText.text = "<b>TRAINING TASK:</b> Inspect Author, Date, Funding & Directory above, then choose the matching MDHA stamp (no clock, no Rumor Meter).";
-            file1StampBadge.SetActive(false);
-            file1DoneBtn.gameObject.SetActive(false);
-        }
-
-        private void OnFile1StampClicked(AuditVerdict verdict)
-        {
-            if (file1Stamped) return;
-            if (verdict == AuditVerdict.Verified)
-            {
-                file1Stamped = true;
-                Case01AudioSynth.Instance?.PlayStampSuccess();
-                EvidenceManager.Instance?.AddEvidence("practice_verified");
-                CampaignStateManager.Instance?.CompleteObjective("d0_file1");
-                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
-
-                file1StampBadge.SetActive(true);
-                if (stampAnimRoutine != null) StopCoroutine(stampAnimRoutine);
-                stampAnimRoutine = StartCoroutine(AnimateRubberStampRoutine(file1StampRect));
-
-                file1FeedbackText.text =
-                    "<color=#156045><b>✓ STAMP ACCEPTED — VERIFIED!</b></color>  " +
-                    "Credible named doctor, Oct 2026 edition, MDHA directory match, zero hidden ads. Collected: <b>practice_verified</b>.";
-                file1DoneBtn.gameObject.SetActive(true);
-            }
-            else
-            {
-                SoundManager.Instance?.Play("wrong_buzz", 0.6f);
-                file1FeedbackText.text =
-                    "<color=#9A5B13><b>TRY AGAIN:</b></color> Dr. Chiara Conti is named & verified in the MDHA Directory, dated Oct 2026, with zero sponsors or ads. Which stamp matches all four green checks?";
-            }
-        }
-
-        private IEnumerator AnimateRubberStampRoutine(RectTransform stampRt)
-        {
-            if (stampRt == null) yield break;
-            float elapsed = 0f;
-            const float dur = 0.24f;
-            while (elapsed < dur)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Case01Palette.OutCubic(elapsed / dur);
-                float scale = Mathf.Lerp(2.15f, 1.0f, t);
-                float angle = Mathf.Lerp(-16f, -7.5f, t);
-                stampRt.localScale = new Vector3(scale, scale, 1f);
-                stampRt.localRotation = Quaternion.Euler(0f, 0f, angle);
-                yield return null;
-            }
-            stampRt.localScale = Vector3.one;
-            stampRt.localRotation = Quaternion.Euler(0f, 0f, -7.5f);
-        }
-
-        private void OnFile1DoneClicked()
-        {
-            CloseDay0Modal();
-            CurrentStep = Day0Step.FerrettiFinalCall;
-            RingingPhoneEffect.Instance?.TriggerImmediateRing();
+            if (CurrentStep != Day0Step.SitAtPc || sitDownRoutine != null) return;
+            if (cachedMonitor != null) { cachedMonitor.SetHighlighted(false); monitorPulseOn = false; }
+            CurrentStep = Day0Step.PcTraining;
+            BlocksPcExit = true;
             CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-            MissionManager.Instance?.NotifyStatus("File 1 stamped VERIFIED! Answer your ringing Desk Phone (key 1) — Director Ferretti is calling.");
+            if (PersonalizationManager.Instance != null) PersonalizationManager.Instance.IsScoringSuppressed = true;
+            Case01ShiftManager.Instance?.ForcePcOnline();
+            Case01ShiftManager.Instance?.BeginTrainingShift();
+            Case01DesktopOS.Instance?.MinimizeToDesktop(false);
+            sitDownRoutine = StartCoroutine(SitDownAndOpenPcRoutine());
         }
 
-        private void ShowDay0EveningTv()
+        private IEnumerator SitDownAndOpenPcRoutine()
         {
-            string report = CampaignStateManager.Instance != null
-                ? CampaignStateManager.Instance.BuildEveningReportRichText(0, "16:45", false)
-                : "<b>DAY 0 COMPLETE</b>";
-
-            if (DayBriefingAndTvOverlay.Instance != null)
+            var camCtrl = CameraViewpointController.Instance;
+            if (camCtrl != null && camCtrl.CurrentViewpointId != "Desk")
             {
-                DayBriefingAndTvOverlay.Instance.ShowHallwayTvTeaser(
-                    0,
-                    report + "\n\n<color=#4D4A45><i>Tutorial complete. Tomorrow: live citizen cases, 09:00–17:00 shift clock, and the Shared Rumor Meter!</i></color>",
-                    "MEDORA EVENING NEWS",
-                    "\"VitaPulse passes a million downloads\"",
-                    "Viral wellness app crosses 1M installs overnight as neighborhood forums argue over privacy and miracle sleep claims...",
-                    "START DAY 1 · TUESDAY (ALEX)  →",
-                    FinishDay0AndStartDay1);
+                camCtrl.MoveToViewpoint("Desk");
+                yield return new WaitForSecondsRealtime(0.7f);
+            }
+            SoundManager.Instance?.Play("drawer_slide", 0.25f);
+            yield return new WaitForSecondsRealtime(0.25f);
+
+            var os = Case01DesktopOS.Instance;
+            if (os != null)
+            {
+                os.OpenFromMonitorClick();
+                float t = 0f;
+                while ((!os.IsOpen || os.IsTransitioning) && t < 4f)
+                {
+                    t += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+            }
+
+            if (pcCoach == null) pcCoach = GetComponent<Day0PcTutorialCoach>();
+            if (pcCoach == null) pcCoach = gameObject.AddComponent<Day0PcTutorialCoach>();
+            pcCoach.Begin(OnPcTrainingFinished);
+            sitDownRoutine = null;
+        }
+
+        private void OnPcTrainingFinished()
+        {
+            lastSummary = pcCoach != null ? pcCoach.Summary : new Day0Summary();
+            if (Case01ShiftManager.Instance != null) lastSummary.fakeSitesReported = Case01ShiftManager.Instance.BonusFakeSitesReported;
+            CampaignStateManager.Instance?.CompleteObjective("d0_pc");
+            BlocksPcExit = false;
+            sitDownRoutine = StartCoroutine(LogOffRoutine());
+        }
+
+        private IEnumerator LogOffRoutine()
+        {
+            var os = Case01DesktopOS.Instance;
+            if (os != null && os.IsOpen)
+            {
+                os.CloseToOffice(returnToDesk: true);
+                float t = 0f;
+                while ((os.IsOpen || os.IsTransitioning) && t < 4f)
+                {
+                    t += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+            }
+
+            Case01ShiftManager.Instance?.EndTrainingShift();
+            if (PersonalizationManager.Instance != null) PersonalizationManager.Instance.IsScoringSuppressed = false;
+
+            CurrentStep = Day0Step.GoHome;
+            OfficeWorldEnricher.Instance?.SetDoorBeaconActive(true);
+            CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
+            SoundManager.Instance?.Play("evidence_unlock", 0.65f);
+            MissionManager.Instance?.NotifyStatus("Good work today. Head home: click the office door.");
+            sitDownRoutine = null;
+        }
+
+        private void PlayGoHomeSequence()
+        {
+            if (DayTransitionController.Instance != null)
+            {
+                DayTransitionController.Instance.PlayEndOfDay0Sequence(lastSummary ?? new Day0Summary(), FinishDay0AndStartDay1);
             }
             else
             {
@@ -1345,23 +1434,12 @@ namespace HealthFiles
 
         private void FinishDay0AndStartDay1()
         {
+            Day0PcTutorialCoach.MarkDay0CompletedForever();
             CurrentStep = Day0Step.Completed;
             if (tourChecklistHud != null) tourChecklistHud.SetActive(false);
             if (tourTooltipBanner != null) tourTooltipBanner.SetActive(false);
             CampaignStateManager.Instance?.MarkDay0Completed();
             MissionManager.Instance?.BeginDay1FromDay0();
-        }
-
-        private void ShowFerrettiDialog(string ribbonLabel, string headerTitle, string bodyText, string buttonLabel, Action onContinue)
-        {
-            if (ferrettiRibbonText != null) ferrettiRibbonText.text = ribbonLabel;
-            if (ferrettiHeaderText != null) ferrettiHeaderText.text = headerTitle;
-            ferrettiDoorBtnLabel.text = buttonLabel;
-            ferrettiDoorAction = onContinue;
-            Texture2D supTex = Resources.Load<Texture2D>("Portraits/supervisor");
-            if (supTex != null && ferrettiDoorPortrait != null) ferrettiDoorPortrait.texture = supTex;
-            ShowModalCard(ferrettiDoorCard);
-            StartTypewriter(ferrettiDoorBody, bodyText, ferrettiSkipHint, animateDirector: false);
         }
 
         private void StartTypewriter(Text target, string fullRichText, Text skipHint, bool animateDirector)
@@ -1468,27 +1546,6 @@ namespace HealthFiles
             activeTypewriterSkipHint = null;
         }
 
-        private void ShowModalCard(GameObject card)
-        {
-            StopTypewriter(revealFull: false);
-            modalRoot.SetActive(true);
-            ferrettiDoorCard.SetActive(card == ferrettiDoorCard);
-            quizCard.SetActive(card == quizCard);
-            file1Card.SetActive(card == file1Card);
-
-            if (card != null)
-            {
-                if (popAnimRoutine != null) StopCoroutine(popAnimRoutine);
-                popAnimRoutine = StartCoroutine(PopInCardRoutine(card.GetComponent<RectTransform>()));
-            }
-
-            CampaignStateManager.Instance?.PushClockPause("day0_modal");
-            if (CameraViewpointController.Instance != null)
-            {
-                CameraViewpointController.Instance.IsCameraLockedByModal = true;
-            }
-        }
-
         private IEnumerator PopInCardRoutine(RectTransform rt)
         {
             if (rt == null) yield break;
@@ -1504,22 +1561,7 @@ namespace HealthFiles
             rt.localScale = Vector3.one;
         }
 
-        private void CloseDay0Modal()
-        {
-            StopTypewriter(revealFull: false);
-            if (modalRoot != null) modalRoot.SetActive(false);
-            CampaignStateManager.Instance?.PopClockPause("day0_modal");
-            if (CameraViewpointController.Instance != null &&
-                !IsCinematicPlaying &&
-                (meetingBarRoot == null || !meetingBarRoot.activeSelf) &&
-                (DayBriefingAndTvOverlay.Instance == null || !DayBriefingAndTvOverlay.Instance.IsOpen) &&
-                (CaseZeroHUD.Instance == null || !CaseZeroHUD.Instance.HasAnyModalOpen))
-            {
-                CameraViewpointController.Instance.IsCameraLockedByModal = false;
-            }
-        }
-
-        // =========================================================================
+// =========================================================================
         // UI CONSTRUCTION (LOWER-THIRD MEETING BAR + EDITORIAL PARCHMENT MODALS)
         // =========================================================================
 
@@ -1546,7 +1588,7 @@ namespace HealthFiles
             tcRt.anchorMin = new Vector2(0f, 0f); tcRt.anchorMax = new Vector2(0f, 0f);
             tcRt.pivot = new Vector2(0f, 0f);
             tcRt.anchoredPosition = new Vector2(28f, 94f);
-            tcRt.sizeDelta = new Vector2(318f, 246f);
+            tcRt.sizeDelta = new Vector2(318f, 324f);
             tcRt.localRotation = Quaternion.Euler(0f, 0f, -1.0f);
 
             Image tcBg = tourChecklistHud.AddComponent<Image>();
@@ -1591,7 +1633,7 @@ namespace HealthFiles
             RectTransform ttRt = tourTooltipBanner.AddComponent<RectTransform>();
             ttRt.anchorMin = new Vector2(0.5f, 0f); ttRt.anchorMax = new Vector2(0.5f, 0f);
             ttRt.pivot = new Vector2(0.5f, 0f);
-            ttRt.anchoredPosition = new Vector2(0f, 94f);
+            ttRt.anchoredPosition = new Vector2(0f, 62f);
             ttRt.sizeDelta = new Vector2(960f, 58f);
             Image ttBg = tourTooltipBanner.AddComponent<Image>();
             if (rounded != null) { ttBg.sprite = rounded; ttBg.type = Image.Type.Sliced; }
@@ -1618,20 +1660,6 @@ namespace HealthFiles
 
             // 3. Lower-Third Face-to-Face Meeting Room 505 Dialogue & 3-Question Bar (NO dark fullscreen backdrop!)
             BuildMeetingRoomLowerBar(cGo.transform, rounded);
-
-            // 4. Warm Dark Espresso Modal Backdrop Root (for Phone Quiz, File 1 Audit & Final Phone Call)
-            modalRoot = new GameObject("Day0ModalRoot");
-            modalRoot.transform.SetParent(cGo.transform, false);
-            RectTransform mrRt = modalRoot.AddComponent<RectTransform>();
-            mrRt.anchorMin = Vector2.zero; mrRt.anchorMax = Vector2.one;
-            mrRt.offsetMin = Vector2.zero; mrRt.offsetMax = Vector2.zero;
-            modalRoot.AddComponent<Image>().color = new Color(0.06f, 0.05f, 0.04f, 0.78f);
-
-            BuildFerrettiDoorCard(modalRoot.transform, rounded);
-            BuildQuizCard(modalRoot.transform, rounded);
-            BuildFile1Card(modalRoot.transform, rounded);
-
-            modalRoot.SetActive(false);
         }
 
         private static Texture2D CreateBottomScrimTexture()
@@ -1978,504 +2006,6 @@ namespace HealthFiles
             if (meetingContinueBtnLabel != null) meetingContinueBtnLabel.fontSize = 14;
 
             meetingBarRoot.SetActive(false);
-        }
-
-        private void BuildFerrettiDoorCard(Transform parent, Sprite rounded)
-        {
-            Color execNavy   = new Color(0.388f, 0.122f, 0.173f, 1f); // #631F2C — warm merlot wine / şarap bordo
-            Color execBtn    = new Color(0.502f, 0.169f, 0.231f, 1f); // #802B3B — warm wine button
-
-            ferrettiDoorCard = CreateParchmentModalShell(parent, "FerrettiDoorCard", 960f, 490f, rounded);
-            VerticalLayoutGroup outerV = ferrettiDoorCard.AddComponent<VerticalLayoutGroup>();
-            outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0;
-            outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
-            outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
-
-            GameObject ribbon = new GameObject("CallRibbon");
-            ribbon.transform.SetParent(ferrettiDoorCard.transform, false);
-            ribbon.AddComponent<RectTransform>();
-            ribbon.AddComponent<LayoutElement>().preferredHeight = 46f;
-            ribbon.AddComponent<Image>().color = execNavy;
-            ferrettiRibbonText = MakeText(ribbon.transform, monoFont, 14, FontStyle.Bold, new Color(0.95f, 0.96f, 0.98f, 1f), TextAnchor.MiddleLeft, 42f);
-            ferrettiRibbonText.text = "<color=#6EE7B7>●</color>  LIVE CALL  ·  EXT. 5001  ·  DIRECTOR ELENA FERRETTI";
-            RectTransform frRt = ferrettiRibbonText.GetComponent<RectTransform>();
-            frRt.anchorMin = Vector2.zero; frRt.anchorMax = Vector2.one;
-            frRt.offsetMin = new Vector2(28f, 4f); frRt.offsetMax = new Vector2(-28f, -4f);
-
-            MakeRule(ferrettiDoorCard.transform, GoldTrim, 2.5f);
-
-            GameObject content = new GameObject("Content");
-            content.transform.SetParent(ferrettiDoorCard.transform, false);
-            content.AddComponent<RectTransform>();
-            content.AddComponent<LayoutElement>().flexibleHeight = 1f;
-            VerticalLayoutGroup v = content.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(30, 30, 20, 22); v.spacing = 14;
-            v.childControlWidth = true; v.childForceExpandWidth = true;
-            v.childControlHeight = true; v.childForceExpandHeight = false;
-
-            ferrettiHeaderText = MakeText(content.transform, headingFont, 21, FontStyle.Bold, execNavy, TextAnchor.MiddleLeft, 28f);
-            ferrettiHeaderText.text = "DIRECTOR ELENA FERRETTI  ·  MDHA ROOM 504";
-            MakeRule(content.transform, PaperBorder, 1.5f);
-
-            GameObject row = new GameObject("Row");
-            row.transform.SetParent(content.transform, false);
-            row.AddComponent<RectTransform>();
-            LayoutElement rLe = row.AddComponent<LayoutElement>();
-            rLe.preferredHeight = 248f; rLe.flexibleHeight = 1f;
-            HorizontalLayoutGroup h = row.AddComponent<HorizontalLayoutGroup>();
-            h.spacing = 22; h.childControlWidth = true; h.childControlHeight = true;
-            h.childForceExpandWidth = false; h.childForceExpandHeight = true;
-            h.childAlignment = TextAnchor.UpperLeft;
-
-            // Clean 1:1 square portrait container (vertically centered inside column, ZERO top/bottom black bars!)
-            GameObject pCol = new GameObject("PortraitCol");
-            pCol.transform.SetParent(row.transform, false);
-            pCol.AddComponent<RectTransform>();
-            LayoutElement pcLe = pCol.AddComponent<LayoutElement>();
-            pcLe.preferredWidth = 168f; pcLe.minWidth = 168f; pcLe.flexibleWidth = 0f;
-            VerticalLayoutGroup pcV = pCol.AddComponent<VerticalLayoutGroup>();
-            pcV.childAlignment = TextAnchor.UpperCenter;
-            pcV.childControlWidth = true; pcV.childControlHeight = false;
-            pcV.childForceExpandWidth = true; pcV.childForceExpandHeight = false;
-
-            GameObject pWrap = new GameObject("PortraitWrap");
-            pWrap.transform.SetParent(pCol.transform, false);
-            pWrap.AddComponent<RectTransform>().sizeDelta = new Vector2(168f, 168f);
-            pWrap.AddComponent<LayoutElement>().preferredHeight = 168f;
-            Image pwImg = pWrap.AddComponent<Image>();
-            if (rounded != null) { pwImg.sprite = rounded; pwImg.type = Image.Type.Sliced; }
-            pwImg.color = PaperWhite;
-            AddBorder(pWrap, PaperBorder);
-            Shadow pSh = pWrap.AddComponent<Shadow>();
-            pSh.effectColor = new Color(0f, 0f, 0f, 0.16f); pSh.effectDistance = new Vector2(2f, -3f);
-
-            GameObject pr = new GameObject("Portrait");
-            pr.transform.SetParent(pWrap.transform, false);
-            RectTransform prRt = pr.AddComponent<RectTransform>();
-            prRt.anchorMin = Vector2.zero; prRt.anchorMax = Vector2.one;
-            prRt.offsetMin = new Vector2(5f, 5f); prRt.offsetMax = new Vector2(-5f, -5f);
-            ferrettiDoorPortrait = pr.AddComponent<RawImage>();
-            AspectRatioFitter arf = pr.AddComponent<AspectRatioFitter>();
-            arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            arf.aspectRatio = 1f;
-
-            // Spacious warm ivory speech card (generous padding so multi-paragraph text NEVER overflows!)
-            GameObject speechBox = new GameObject("SpeechBox");
-            speechBox.transform.SetParent(row.transform, false);
-            speechBox.AddComponent<RectTransform>();
-            LayoutElement sbLe = speechBox.AddComponent<LayoutElement>();
-            sbLe.minWidth = 0f; sbLe.preferredWidth = 0f; sbLe.flexibleWidth = 1f;
-            Image sbImg = speechBox.AddComponent<Image>();
-            if (rounded != null) { sbImg.sprite = rounded; sbImg.type = Image.Type.Sliced; }
-            sbImg.color = PaperWhite;
-            AddBorder(speechBox, PaperBorder);
-            Button skipBtn = speechBox.AddComponent<Button>();
-            skipBtn.targetGraphic = sbImg;
-            skipBtn.transition = Selectable.Transition.None;
-            skipBtn.onClick.AddListener(() => StopTypewriter(revealFull: true));
-
-            ferrettiDoorBody = MakeText(speechBox.transform, uiFont, 19, FontStyle.Normal, new Color(0.11f, 0.08f, 0.09f, 1f), TextAnchor.UpperLeft, 210f);
-            ferrettiDoorBody.lineSpacing = 1.24f;
-            RectTransform fdbRt = ferrettiDoorBody.GetComponent<RectTransform>();
-            fdbRt.anchorMin = Vector2.zero; fdbRt.anchorMax = Vector2.one;
-            fdbRt.offsetMin = new Vector2(22f, 28f); fdbRt.offsetMax = new Vector2(-22f, -18f);
-
-            ferrettiSkipHint = MakeText(speechBox.transform, uiFont, 12, FontStyle.Italic, InkMuted, TextAnchor.LowerRight, 20f);
-            ferrettiSkipHint.text = "Click to reveal »";
-            RectTransform fshRt = ferrettiSkipHint.GetComponent<RectTransform>();
-            fshRt.anchorMin = Vector2.zero; fshRt.anchorMax = Vector2.one;
-            fshRt.offsetMin = new Vector2(14f, 8f); fshRt.offsetMax = new Vector2(-16f, -8f);
-            ferrettiSkipHint.gameObject.SetActive(false);
-
-            GameObject btnRow = new GameObject("DoorBtnRow");
-            btnRow.transform.SetParent(content.transform, false);
-            btnRow.AddComponent<RectTransform>();
-            btnRow.AddComponent<LayoutElement>().preferredHeight = 52f;
-            HorizontalLayoutGroup bH = btnRow.AddComponent<HorizontalLayoutGroup>();
-            bH.childAlignment = TextAnchor.MiddleRight;
-            bH.childControlWidth = true; bH.childForceExpandWidth = false;
-            bH.childControlHeight = true; bH.childForceExpandHeight = true;
-
-            Button btn = MakeButton(btnRow.transform, uiFont, rounded, "CONTINUE", execBtn, Color.white, 50f, () =>
-            {
-                if (typewriterRoutine != null)
-                {
-                    StopTypewriter(revealFull: true);
-                    return;
-                }
-                SoundManager.Instance?.Play("ui_click", 0.6f);
-                ferrettiDoorAction?.Invoke();
-            });
-            LayoutElement bLe = btn.GetComponent<LayoutElement>();
-            bLe.minWidth = 340f; bLe.preferredWidth = 360f; bLe.flexibleWidth = 0f;
-            AddBorder(btn.gameObject, new Color(0.76f, 0.60f, 0.28f, 0.55f));
-            ferrettiDoorBtnLabel = btn.GetComponentInChildren<Text>();
-        }
-
-        private void BuildQuizCard(Transform parent, Sprite rounded)
-        {
-            Color execNavy = new Color(0.388f, 0.122f, 0.173f, 1f); // #631F2C — warm merlot wine unified across Day 0/1 modals
-
-            quizCard = CreateParchmentModalShell(parent, "Day0QuizCard", 1040f, 570f, rounded);
-            VerticalLayoutGroup outerV = quizCard.AddComponent<VerticalLayoutGroup>();
-            outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0;
-            outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
-            outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
-
-            GameObject ribbon = new GameObject("QuizRibbon");
-            ribbon.transform.SetParent(quizCard.transform, false);
-            ribbon.AddComponent<RectTransform>();
-            ribbon.AddComponent<LayoutElement>().preferredHeight = 46f;
-            ribbon.AddComponent<Image>().color = execNavy;
-            Text rTxt = MakeText(ribbon.transform, monoFont, 14, FontStyle.Bold, new Color(0.95f, 0.96f, 0.98f, 1f), TextAnchor.MiddleLeft, 42f);
-            rTxt.text = "<color=#6EE7B7>●</color>  LIVE CALL  ·  EXT. 5001  ·  DIRECTOR ELENA FERRETTI  (MANUAL CHECK)";
-            RectTransform rrRt = rTxt.GetComponent<RectTransform>();
-            rrRt.anchorMin = Vector2.zero; rrRt.anchorMax = Vector2.one;
-            rrRt.offsetMin = new Vector2(28f, 4f); rrRt.offsetMax = new Vector2(-28f, -4f);
-
-            MakeRule(quizCard.transform, GoldTrim, 2.5f);
-
-            GameObject content = new GameObject("QuizContent");
-            content.transform.SetParent(quizCard.transform, false);
-            content.AddComponent<RectTransform>();
-            content.AddComponent<LayoutElement>().flexibleHeight = 1f;
-            VerticalLayoutGroup v = content.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(32, 32, 22, 22); v.spacing = 14;
-            v.childControlWidth = true; v.childForceExpandWidth = true;
-            v.childControlHeight = true; v.childForceExpandHeight = false;
-
-            // Compact, balanced 132px Question Row with strict 1:1 square portrait
-            GameObject qRow = new GameObject("QRow");
-            qRow.transform.SetParent(content.transform, false);
-            qRow.AddComponent<RectTransform>();
-            qRow.AddComponent<LayoutElement>().preferredHeight = 132f;
-            HorizontalLayoutGroup qh = qRow.AddComponent<HorizontalLayoutGroup>();
-            qh.spacing = 20; qh.childControlWidth = true; qh.childControlHeight = true;
-            qh.childForceExpandWidth = false; qh.childForceExpandHeight = true;
-
-            GameObject pWrap = new GameObject("PortraitWrap");
-            pWrap.transform.SetParent(qRow.transform, false);
-            pWrap.AddComponent<RectTransform>();
-            LayoutElement pwLe = pWrap.AddComponent<LayoutElement>();
-            pwLe.preferredWidth = 132f; pwLe.minWidth = 132f; pwLe.flexibleWidth = 0f;
-            Image pwImg = pWrap.AddComponent<Image>();
-            if (rounded != null) { pwImg.sprite = rounded; pwImg.type = Image.Type.Sliced; }
-            pwImg.color = PaperWhite;
-            AddBorder(pWrap, PaperBorder);
-            Shadow pSh = pWrap.AddComponent<Shadow>();
-            pSh.effectColor = new Color(0f, 0f, 0f, 0.14f); pSh.effectDistance = new Vector2(2f, -3f);
-
-            GameObject pr = new GameObject("Portrait");
-            pr.transform.SetParent(pWrap.transform, false);
-            RectTransform prRt = pr.AddComponent<RectTransform>();
-            prRt.anchorMin = Vector2.zero; prRt.anchorMax = Vector2.one;
-            prRt.offsetMin = new Vector2(4f, 4f); prRt.offsetMax = new Vector2(-4f, -4f);
-            quizPortrait = pr.AddComponent<RawImage>();
-            AspectRatioFitter qArf = pr.AddComponent<AspectRatioFitter>();
-            qArf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            qArf.aspectRatio = 1f;
-
-            GameObject qBox = new GameObject("QuestionBox");
-            qBox.transform.SetParent(qRow.transform, false);
-            qBox.AddComponent<RectTransform>();
-            LayoutElement qbLe = qBox.AddComponent<LayoutElement>();
-            qbLe.minWidth = 0f; qbLe.preferredWidth = 0f; qbLe.flexibleWidth = 1f;
-            Image qbImg = qBox.AddComponent<Image>();
-            if (rounded != null) { qbImg.sprite = rounded; qbImg.type = Image.Type.Sliced; }
-            qbImg.color = PaperWhite;
-            AddBorder(qBox, PaperBorder);
-            Button qSkipBtn = qBox.AddComponent<Button>();
-            qSkipBtn.targetGraphic = qbImg;
-            qSkipBtn.transition = Selectable.Transition.None;
-            qSkipBtn.onClick.AddListener(() => StopTypewriter(revealFull: true));
-
-            quizPromptText = MakeText(qBox.transform, headingFont, 21, FontStyle.Bold, InkPrimary, TextAnchor.MiddleLeft, 114f);
-            quizPromptText.lineSpacing = 1.24f;
-            RectTransform qpRt = quizPromptText.GetComponent<RectTransform>();
-            qpRt.anchorMin = Vector2.zero; qpRt.anchorMax = Vector2.one;
-            qpRt.offsetMin = new Vector2(22f, 18f); qpRt.offsetMax = new Vector2(-22f, -12f);
-
-            quizSkipHint = MakeText(qBox.transform, uiFont, 12, FontStyle.Italic, InkMuted, TextAnchor.LowerRight, 18f);
-            quizSkipHint.text = "Click to reveal »";
-            RectTransform qsRt = quizSkipHint.GetComponent<RectTransform>();
-            qsRt.anchorMin = Vector2.zero; qsRt.anchorMax = Vector2.one;
-            qsRt.offsetMin = new Vector2(12f, 6f); qsRt.offsetMax = new Vector2(-14f, -6f);
-            quizSkipHint.gameObject.SetActive(false);
-
-            MakeRule(content.transform, PaperBorder, 1.5f);
-
-            // 3 Crisp Elevated White Answer Cards with Executive Navy left pip & high-contrast dark ink
-            for (int i = 0; i < 3; i++)
-            {
-                int optIdx = i;
-                Button ob = MakeButton(content.transform, uiFont, rounded, "Option", PaperWhite, InkPrimary, 74f, () => OnQuizOptionClicked(optIdx));
-                AddBorder(ob.gameObject, new Color(0.56f, 0.50f, 0.42f, 0.90f));
-                Shadow oSh = ob.gameObject.AddComponent<Shadow>();
-                oSh.effectColor = new Color(0f, 0f, 0f, 0.12f); oSh.effectDistance = new Vector2(0f, -3f);
-                ColorBlock cb = ob.colors;
-                cb.normalColor = Color.white;
-                cb.highlightedColor = new Color(0.99f, 0.94f, 0.94f, 1f);
-                cb.pressedColor = new Color(0.94f, 0.85f, 0.86f, 1f);
-                ob.colors = cb;
-
-                GameObject pip = new GameObject("LeftPip");
-                pip.transform.SetParent(ob.transform, false);
-                RectTransform pRt = pip.AddComponent<RectTransform>();
-                pRt.anchorMin = new Vector2(0f, 0.14f); pRt.anchorMax = new Vector2(0f, 0.86f);
-                pRt.offsetMin = new Vector2(0f, 0f); pRt.offsetMax = new Vector2(5f, 0f);
-                Image pipImg = pip.AddComponent<Image>();
-                pipImg.color = execNavy;
-                pipImg.raycastTarget = false;
-
-                Text lbl = ob.GetComponentInChildren<Text>();
-                lbl.alignment = TextAnchor.MiddleLeft;
-                lbl.fontSize = 19;
-                lbl.fontStyle = FontStyle.Normal;
-                lbl.color = new Color(0.11f, 0.08f, 0.09f, 1f);
-                RectTransform lblRt = lbl.GetComponent<RectTransform>();
-                lblRt.offsetMin = new Vector2(24f, 8f); lblRt.offsetMax = new Vector2(-22f, -8f);
-                quizOptionBtns[i] = ob;
-                quizOptionLabels[i] = lbl;
-            }
-
-            quizStatusText = MakeText(content.transform, uiFont, 15, FontStyle.Italic, InkMuted, TextAnchor.MiddleLeft, 30f);
-        }
-
-        private void BuildFile1Card(Transform parent, Sprite rounded)
-        {
-            // Clean cohesive Warm Merlot Wine (Şarap Bordo) + Archival Ivory Paper Audit Dossier
-            Color execNavy   = new Color(0.388f, 0.122f, 0.173f, 1f); // #631F2C — warm merlot wine
-            Color stampGreen = new Color(0.11f,  0.40f,  0.31f,  1f); // Refined Pine-Emerald VERIFIED
-            Color stampAmber = new Color(0.62f,  0.43f,  0.16f,  1f); // Refined Antique Amber UNVERIFIED
-            Color stampRed   = new Color(0.49f,  0.15f,  0.16f,  1f); // Refined Deep Burgundy MISLEADING AD
-
-            file1Card = CreateParchmentModalShell(parent, "Day0File1Card", 1060f, 670f, rounded);
-            VerticalLayoutGroup outerV = file1Card.AddComponent<VerticalLayoutGroup>();
-            outerV.padding = new RectOffset(0, 0, 0, 0); outerV.spacing = 0;
-            outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
-            outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
-
-            // Cohesive Executive Navy Header Bar
-            GameObject tabStrip = new GameObject("ManilaTabBar");
-            tabStrip.transform.SetParent(file1Card.transform, false);
-            tabStrip.AddComponent<RectTransform>();
-            tabStrip.AddComponent<LayoutElement>().preferredHeight = 46f;
-            tabStrip.AddComponent<Image>().color = execNavy;
-
-            Text tabTxt = MakeText(tabStrip.transform, monoFont, 15, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft, 40f);
-            tabTxt.text = "FILE B-01  ·  PRACTICE AUDIT (TRAINING)";
-            RectTransform ttRt = tabTxt.GetComponent<RectTransform>();
-            ttRt.anchorMin = Vector2.zero; ttRt.anchorMax = new Vector2(0.55f, 1f);
-            ttRt.offsetMin = new Vector2(28f, 2f); ttRt.offsetMax = new Vector2(0f, -2f);
-
-            Text noClockTag = MakeText(tabStrip.transform, monoFont, 13, FontStyle.Bold, new Color(0.75f, 0.88f, 0.84f, 1f), TextAnchor.MiddleRight, 40f);
-            noClockTag.text = "●  TRAINING MODE  ·  CLOCK OFF  ·  RUMOR METER OFF";
-            RectTransform ncRt = noClockTag.GetComponent<RectTransform>();
-            ncRt.anchorMin = new Vector2(0.45f, 0f); ncRt.anchorMax = new Vector2(1f, 1f);
-            ncRt.offsetMin = new Vector2(0f, 2f); ncRt.offsetMax = new Vector2(-28f, -2f);
-
-            MakeRule(file1Card.transform, GoldTrim, 2.5f);
-
-            GameObject content = new GameObject("File1Content");
-            content.transform.SetParent(file1Card.transform, false);
-            content.AddComponent<RectTransform>();
-            content.AddComponent<LayoutElement>().flexibleHeight = 1f;
-            VerticalLayoutGroup v = content.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(28, 28, 18, 20); v.spacing = 14;
-            v.childControlWidth = true; v.childForceExpandWidth = true;
-            v.childControlHeight = true; v.childForceExpandHeight = false;
-
-            // Crisp Pure-White Official Health Bulletin Sheet (maximum contrast!)
-            GameObject docBox = new GameObject("OfficialBulletinSheet");
-            docBox.transform.SetParent(content.transform, false);
-            docBox.AddComponent<RectTransform>();
-            LayoutElement dLe = docBox.AddComponent<LayoutElement>();
-            dLe.preferredHeight = 382f; dLe.flexibleHeight = 1f;
-            Image dBg = docBox.AddComponent<Image>();
-            if (rounded != null) { dBg.sprite = rounded; dBg.type = Image.Type.Sliced; }
-            dBg.color = new Color(0.992f, 0.988f, 0.978f, 1f);
-            AddBorder(docBox, new Color(0.60f, 0.55f, 0.48f, 0.90f));
-            Shadow dSh = docBox.AddComponent<Shadow>();
-            dSh.effectColor = new Color(0f, 0f, 0f, 0.16f); dSh.effectDistance = new Vector2(2f, -4f);
-
-            // Top thin agency accent stripe
-            GameObject agencyStripe = new GameObject("AgencyStripe");
-            agencyStripe.transform.SetParent(docBox.transform, false);
-            RectTransform asRt = agencyStripe.AddComponent<RectTransform>();
-            asRt.anchorMin = new Vector2(0f, 1f); asRt.anchorMax = new Vector2(1f, 1f);
-            asRt.offsetMin = new Vector2(0f, -4f); asRt.offsetMax = Vector2.zero;
-            Image asImg = agencyStripe.AddComponent<Image>();
-            asImg.color = execNavy;
-            asImg.raycastTarget = false;
-
-            GameObject docInner = new GameObject("BulletinInner");
-            docInner.transform.SetParent(docBox.transform, false);
-            RectTransform diRt = docInner.AddComponent<RectTransform>();
-            diRt.anchorMin = Vector2.zero; diRt.anchorMax = Vector2.one;
-            diRt.offsetMin = new Vector2(28f, 16f); diRt.offsetMax = new Vector2(-28f, -16f);
-            VerticalLayoutGroup dv = docInner.AddComponent<VerticalLayoutGroup>();
-            dv.spacing = 8;
-            dv.childControlWidth = true; dv.childForceExpandWidth = true;
-            dv.childControlHeight = true; dv.childForceExpandHeight = false;
-
-            Text letterhead = MakeText(docInner.transform, monoFont, 13, FontStyle.Bold, execNavy, TextAnchor.MiddleLeft, 20f);
-            letterhead.text = "MEDORA DIGITAL HEALTH AUTHORITY  ·  PUBLIC HEALTH BULLETIN #2026-10";
-
-            Text docTitle = MakeText(docInner.transform, headingFont, 24, FontStyle.Bold, new Color(0.08f, 0.09f, 0.11f, 1f), TextAnchor.MiddleLeft, 34f);
-            docTitle.text = "MEDORA REGIONAL HEALTH BULLETIN — SLEEP HYGIENE GUIDE";
-            MakeRule(docInner.transform, new Color(0.72f, 0.68f, 0.62f, 0.90f), 1.5f);
-
-            // High-Contrast 4-Row Audit Table (large 17px dark-ink values + crisp mint-pill badges!)
-            AddBulletinAuditRow(docInner.transform, "AUTHOR", "Dr. Chiara Conti, MD — Medora Public Health Directorate", "✓ VERIFIED", stampGreen, false, rounded);
-            AddBulletinAuditRow(docInner.transform, "DATE", "October 2026 (Current Official Edition)", "✓ CURRENT", stampGreen, true, rounded);
-            AddBulletinAuditRow(docInner.transform, "FUNDING / ADS", "Public Health Notice — No Sponsors or Affiliate Links", "✓ NO ADS", stampGreen, false, rounded);
-            AddBulletinAuditRow(docInner.transform, "DIRECTORY", "Listed on mdha.medora.gov/bulletins", "✓ OFFICIAL", stampGreen, true, rounded);
-
-            // Crisp High-Contrast Summary Callout
-            GameObject sumBox = new GameObject("SummaryCallout");
-            sumBox.transform.SetParent(docInner.transform, false);
-            sumBox.AddComponent<RectTransform>();
-            sumBox.AddComponent<LayoutElement>().preferredHeight = 68f;
-            Image sumBg = sumBox.AddComponent<Image>();
-            sumBg.color = new Color(0.945f, 0.935f, 0.910f, 1f);
-            sumBg.raycastTarget = false;
-
-            GameObject qBar = new GameObject("QuoteBar");
-            qBar.transform.SetParent(sumBox.transform, false);
-            RectTransform qbRt = qBar.AddComponent<RectTransform>();
-            qbRt.anchorMin = new Vector2(0f, 0f); qbRt.anchorMax = new Vector2(0f, 1f);
-            qbRt.offsetMin = Vector2.zero; qbRt.offsetMax = new Vector2(4f, 0f);
-            Image qbImg = qBar.AddComponent<Image>();
-            qbImg.color = execNavy;
-            qbImg.raycastTarget = false;
-
-            Text sumTxt = MakeText(sumBox.transform, uiFont, 16, FontStyle.Normal, new Color(0.12f, 0.13f, 0.16f, 1f), TextAnchor.MiddleLeft, 60f);
-            sumTxt.lineSpacing = 1.22f;
-            sumTxt.text = "<b>Summary:</b> Regular sleep schedules and limiting evening screen light improve rest. Wellness apps cannot diagnose sleep disorders; consult a GP for persistent symptoms.";
-            RectTransform stRt = sumTxt.GetComponent<RectTransform>();
-            stRt.anchorMin = Vector2.zero; stRt.anchorMax = Vector2.one;
-            stRt.offsetMin = new Vector2(16f, 6f); stRt.offsetMax = new Vector2(-14f, -6f);
-
-            file1StampBadge = new GameObject("VerifiedRubberStamp");
-            file1StampBadge.transform.SetParent(docBox.transform, false);
-            file1StampRect = file1StampBadge.AddComponent<RectTransform>();
-            file1StampRect.anchorMin = new Vector2(1f, 0f); file1StampRect.anchorMax = new Vector2(1f, 0f);
-            file1StampRect.pivot = new Vector2(0.5f, 0.5f);
-            file1StampRect.sizeDelta = new Vector2(310f, 64f);
-            file1StampRect.anchoredPosition = new Vector2(-180f, 58f);
-            file1StampRect.localRotation = Quaternion.Euler(0f, 0f, -7.5f);
-
-            Image stBg = file1StampBadge.AddComponent<Image>();
-            stBg.color = new Color(0.11f, 0.48f, 0.28f, 0.14f);
-            stBg.raycastTarget = false;
-            Outline stOl = file1StampBadge.AddComponent<Outline>();
-            stOl.effectColor = new Color(0.10f, 0.48f, 0.27f, 0.94f);
-            stOl.effectDistance = new Vector2(3f, -3f);
-
-            Text stampTxt = MakeText(file1StampBadge.transform, monoFont, 22, FontStyle.Bold, new Color(0.08f, 0.44f, 0.24f, 0.96f), TextAnchor.MiddleCenter, 58f);
-            stampTxt.text = "✓  VERIFIED  ·  MDHA";
-            stampTxt.raycastTarget = false;
-            RectTransform sttRt = stampTxt.GetComponent<RectTransform>();
-            sttRt.anchorMin = Vector2.zero; sttRt.anchorMax = Vector2.one;
-            sttRt.offsetMin = Vector2.zero; sttRt.offsetMax = Vector2.zero;
-            file1StampBadge.SetActive(false);
-
-            // 3 Refined Editorial Rubber Stamp Buttons
-            GameObject stampRow = new GameObject("StampRow");
-            stampRow.transform.SetParent(content.transform, false);
-            stampRow.AddComponent<RectTransform>();
-            stampRow.AddComponent<LayoutElement>().preferredHeight = 56f;
-            HorizontalLayoutGroup sh = stampRow.AddComponent<HorizontalLayoutGroup>();
-            sh.spacing = 14; sh.childControlWidth = true; sh.childControlHeight = true;
-            sh.childForceExpandWidth = true; sh.childForceExpandHeight = true;
-
-            Button bVer = MakeButton(stampRow.transform, uiFont, rounded, "✓  STAMP: VERIFIED", stampGreen, Color.white, 54f, () => OnFile1StampClicked(AuditVerdict.Verified));
-            AddBorder(bVer.gameObject, new Color(0.45f, 0.78f, 0.65f, 0.45f));
-            Button bUnv = MakeButton(stampRow.transform, uiFont, rounded, "?  STAMP: UNVERIFIED", stampAmber, Color.white, 54f, () => OnFile1StampClicked(AuditVerdict.Unverified));
-            AddBorder(bUnv.gameObject, new Color(0.92f, 0.78f, 0.45f, 0.45f));
-            Button bAd  = MakeButton(stampRow.transform, uiFont, rounded, "✕  STAMP: MISLEADING AD", stampRed, Color.white, 54f, () => OnFile1StampClicked(AuditVerdict.MisleadingAd));
-            AddBorder(bAd.gameObject, new Color(0.88f, 0.52f, 0.52f, 0.45f));
-
-            // Clean High-Contrast Warm Ivory-Stone Hint Bar (no clashing black slab!)
-            GameObject fbBox = new GameObject("FeedbackBox");
-            fbBox.transform.SetParent(content.transform, false);
-            fbBox.AddComponent<RectTransform>();
-            fbBox.AddComponent<LayoutElement>().preferredHeight = 50f;
-            Image fbBg = fbBox.AddComponent<Image>();
-            if (rounded != null) { fbBg.sprite = rounded; fbBg.type = Image.Type.Sliced; }
-            fbBg.color = PaperWhite;
-            AddBorder(fbBox, PaperBorder);
-            VerticalLayoutGroup fbv = fbBox.AddComponent<VerticalLayoutGroup>();
-            fbv.padding = new RectOffset(18, 18, 6, 6);
-            fbv.childControlWidth = true; fbv.childControlHeight = true;
-            file1FeedbackText = MakeText(fbBox.transform, uiFont, 16, FontStyle.Normal, new Color(0.12f, 0.13f, 0.16f, 1f), TextAnchor.MiddleLeft, 38f);
-
-            file1DoneBtn = MakeButton(content.transform, uiFont, rounded, "FILE STAMPED — FINISH AUDIT  →", execNavy, Color.white, 52f, OnFile1DoneClicked);
-            AddBorder(file1DoneBtn.gameObject, new Color(0.76f, 0.60f, 0.28f, 0.60f));
-            file1DoneBtn.gameObject.SetActive(false);
-        }
-
-        private void AddBulletinAuditRow(Transform parent, string label, string value, string badge, Color badgeCol, bool shaded, Sprite rounded)
-        {
-            GameObject row = new GameObject("Row_" + label);
-            row.transform.SetParent(parent, false);
-            row.AddComponent<RectTransform>();
-            row.AddComponent<LayoutElement>().preferredHeight = 40f;
-            Image bg = row.AddComponent<Image>();
-            bg.color = shaded ? new Color(0.955f, 0.948f, 0.930f, 1f) : new Color(0f, 0f, 0f, 0f);
-            bg.raycastTarget = false;
-
-            HorizontalLayoutGroup h = row.AddComponent<HorizontalLayoutGroup>();
-            h.padding = new RectOffset(12, 10, 5, 5); h.spacing = 12;
-            h.childControlWidth = true; h.childControlHeight = true;
-            h.childForceExpandWidth = false; h.childForceExpandHeight = true;
-
-            Text lbl = MakeText(row.transform, monoFont, 13, FontStyle.Bold, new Color(0.18f, 0.22f, 0.28f, 1f), TextAnchor.MiddleLeft, 30f);
-            lbl.text = label;
-            LayoutElement lLe = lbl.GetComponent<LayoutElement>();
-            lLe.minWidth = 132f; lLe.preferredWidth = 132f;
-
-            Text val = MakeText(row.transform, uiFont, 17, FontStyle.Bold, new Color(0.09f, 0.10f, 0.12f, 1f), TextAnchor.MiddleLeft, 30f);
-            val.text = value;
-            val.GetComponent<LayoutElement>().flexibleWidth = 1f;
-
-            // Crisp soft-mint pill badge on the right
-            GameObject pill = new GameObject("BadgePill");
-            pill.transform.SetParent(row.transform, false);
-            pill.AddComponent<RectTransform>();
-            LayoutElement bLe = pill.AddComponent<LayoutElement>();
-            bLe.minWidth = 132f; bLe.preferredWidth = 132f;
-            Image pImg = pill.AddComponent<Image>();
-            if (rounded != null) { pImg.sprite = rounded; pImg.type = Image.Type.Sliced; }
-            pImg.color = new Color(0.86f, 0.95f, 0.91f, 1f);
-            pImg.raycastTarget = false;
-
-            Text bdg = MakeText(pill.transform, monoFont, 13, FontStyle.Bold, badgeCol, TextAnchor.MiddleCenter, 28f);
-            bdg.text = badge;
-            RectTransform bRt = bdg.GetComponent<RectTransform>();
-            bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one;
-            bRt.offsetMin = Vector2.zero; bRt.offsetMax = Vector2.zero;
-        }
-
-        private static GameObject CreateParchmentModalShell(Transform parent, string name, float w, float h, Sprite rounded)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            RectTransform rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f); rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(w, h);
-            Image bg = go.AddComponent<Image>();
-            if (rounded != null) { bg.sprite = rounded; bg.type = Image.Type.Sliced; }
-            bg.color = PaperBase;
-
-            Shadow sh = go.AddComponent<Shadow>();
-            sh.effectColor = new Color(0f, 0f, 0f, 0.46f);
-            sh.effectDistance = new Vector2(6f, -8f);
-
-            Outline ol = go.AddComponent<Outline>();
-            ol.effectColor = PaperBorder;
-            ol.effectDistance = new Vector2(2f, -2f);
-            return go;
         }
 
         private static void MakeRule(Transform parent, Color col, float height)

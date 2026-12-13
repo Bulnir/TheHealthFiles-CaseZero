@@ -620,7 +620,7 @@ namespace HealthFiles.EditorTools
             // Solid corridor wing walls flanking the opposite glass conference room
             CreateBox(ext.transform, "Corr_SouthWingL", new Vector3(-4.0f, 1.65f, 6.48f), new Vector3(3.3f, 3.3f, 0.16f), corrWall);
             CreateBox(ext.transform, "Corr_SouthWingR", new Vector3(4.5f, 1.65f, 6.48f), new Vector3(2.3f, 3.3f, 0.16f), corrWall);
-            CreateBox(ext.transform, "Corr_AccentSign", new Vector3(-4.0f, 1.75f, 6.38f), new Vector3(1.6f, 0.45f, 0.03f), navyAccent);
+            // Corr_AccentSign removed (it covered the corridor posters)
 
             // Glass Front Wall of the Opposite Conference Room (at z = 6.48) WITH its own glass entrance door!
             CreateBox(ext.transform, "Across_GlassHeader", new Vector3(0.5f, 3.04f, 6.48f), new Vector3(5.7f, 0.52f, 0.14f), corrWall);

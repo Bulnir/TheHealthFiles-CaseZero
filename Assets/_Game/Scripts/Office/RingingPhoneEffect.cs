@@ -77,7 +77,7 @@ namespace HealthFiles
             shouldRing = state == MissionState.Prologue_SupervisorCall
                       || state == MissionState.Alex_AnswerFirstCall
                       || state == MissionState.Alex_ObjectionCall
-                      || state == MissionState.Sofia_Ready
+                      || (state == MissionState.Sofia_Ready && (CampaignStateManager.Instance == null || CampaignStateManager.Instance.ActiveDay >= 2))
                       || state == MissionState.Daniel_Ready
                       || state == MissionState.FinalBoard_Ready
                       || supPending;
@@ -98,7 +98,8 @@ namespace HealthFiles
             RefreshPhoneLcdDisplay();
 
             bool blocked = MainMenuOverlay.IsActive ||
-                           (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone);
+                           (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone) ||
+                           IsBeforeTodaysBrief();
 
             // WP4 (Sofia, Case 02): in Sofia_Ready the phone rings only while Sofia's case has a call waiting.
             bool ringNow = shouldRing;
@@ -152,6 +153,20 @@ namespace HealthFiles
             UpdatePhoneLed(true);
         }
 
+        /// <summary>
+        /// Days 1-4 before the player has read the Daily Brief (walking in, or the clipboard still unread):
+        /// nobody calls yet. Alex rings only after GOT IT on the brief.
+        /// </summary>
+        private static bool IsBeforeTodaysBrief()
+        {
+            if (DailyBriefClipboard.IsPending) return true;
+            if (DayTransitionController.Instance != null && DayTransitionController.Instance.IsPlaying) return true;
+            var cs = CampaignStateManager.Instance;
+            var mm = MissionManager.Instance;
+            return cs != null && cs.ActiveDay >= 1 && mm != null &&
+                   (mm.CurrentState == MissionState.Prologue_SupervisorCall || mm.CurrentState == MissionState.Prologue_FindManual);
+        }
+
         private void UpdatePhoneLed(bool incoming)
         {
             if (phoneLedRenderer == null || phoneLedRenderer.sharedMaterial == null) return;
@@ -177,7 +192,7 @@ namespace HealthFiles
             if (OfficeWorldEnricher.Instance == null) return;
 
             string clock = Case01ShiftManager.Instance != null ? Case01ShiftManager.Instance.ShiftClockFormatted : "09:00";
-            bool blocked = Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone;
+            bool blocked = (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone) || IsBeforeTodaysBrief();
             if (!shouldRing || blocked)
             {
                 OfficeWorldEnricher.Instance.UpdatePhoneLcd(false, "DHIO · EXT. 504", clock, "LINE 1 · READY", clock);
@@ -208,7 +223,7 @@ namespace HealthFiles
                     return ("INCOMING · EXT.", "+39 347 812 4092", "EXTERNAL CALL");
                 case MissionState.Alex_ObjectionCall:
                     return ("INCOMING · EXT.", "+39 347 812 4092", "A. MORETTI");
-                case MissionState.Sofia_Ready:
+                case MissionState.Sofia_Ready when CampaignStateManager.Instance == null || CampaignStateManager.Instance.ActiveDay >= 2:
                     return ("INCOMING · EXT.", "+39 339 604 1825", "EXTERNAL CALL");
                 case MissionState.FinalBoard_Ready:
                     return ("INCOMING · EXT.", "MEDORA", "CITIZEN LINE");

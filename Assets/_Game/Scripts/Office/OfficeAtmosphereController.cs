@@ -181,7 +181,7 @@ namespace HealthFiles
             {
                 if (switchClip != null && ambienceSource != null)
                 {
-                    float master = SoundManager.Instance != null && !SoundManager.Instance.IsMuted ? SoundManager.Instance.MasterVolume : 0f;
+                    float master = SoundManager.Instance != null && !SoundManager.Instance.IsMuted ? SoundManager.Instance.SfxVolume : 0f;
                     if (master > 0.01f) ambienceSource.PlayOneShot(switchClip, 0.72f * master);
                 }
                 else
@@ -373,7 +373,7 @@ namespace HealthFiles
 
             if (ambienceSource != null)
             {
-                float targetVol = MainMenuOverlay.IsActive ? 0f : 0.24f;
+                float targetVol = MainMenuOverlay.IsActive ? 0f : 0.24f * GameSettings.Music;
                 ambienceSource.volume = Mathf.MoveTowards(ambienceSource.volume, targetVol, Time.deltaTime * 0.4f);
             }
         }

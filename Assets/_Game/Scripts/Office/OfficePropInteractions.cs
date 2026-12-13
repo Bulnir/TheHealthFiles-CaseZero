@@ -178,6 +178,15 @@ namespace HealthFiles
         private void HandlePropClicked(InteractableObject obj)
         {
             if (obj == null) return;
+            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsActive)
+            {
+                string id = obj.interactableId;
+                if (id == "desk_coffee" || id == "office_water_cooler" || id == "office_window" || id == "desk_trash_can")
+                {
+                    if (id == "office_water_cooler" && clipWater != null) propAudio.PlayOneShot(clipWater, 0.5f);
+                    return;
+                }
+            }
             switch (obj.interactableId)
             {
                 case "desk_lamp":
@@ -218,16 +227,7 @@ namespace HealthFiles
                 case "office_water_cooler":
                     if (clipWater != null) propAudio.PlayOneShot(clipWater, 0.65f);
                     if (waterBubbleAnchor != null) StartCoroutine(SpawnWaterBubblesRoutine());
-                    if (Case01ShiftManager.Instance != null)
-                    {
-                        var (_, waterMsg) = Case01ShiftManager.Instance.ActivateWaterHydration();
-                        MissionManager.Instance?.NotifyStatus(waterMsg);
-                    }
-                    else
-                    {
-                        MissionManager.Instance?.NotifyStatus(WaterQuips[waterIdx % WaterQuips.Length]);
-                        waterIdx++;
-                    }
+                    MissionManager.Instance?.NotifyStatus(ActivateBreakBuff(water: true));
                     break;
 
                 case "desk_trash_can":
@@ -237,22 +237,37 @@ namespace HealthFiles
                     break;
 
                 case "office_window":
-                    obj.SetInteractionEnabled(false);
                     SoundManager.Instance?.Play("ui_click", 0.35f);
                     if (windowGlanceRoutine != null) StopCoroutine(windowGlanceRoutine);
                     windowGlanceRoutine = StartCoroutine(WindowEyeBreakGlanceRoutine());
-                    if (Case01ShiftManager.Instance != null)
-                    {
-                        var (_, winMsg) = Case01ShiftManager.Instance.ActivateWindowEyeBreak();
-                        MissionManager.Instance?.NotifyStatus(winMsg);
-                    }
-                    else
-                    {
-                        MissionManager.Instance?.NotifyStatus(WindowQuips[windowIdx % WindowQuips.Length]);
-                        windowIdx++;
-                    }
+                    MissionManager.Instance?.NotifyStatus(ActivateBreakBuff(water: false));
                     break;
             }
+        }
+
+        /// <summary>Water cooler / window buff for whichever day is running (Day 1 shift, Day 2-3 SofiaShift, Day 4 clock).</summary>
+        private string ActivateBreakBuff(bool water)
+        {
+            var day4 = HealthFiles.Day4.FinalDayController.Instance;
+            if (day4 != null && day4.IsRunning)
+            {
+                var (_, m4) = water ? day4.ActivateWater() : day4.ActivateWindow();
+                return m4;
+            }
+            var sofia = HealthFiles.WP4.SofiaShift.Instance;
+            var sm = Case01ShiftManager.Instance;
+            bool case01Running = sm != null && (sm.IsShiftRunning || sm.HasPendingSupervisorCall);
+            if (!case01Running && sofia != null && sofia.IsRunning)
+            {
+                var (_, m2) = water ? sofia.ActivateWater() : sofia.ActivateWindow();
+                return m2;
+            }
+            if (sm != null)
+            {
+                var (_, m1) = water ? sm.ActivateWaterHydration() : sm.ActivateWindowEyeBreak();
+                return m1;
+            }
+            return water ? WaterQuips[waterIdx++ % WaterQuips.Length] : WindowQuips[windowIdx++ % WindowQuips.Length];
         }
 
         public void ResetPropsForNewShift()

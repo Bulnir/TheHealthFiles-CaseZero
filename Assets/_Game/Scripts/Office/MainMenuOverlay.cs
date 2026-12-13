@@ -40,7 +40,6 @@ namespace HealthFiles
         private int currentShotIndex;
 
         // Live Settings UI refs
-        private Text volValueText;
         private Image mutePillBg;
         private Text mutePillLabel;
         private readonly Image[] qualitySegBgs = new Image[3];
@@ -49,8 +48,6 @@ namespace HealthFiles
         private readonly Text[] displaySegLabels = new Text[2];
         private Image settingsNavBg;
         private Image controlsNavBg;
-        private bool isMuted;
-        private int graphicsTier = 2; // 0 = Low, 1 = Medium, 2 = High
 
         private readonly Vector3[] shotStarts =
         {
@@ -78,6 +75,43 @@ namespace HealthFiles
             Instance = this;
             BuildMainMenuUI();
             SetupMenuMusic();
+            GameSettings.EnsureLoaded();
+            GameSettings.Changed += ApplyCardLayout;
+            ApplyCardLayout();
+        }
+
+        private void OnDestroy()
+        {
+            GameSettings.Changed -= ApplyCardLayout;
+        }
+
+        private static void SetAnchors(GameObject go, float x0, float y0, float x1, float y1)
+        {
+            if (go == null) return;
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(x0, y0); rt.anchorMax = new Vector2(x1, y1);
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>With Large text the whole menu zooms in, so the cards get taller to keep everything inside.</summary>
+        private void ApplyCardLayout()
+        {
+            bool large = GameSettings.LargeText;
+            Transform left = menuCanvasObj != null ? menuCanvasObj.transform.Find("TransparentBlocker/MainMenuDossierCard") : null;
+            if (large)
+            {
+                SetAnchors(left != null ? left.gameObject : null, 0.03f, 0.03f, 0.40f, 0.97f);
+                SetAnchors(settingsCardObj, 0.42f, 0.03f, 0.96f, 0.97f);
+                SetAnchors(controlsCardObj, 0.42f, 0.06f, 0.97f, 0.94f);
+                SetAnchors(todayCardObj, 0.42f, 0.08f, 0.96f, 0.92f);
+            }
+            else
+            {
+                SetAnchors(left != null ? left.gameObject : null, 0.045f, 0.11f, 0.385f, 0.89f);
+                SetAnchors(settingsCardObj, 0.43f, 0.10f, 0.92f, 0.90f);
+                SetAnchors(controlsCardObj, 0.43f, 0.21f, 0.93f, 0.79f);
+                SetAnchors(todayCardObj, 0.43f, 0.21f, 0.92f, 0.81f);
+            }
         }
 
         private void Start()
@@ -87,6 +121,107 @@ namespace HealthFiles
             if (CameraViewpointController.Instance != null)
             {
                 CameraViewpointController.Instance.IsCameraLockedByModal = true;
+            }
+        }
+
+        private Text startBtnLabel;
+        private bool openedFromGame;
+        private string resumeViewpoint = "Desk";
+        private bool resumeCameraLocked;
+
+        /// <summary>Esc menu → Main Menu: shows the title screen over the office; START becomes CONTINUE.</summary>
+        /// <summary>In-game Esc menu: same screen as the title menu, but no camera tour/music, the game clock is paused, a TODAY card is shown.</summary>
+        public void ShowAsPause()
+        {
+            if (isMenuActive) return;
+            ShowFromGame();
+            SetPauseMode(true);
+        }
+
+        private bool pauseMode;
+        private GameObject backToTitleBtnObj;
+        private GameObject todayCardObj;
+        private Text todayBodyText;
+        private Text subtitleText;
+
+        private void SetPauseMode(bool on)
+        {
+            pauseMode = on;
+            if (backToTitleBtnObj != null) backToTitleBtnObj.SetActive(on);
+            if (subtitleText != null) subtitleText.text = on ? "Case Zero  ·  Paused" : "Case Zero";
+            RefreshTodayCard();
+            if (todayCardObj != null) todayCardObj.SetActive(on && (settingsCardObj == null || !settingsCardObj.activeSelf) && (controlsCardObj == null || !controlsCardObj.activeSelf));
+            if (on)
+            {
+                if (musicSource != null && musicSource.isPlaying) musicSource.Stop();
+            }
+            else
+            {
+                shotTimer = 0f;
+                if (musicSource != null && musicSource.clip != null && !musicSource.isPlaying) { musicSource.volume = 0f; musicSource.Play(); }
+            }
+        }
+
+        private void RefreshTodayCard()
+        {
+            if (todayBodyText == null) return;
+            var sb = new System.Text.StringBuilder();
+            var cs = CampaignStateManager.Instance;
+            int day = cs != null ? cs.ActiveDay : 0;
+            sb.Append($"<b>DAY {day}</b>\n\n");
+            if (cs != null && cs.Objectives.Count > 0)
+            {
+                foreach (var o in cs.Objectives)
+                    sb.Append(o.Completed ? $"<color=#1B6B4D>☑</color>  <color=#8A7E72>{o.Label}</color>\n" : $"☐  {o.Label}\n");
+            }
+            else sb.Append("<i>Your goals for today will appear here.</i>\n");
+            var pm = PersonalizationManager.Instance;
+            if (pm != null)
+                sb.Append($"\n<color=#631F2C><b>DHLI</b></color>   Reliability {pm.reliabilityScore}   ·   Privacy {pm.privacyScore}   ·   Navigation {pm.navigationScore}");
+            todayBodyText.text = sb.ToString();
+        }
+
+        public void ShowFromGame()
+        {
+            if (isMenuActive) return;
+            openedFromGame = true;
+            isMenuActive = true;
+            CampaignStateManager.Instance?.PushClockPause("menu");
+            SetPauseMode(false);
+            if (CameraViewpointController.Instance != null)
+            {
+                resumeViewpoint = CameraViewpointController.Instance.CurrentViewpointId ?? "Desk";
+                resumeCameraLocked = CameraViewpointController.Instance.IsCameraLockedByModal;
+                CameraViewpointController.Instance.IsCameraLockedByModal = true;
+            }
+            if (startBtnLabel != null) startBtnLabel.text = "▶   CONTINUE";
+            if (menuCanvasObj != null) menuCanvasObj.SetActive(true);
+            if (settingsCardObj != null) settingsCardObj.SetActive(false);
+            if (controlsCardObj != null) controlsCardObj.SetActive(false);
+            RefreshNavHighlights();
+            RefreshSettingsWidgets();
+            HideOtherHudCanvases(true);
+            shotTimer = 0f;
+            if (musicSource != null && musicSource.clip != null && !musicSource.isPlaying) { musicSource.volume = 0f; musicSource.Play(); }
+        }
+
+        private void ResumeGame()
+        {
+            isMenuActive = false;
+            openedFromGame = false;
+            pauseMode = false;
+            if (todayCardObj != null) todayCardObj.SetActive(false);
+            if (backToTitleBtnObj != null) backToTitleBtnObj.SetActive(false);
+            if (musicSource != null && musicSource.isPlaying) musicSource.Stop();
+            CampaignStateManager.Instance?.PopClockPause("menu");
+            SoundManager.Instance?.Play("ui_click", 0.7f);
+            if (menuCanvasObj != null) menuCanvasObj.SetActive(false);
+            if (inGameHudCanvas != null) inGameHudCanvas.SetActive(true);
+            if (CameraViewpointController.Instance != null)
+            {
+                CameraViewpointController.Instance.ClearTemporaryOverridePose();
+                CameraViewpointController.Instance.JumpToViewpointImmediate(string.IsNullOrEmpty(resumeViewpoint) ? "Desk" : resumeViewpoint);
+                CameraViewpointController.Instance.IsCameraLockedByModal = resumeCameraLocked;
             }
         }
 
@@ -146,7 +281,7 @@ namespace HealthFiles
                 {
                     if (IntroBriefingSequence.IsPlaying)
                     {
-                        musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0.14f, Time.unscaledDeltaTime * 0.6f);
+                        musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0.14f * GameSettings.Music, Time.unscaledDeltaTime * 0.6f);
                         return;
                     }
                     musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0f, Time.deltaTime * 0.8f);
@@ -155,6 +290,26 @@ namespace HealthFiles
                 return;
             }
 
+            if (pauseMode)
+            {
+                bool esc = false;
+#if ENABLE_INPUT_SYSTEM
+                esc = UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame;
+#endif
+                if (esc)
+                {
+                    if ((settingsCardObj != null && settingsCardObj.activeSelf) || (controlsCardObj != null && controlsCardObj.activeSelf))
+                    {
+                        settingsCardObj.SetActive(false); controlsCardObj.SetActive(false);
+                        RefreshNavHighlights();
+                        if (todayCardObj != null) todayCardObj.SetActive(true);
+                    }
+                    else ResumeGame();
+                }
+                if (inGameHudCanvas == null || inGameHudCanvas.activeSelf) HideOtherHudCanvases(true);
+                return;
+            }
+            if (musicSource != null && musicSource.isPlaying) musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0.42f * GameSettings.Music, Time.unscaledDeltaTime * 0.8f);
             if (CameraViewpointController.Instance == null) return;
             if (inGameHudCanvas == null || inGameHudCanvas.activeSelf) HideOtherHudCanvases(true);
 
@@ -175,6 +330,11 @@ namespace HealthFiles
         public void StartGame()
         {
             if (!isMenuActive) return;
+            if (openedFromGame)
+            {
+                ResumeGame();
+                return;
+            }
             isMenuActive = false;
             SoundManager.Instance?.Play("ui_click", 0.7f);
             if (menuCanvasObj != null) menuCanvasObj.SetActive(false);
@@ -202,49 +362,6 @@ namespace HealthFiles
                 (MissionManager.Instance == null || MissionManager.Instance.CurrentState < MissionState.Sofia_Ready))
             {
                 Day0TutorialController.Instance.BeginDay0();
-            }
-        }
-
-        private void ApplyGraphicsTier(int tier)
-        {
-            graphicsTier = tier % 3;
-            int maxLevels = Mathf.Max(1, QualitySettings.names.Length);
-            int targetIdx = graphicsTier == 0 ? 0 : (graphicsTier == 1 ? maxLevels / 2 : maxLevels - 1);
-            QualitySettings.SetQualityLevel(targetIdx, true);
-            QualitySettings.vSyncCount = 1;
-            Case01PerformanceOptimizer.OptimizeSceneLights();
-
-            if (Camera.main != null)
-            {
-                var urp = Camera.main.GetComponent<UniversalAdditionalCameraData>();
-                if (urp != null)
-                {
-                    urp.antialiasing = graphicsTier == 0 ? AntialiasingMode.None : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-                    urp.antialiasingQuality = graphicsTier == 2 ? AntialiasingQuality.High : AntialiasingQuality.Low;
-                }
-            }
-
-            RefreshQualitySegments();
-        }
-
-        private void RefreshQualitySegments()
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                bool active = (i == graphicsTier);
-                if (qualitySegBgs[i] != null) qualitySegBgs[i].color = active ? AccentBurgundy : PaperBase;
-                if (qualitySegLabels[i] != null) qualitySegLabels[i].color = active ? PaperCream : InkPrimary;
-            }
-        }
-
-        private void RefreshDisplaySegments()
-        {
-            int idx = Screen.fullScreen ? 1 : 0;
-            for (int i = 0; i < 2; i++)
-            {
-                bool active = (i == idx);
-                if (displaySegBgs[i] != null) displaySegBgs[i].color = active ? AccentBurgundy : PaperBase;
-                if (displaySegLabels[i] != null) displaySegLabels[i].color = active ? PaperCream : InkPrimary;
             }
         }
 
@@ -320,9 +437,9 @@ namespace HealthFiles
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            CreateLabel(col.transform, "Tag", "POLIMI eHEALTH LAB  ·  CASE DOSSIER #00", monoFont, 11, AccentWineBtn, FontStyle.Bold, 20f);
+            CreateLabel(col.transform, "Tag", "CASE FILE #00  ·  MEDORA HEALTH AUTHORITY", monoFont, 11, AccentWineBtn, FontStyle.Bold, 20f);
             CreateLabel(col.transform, "Title", "THE HEALTH FILES", headingFont, 34, InkPrimary, FontStyle.Bold, 44f);
-            CreateLabel(col.transform, "Sub", "Case Zero: The VitaPulse Investigation", headingFont, 17, AccentBurgundy, FontStyle.Italic, 24f);
+            subtitleText = CreateLabel(col.transform, "Sub", "Case Zero", headingFont, 18, AccentBurgundy, FontStyle.Italic, 24f);
 
             GameObject div = new GameObject("Divider");
             div.transform.SetParent(col.transform, false);
@@ -331,35 +448,48 @@ namespace HealthFiles
             div.AddComponent<Image>().color = new Color(0.76f, 0.60f, 0.28f, 0.65f);
 
             CreateLabel(col.transform, "Desc",
-                "Step into Room 504 at the Digital Health Investigation Office. Inspect viral claims, check real privacy policies, and separate evidence from hype.",
+                "Your first week in Room 504. Check viral health claims, protect people's data, and find out what's really behind VitaPulse.",
                 bodyFont, 13, InkMuted, FontStyle.Normal, 64f);
 
-            Button startBtn = CreateMenuButton(col.transform, "BtnStart", "▶   START INVESTIGATION  →", bodyFont, rounded, AccentBurgundy, PaperCream, 48f, StartGame);
+            Button startBtn = CreateMenuButton(col.transform, "BtnStart", "▶   START INVESTIGATION", bodyFont, rounded, AccentBurgundy, PaperCream, 48f, StartGame);
+            startBtnLabel = startBtn.GetComponentInChildren<Text>();
             Outline startOl = startBtn.GetComponent<Outline>();
             if (startOl != null) { startOl.effectColor = GoldTrim; startOl.effectDistance = new Vector2(1.5f, -1.5f); }
 
-            Button setBtn = CreateMenuButton(col.transform, "BtnSettings", "⚙   SETTINGS (AUDIO & GRAPHICS)", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
+            Button setBtn = CreateMenuButton(col.transform, "BtnSettings", "⚙   SETTINGS", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.55f);
                 bool show = !settingsCardObj.activeSelf;
                 controlsCardObj.SetActive(false);
                 settingsCardObj.SetActive(show);
+                if (todayCardObj != null) todayCardObj.SetActive(pauseMode && !show);
                 RefreshNavHighlights();
             });
             settingsNavBg = setBtn.GetComponent<Image>();
 
-            Button ctlBtn = CreateMenuButton(col.transform, "BtnControls", "⌨   CONTROLS & KEYBINDINGS", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
+            Button ctlBtn = CreateMenuButton(col.transform, "BtnControls", "⌨   CONTROLS", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.55f);
                 bool show = !controlsCardObj.activeSelf;
                 settingsCardObj.SetActive(false);
                 controlsCardObj.SetActive(show);
+                if (todayCardObj != null) todayCardObj.SetActive(pauseMode && !show);
                 RefreshNavHighlights();
             });
             controlsNavBg = ctlBtn.GetComponent<Image>();
 
             // Understated editorial Quit button (harmonizes with wine palette instead of harsh red block!)
-            CreateMenuButton(col.transform, "BtnQuit", "✕   QUIT TO DESKTOP", bodyFont, rounded, PaperCream, AccentWineBtn, 36f, () =>
+            Button backToTitle = CreateMenuButton(col.transform, "BtnBackToTitle", "⌂   MAIN MENU", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.55f);
+                settingsCardObj.SetActive(false); controlsCardObj.SetActive(false);
+                RefreshNavHighlights();
+                SetPauseMode(false);
+            });
+            backToTitleBtnObj = backToTitle.gameObject;
+            backToTitleBtnObj.SetActive(false);
+
+            CreateMenuButton(col.transform, "BtnQuit", "✕   QUIT", bodyFont, rounded, PaperCream, AccentWineBtn, 36f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.55f);
 #if UNITY_EDITOR
@@ -369,13 +499,14 @@ namespace HealthFiles
 #endif
             });
 
-            CreateLabel(col.transform, "Footer", "Group 12  ·  Room 504  ·  Press Esc in-game for Pause Menu", bodyFont, 11, InkMuted, FontStyle.Italic, 20f);
+            CreateLabel(col.transform, "Footer", "Esc in game opens the pause menu  ·  POLIMI eHealth Lab", bodyFont, 11, InkMuted, FontStyle.Italic, 20f);
 
             // === RIGHT PANEL 1: SETTINGS (AUDIO + GRAPHICS + FULLSCREEN) ===
             BuildSettingsCard(blocker.transform, headingFont, bodyFont, monoFont, rounded);
 
             // === RIGHT PANEL 2: VISUAL KEYCAP CONTROLS ===
             BuildVisualControlsCard(blocker.transform, headingFont, bodyFont, monoFont, rounded, crispRowSprite, crispKeySprite);
+            BuildTodayCard(blocker.transform, bodyFont, monoFont, rounded);
         }
 
         private void BuildSettingsCard(Transform parent, Font headingFont, Font bodyFont, Font monoFont, Sprite rounded)
@@ -388,7 +519,7 @@ namespace HealthFiles
             Outline ol = sCard.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1.8f, -1.8f);
             Shadow sh = sCard.AddComponent<Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.34f); sh.effectDistance = new Vector2(4f, -6f);
             RectTransform rt = sCard.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.43f, 0.21f); rt.anchorMax = new Vector2(0.92f, 0.81f);
+            rt.anchorMin = new Vector2(0.43f, 0.10f); rt.anchorMax = new Vector2(0.92f, 0.90f);
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
 
             VerticalLayoutGroup outerV = sCard.AddComponent<VerticalLayoutGroup>();
@@ -397,7 +528,7 @@ namespace HealthFiles
             outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
 
             // Wine Ribbon Header + Close Button
-            BuildRightCardRibbon(sCard.transform, "SETTINGS  ·  AUDIO & GRAPHICS", monoFont, () =>
+            BuildRightCardRibbon(sCard.transform, "SETTINGS", monoFont, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
                 settingsCardObj.SetActive(false);
@@ -408,86 +539,70 @@ namespace HealthFiles
             col.transform.SetParent(sCard.transform, false);
             col.AddComponent<RectTransform>();
             LayoutElement sColLe = col.AddComponent<LayoutElement>();
-            sColLe.flexibleHeight = 1f; sColLe.preferredHeight = 360f;
+            sColLe.flexibleHeight = 1f; sColLe.preferredHeight = 470f;
             VerticalLayoutGroup lay = col.AddComponent<VerticalLayoutGroup>();
             lay.padding = new RectOffset(26, 26, 18, 16); lay.spacing = 12f;
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            // 1. Master Volume Label + Sleek Wine Slider
-            volValueText = CreateLabel(col.transform, "VolLbl", $"Master Volume:   <color=#631F2C>{Mathf.RoundToInt(AudioListener.volume * 100f)}%</color>", bodyFont, 14, InkPrimary, FontStyle.Bold, 22f);
-            volValueText.supportRichText = true;
-            BuildVolumeSlider(col.transform, rounded);
+            // 1. Three volume sliders (saved, shared with the in-game Esc menu)
+            BuildVolumeRow(col.transform, rounded, bodyFont, "Master", () => GameSettings.Master, GameSettings.SetMaster);
+            BuildVolumeRow(col.transform, rounded, bodyFont, "Music", () => GameSettings.Music, GameSettings.SetMusic);
+            BuildVolumeRow(col.transform, rounded, bodyFont, "Effects", () => GameSettings.Sfx, GameSettings.SetSfx);
 
-            // 2. Audio Output Toggle Row with Pill Switch
+            // 2. Sound on/off pill row
             GameObject muteRow = new GameObject("MuteRow");
             muteRow.transform.SetParent(col.transform, false);
-            muteRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 40f);
-            LayoutElement mrLe = muteRow.AddComponent<LayoutElement>(); mrLe.minHeight = 40f; mrLe.preferredHeight = 40f;
+            muteRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
+            LayoutElement mrLe = muteRow.AddComponent<LayoutElement>(); mrLe.minHeight = 36f; mrLe.preferredHeight = 36f;
             Image mrBg = muteRow.AddComponent<Image>();
             if (rounded != null) { mrBg.sprite = rounded; mrBg.type = Image.Type.Sliced; }
             mrBg.color = PaperBase;
             Outline mrOl = muteRow.AddComponent<Outline>(); mrOl.effectColor = new Color(0.76f, 0.68f, 0.58f, 0.85f); mrOl.effectDistance = new Vector2(1f, -1f);
             Button muteRowBtn = muteRow.AddComponent<Button>(); muteRowBtn.targetGraphic = mrBg;
             HorizontalLayoutGroup mrH = muteRow.AddComponent<HorizontalLayoutGroup>();
-            mrH.padding = new RectOffset(14, 12, 6, 6); mrH.spacing = 10f;
+            mrH.padding = new RectOffset(14, 12, 5, 5); mrH.spacing = 10f;
             mrH.childAlignment = TextAnchor.MiddleLeft;
             mrH.childControlWidth = true; mrH.childForceExpandWidth = false;
             mrH.childControlHeight = true; mrH.childForceExpandHeight = true;
 
-            Text muteTitle = CreateLabel(muteRow.transform, "MuteTitle", "Audio Output", bodyFont, 14, InkPrimary, FontStyle.Bold, 26f);
+            Text muteTitle = CreateLabel(muteRow.transform, "MuteTitle", "Sound", bodyFont, 14, InkPrimary, FontStyle.Bold, 26f);
             muteTitle.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
             GameObject pill = new GameObject("MutePill");
             pill.transform.SetParent(muteRow.transform, false);
-            pill.AddComponent<RectTransform>().sizeDelta = new Vector2(96f, 26f);
+            pill.AddComponent<RectTransform>().sizeDelta = new Vector2(96f, 24f);
             LayoutElement pLe = pill.AddComponent<LayoutElement>(); pLe.minWidth = 96f; pLe.preferredWidth = 96f;
             mutePillBg = pill.AddComponent<Image>();
             if (rounded != null) { mutePillBg.sprite = rounded; mutePillBg.type = Image.Type.Sliced; }
-            mutePillBg.color = AccentSage;
-            mutePillLabel = CreateLabel(pill.transform, "PillTxt", "●  ON", monoFont, 12, PaperCream, FontStyle.Bold, 24f);
+            mutePillLabel = CreateLabel(pill.transform, "PillTxt", "ON", monoFont, 12, PaperCream, FontStyle.Bold, 22f);
             mutePillLabel.alignment = TextAnchor.MiddleCenter;
             SetFill(mutePillLabel.GetComponent<RectTransform>(), 4, 0);
-
             muteRowBtn.onClick.AddListener(() =>
             {
+                GameSettings.SetMuted(!GameSettings.Muted);
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                isMuted = !isMuted;
-                AudioListener.pause = isMuted;
-                if (mutePillBg != null) mutePillBg.color = isMuted ? AccentWineBtn : AccentSage;
-                if (mutePillLabel != null) mutePillLabel.text = isMuted ? "✕  MUTED" : "●  ON";
+                RefreshSettingsWidgets();
             });
 
-            // 3. Graphics Quality 3-Way Segmented Selector (LOW | MEDIUM | HIGH)
-            CreateLabel(col.transform, "QualLbl", "Graphics Quality", bodyFont, 13, InkMuted, FontStyle.Bold, 18f);
-            GameObject qRow = new GameObject("QualitySegRow");
-            qRow.transform.SetParent(col.transform, false);
-            qRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
-            LayoutElement qLe = qRow.AddComponent<LayoutElement>(); qLe.minHeight = 36f; qLe.preferredHeight = 36f;
-            HorizontalLayoutGroup qH = qRow.AddComponent<HorizontalLayoutGroup>();
-            qH.spacing = 8f; qH.childControlWidth = true; qH.childForceExpandWidth = true; qH.childControlHeight = true; qH.childForceExpandHeight = true;
-
-            string[] qNames = { "LOW", "MEDIUM", "HIGH (SMAA)" };
+            // 3. Graphics
+            CreateLabel(col.transform, "QualLbl", "Graphics", bodyFont, 13, InkMuted, FontStyle.Bold, 18f);
+            GameObject qRow = SegRow(col.transform, "QualitySegRow");
+            string[] qNames = { "LOW", "MEDIUM", "HIGH" };
             for (int i = 0; i < 3; i++)
             {
                 int tier = i;
-                Button sb = CreateSegmentButton(qRow.transform, "QSeg_" + i, qNames[i], bodyFont, rounded, () =>
+                CreateSegmentButton(qRow.transform, "QSeg_" + i, qNames[i], bodyFont, rounded, () =>
                 {
                     SoundManager.Instance?.Play("ui_click", 0.55f);
-                    ApplyGraphicsTier(tier);
+                    GameSettings.SetGraphics(tier);
+                    RefreshSettingsWidgets();
                 }, out qualitySegBgs[i], out qualitySegLabels[i]);
             }
-            RefreshQualitySegments();
 
-            // 4. Display Mode 2-Way Segmented Selector (WINDOWED | FULLSCREEN)
-            CreateLabel(col.transform, "DispLbl", "Display Mode", bodyFont, 13, InkMuted, FontStyle.Bold, 18f);
-            GameObject dRow = new GameObject("DisplaySegRow");
-            dRow.transform.SetParent(col.transform, false);
-            dRow.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 36f);
-            LayoutElement dLe = dRow.AddComponent<LayoutElement>(); dLe.minHeight = 36f; dLe.preferredHeight = 36f;
-            HorizontalLayoutGroup dH = dRow.AddComponent<HorizontalLayoutGroup>();
-            dH.spacing = 8f; dH.childControlWidth = true; dH.childForceExpandWidth = true; dH.childControlHeight = true; dH.childForceExpandHeight = true;
-
+            // 4. Display
+            CreateLabel(col.transform, "DispLbl", "Display", bodyFont, 13, InkMuted, FontStyle.Bold, 18f);
+            GameObject dRow = SegRow(col.transform, "DisplaySegRow");
             string[] dNames = { "WINDOWED", "FULLSCREEN" };
             for (int i = 0; i < 2; i++)
             {
@@ -495,62 +610,129 @@ namespace HealthFiles
                 CreateSegmentButton(dRow.transform, "DSeg_" + i, dNames[i], bodyFont, rounded, () =>
                 {
                     SoundManager.Instance?.Play("ui_click", 0.55f);
-                    Screen.fullScreen = wantFs;
-                    RefreshDisplaySegments();
+                    GameSettings.SetFullscreen(wantFs);
+                    displayWantFs = wantFs;
+                    RefreshSettingsWidgets();
                 }, out displaySegBgs[i], out displaySegLabels[i]);
             }
-            RefreshDisplaySegments();
 
-            CreateLabel(col.transform, "SNote", "Tip: Lower Graphics Quality to LOW or MEDIUM for smoother performance on laptops.", bodyFont, 12, InkMuted, FontStyle.Italic, 26f);
+            // 5. Text size
+            CreateLabel(col.transform, "TextLbl", "Text size", bodyFont, 13, InkMuted, FontStyle.Bold, 18f);
+            GameObject tRow = SegRow(col.transform, "TextSegRow");
+            string[] tNames = { "NORMAL", "LARGE" };
+            for (int i = 0; i < 2; i++)
+            {
+                bool large = (i == 1);
+                CreateSegmentButton(tRow.transform, "TSeg_" + i, tNames[i], bodyFont, rounded, () =>
+                {
+                    SoundManager.Instance?.Play("ui_click", 0.55f);
+                    GameSettings.SetLargeText(large);
+                    RefreshSettingsWidgets();
+                }, out textSegBgs[i], out textSegLabels[i]);
+            }
+
+            displayWantFs = GameSettings.IsFullscreen;
+            RefreshSettingsWidgets();
 
             settingsCardObj = sCard;
             settingsCardObj.SetActive(false);
         }
 
-        private void BuildVolumeSlider(Transform parent, Sprite rounded)
+        private bool displayWantFs = true;
+        private readonly Image[] textSegBgs = new Image[2];
+        private readonly Text[] textSegLabels = new Text[2];
+        private readonly System.Collections.Generic.List<System.Action> volumeRefreshers = new System.Collections.Generic.List<System.Action>();
+
+        private GameObject SegRow(Transform parent, string name)
         {
-            GameObject sGo = new GameObject("VolSlider");
-            sGo.transform.SetParent(parent, false);
-            sGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
-            LayoutElement le = sGo.AddComponent<LayoutElement>(); le.minHeight = 24f; le.preferredHeight = 24f;
+            GameObject row = new GameObject(name);
+            row.transform.SetParent(parent, false);
+            row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 32f);
+            LayoutElement le = row.AddComponent<LayoutElement>(); le.minHeight = 32f; le.preferredHeight = 32f;
+            HorizontalLayoutGroup h = row.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 8f; h.childControlWidth = true; h.childForceExpandWidth = true; h.childControlHeight = true; h.childForceExpandHeight = true;
+            return row;
+        }
+
+        /// <summary>Keeps every settings widget in sync with GameSettings (also after changes made in the Esc menu).</summary>
+        public void RefreshSettingsWidgets()
+        {
+            foreach (var r in volumeRefreshers) r();
+            bool muted = GameSettings.Muted;
+            if (mutePillBg != null) mutePillBg.color = muted ? AccentWineBtn : AccentSage;
+            if (mutePillLabel != null) mutePillLabel.text = muted ? "OFF" : "ON";
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = i == GameSettings.GraphicsTier;
+                if (qualitySegBgs[i] != null) qualitySegBgs[i].color = on ? AccentBurgundy : PaperBase;
+                if (qualitySegLabels[i] != null) qualitySegLabels[i].color = on ? PaperCream : InkPrimary;
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                bool on = (i == 1) == displayWantFs;
+                if (displaySegBgs[i] != null) displaySegBgs[i].color = on ? AccentBurgundy : PaperBase;
+                if (displaySegLabels[i] != null) displaySegLabels[i].color = on ? PaperCream : InkPrimary;
+                bool tOn = (i == 1) == GameSettings.LargeText;
+                if (textSegBgs[i] != null) textSegBgs[i].color = tOn ? AccentBurgundy : PaperBase;
+                if (textSegLabels[i] != null) textSegLabels[i].color = tOn ? PaperCream : InkPrimary;
+            }
+        }
+
+        private void BuildVolumeRow(Transform parent, Sprite rounded, Font bodyFont, string label, System.Func<float> get, System.Action<float> set)
+        {
+            GameObject row = new GameObject(label + "Row");
+            row.transform.SetParent(parent, false);
+            row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+            LayoutElement rle = row.AddComponent<LayoutElement>(); rle.minHeight = 24f; rle.preferredHeight = 24f; rle.flexibleHeight = 0f;
+            HorizontalLayoutGroup h = row.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 12f; h.childAlignment = TextAnchor.MiddleLeft;
+            h.childControlWidth = true; h.childForceExpandWidth = false; h.childControlHeight = true; h.childForceExpandHeight = true;
+
+            Text name = CreateLabel(row.transform, "Lbl", label, bodyFont, 14, InkPrimary, FontStyle.Bold, 24f);
+            LayoutElement nle = name.GetComponent<LayoutElement>(); nle.minWidth = 78f; nle.preferredWidth = 78f;
+
+            GameObject sGo = new GameObject("Slider");
+            sGo.transform.SetParent(row.transform, false);
+            sGo.AddComponent<RectTransform>();
+            LayoutElement le = sGo.AddComponent<LayoutElement>(); le.flexibleWidth = 1f; le.minHeight = 20f; le.preferredHeight = 20f;
 
             GameObject bg = new GameObject("Bg"); bg.transform.SetParent(sGo.transform, false);
             RectTransform bgRt = bg.AddComponent<RectTransform>();
-            bgRt.anchorMin = new Vector2(0f, 0.34f); bgRt.anchorMax = new Vector2(1f, 0.66f); bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+            bgRt.anchorMin = new Vector2(0f, 0.5f); bgRt.anchorMax = new Vector2(1f, 0.5f); bgRt.sizeDelta = new Vector2(0f, 6f); bgRt.anchoredPosition = Vector2.zero;
             Image bgImg = bg.AddComponent<Image>();
-            if (rounded != null) { bgImg.sprite = rounded; bgImg.type = Image.Type.Sliced; }
             bgImg.color = PaperCard;
 
             GameObject fillArea = new GameObject("FillArea"); fillArea.transform.SetParent(sGo.transform, false);
             RectTransform faRt = fillArea.AddComponent<RectTransform>();
-            faRt.anchorMin = new Vector2(0f, 0.34f); faRt.anchorMax = new Vector2(1f, 0.66f); faRt.offsetMin = Vector2.zero; faRt.offsetMax = Vector2.zero;
-
+            faRt.anchorMin = new Vector2(0f, 0.5f); faRt.anchorMax = new Vector2(1f, 0.5f); faRt.sizeDelta = new Vector2(0f, 6f); faRt.anchoredPosition = Vector2.zero;
             GameObject fill = new GameObject("Fill"); fill.transform.SetParent(fillArea.transform, false);
-            fill.AddComponent<RectTransform>();
+            RectTransform fillRt = fill.AddComponent<RectTransform>();
+            fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = Vector2.one; fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
             Image fImg = fill.AddComponent<Image>();
-            if (rounded != null) { fImg.sprite = rounded; fImg.type = Image.Type.Sliced; }
             fImg.color = AccentBurgundy;
 
             GameObject handleArea = new GameObject("HandleArea"); handleArea.transform.SetParent(sGo.transform, false);
-            SetFill(handleArea.AddComponent<RectTransform>(), 9, 0);
-
+            RectTransform haRt = handleArea.AddComponent<RectTransform>();
+            haRt.anchorMin = new Vector2(0f, 0.5f); haRt.anchorMax = new Vector2(1f, 0.5f); haRt.sizeDelta = new Vector2(-14f, 14f); haRt.anchoredPosition = Vector2.zero;
             GameObject handle = new GameObject("Handle"); handle.transform.SetParent(handleArea.transform, false);
-            RectTransform hRt = handle.AddComponent<RectTransform>(); hRt.sizeDelta = new Vector2(18f, 18f);
+            RectTransform hRt = handle.AddComponent<RectTransform>(); hRt.anchorMin = new Vector2(0f, 0f); hRt.anchorMax = new Vector2(0f, 1f); hRt.sizeDelta = new Vector2(14f, 0f);
             Image hImg = handle.AddComponent<Image>();
-            if (rounded != null) { hImg.sprite = rounded; hImg.type = Image.Type.Sliced; }
-            hImg.color = PaperCream;
-            Outline hOl = handle.AddComponent<Outline>(); hOl.effectColor = AccentBurgundy; hOl.effectDistance = new Vector2(2f, -2f);
+            hImg.color = AccentBurgundy;
+            Outline hOl = handle.AddComponent<Outline>(); hOl.effectColor = PaperCream; hOl.effectDistance = new Vector2(1.5f, -1.5f);
+
+            Text val = CreateLabel(row.transform, "Val", "", bodyFont, 13, AccentBurgundy, FontStyle.Bold, 24f);
+            LayoutElement vle = val.GetComponent<LayoutElement>(); vle.minWidth = 44f; vle.preferredWidth = 44f;
+            val.alignment = TextAnchor.MiddleRight;
 
             Slider sl = sGo.AddComponent<Slider>();
             sl.fillRect = fill.GetComponent<RectTransform>();
             sl.handleRect = hRt;
             sl.targetGraphic = hImg;
-            sl.minValue = 0f; sl.maxValue = 1f; sl.value = AudioListener.volume;
-            sl.onValueChanged.AddListener(v =>
-            {
-                AudioListener.volume = v;
-                if (volValueText != null) volValueText.text = $"Master Volume:   <color=#631F2C>{Mathf.RoundToInt(v * 100f)}%</color>";
-            });
+            sl.minValue = 0f; sl.maxValue = 1f;
+            sl.SetValueWithoutNotify(get());
+            val.text = Mathf.RoundToInt(get() * 100f) + "%";
+            sl.onValueChanged.AddListener(v => { set(v); val.text = Mathf.RoundToInt(v * 100f) + "%"; });
+            volumeRefreshers.Add(() => { sl.SetValueWithoutNotify(get()); val.text = Mathf.RoundToInt(get() * 100f) + "%"; });
         }
 
         private void BuildVisualControlsCard(Transform parent, Font headingFont, Font bodyFont, Font monoFont, Sprite rounded, Sprite rowSprite, Sprite keySprite)
@@ -598,23 +780,47 @@ namespace HealthFiles
             AddKeycapRow(col.transform, "Turn Chair Left / Right", "Rotate smoothly between office stations", new[] { "Q", "E", "/", "◄", "►" }, bodyFont, monoFont, rowSprite, keySprite);
             AddKeycapRow(col.transform, "Desk & Pause Menu", "Step back to Desk or open Options", new[] { "ESC" }, bodyFont, monoFont, rowSprite, keySprite);
 
-            // Golden Investigation Rule Footer Banner
-            GameObject ruleBox = new GameObject("GoldenRuleBox");
-            ruleBox.transform.SetParent(col.transform, false);
-            ruleBox.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 34f);
-            LayoutElement rbLe = ruleBox.AddComponent<LayoutElement>();
-            rbLe.minHeight = 34f; rbLe.preferredHeight = 34f; rbLe.flexibleHeight = 0f;
-            Image rbImg = ruleBox.AddComponent<Image>();
-            if (rowSprite != null) { rbImg.sprite = rowSprite; rbImg.type = Image.Type.Sliced; }
-            rbImg.color = new Color(0.937f, 0.894f, 0.808f, 1f);
-            Outline rbOl = ruleBox.AddComponent<Outline>(); rbOl.effectColor = GoldTrim; rbOl.effectDistance = new Vector2(1.2f, -1.2f);
-            Text tip = CreateLabel(ruleBox.transform, "CTip", "★  Golden Investigation Rule: Always verify <b>SOURCE</b>, <b>EVIDENCE</b> & <b>CONTEXT</b>", bodyFont, 12, AccentBurgundy, FontStyle.Normal, 30f);
-            tip.supportRichText = true;
-            tip.alignment = TextAnchor.MiddleCenter;
-            SetFill(tip.GetComponent<RectTransform>(), 10, 2);
-
             controlsCardObj = cCard;
             controlsCardObj.SetActive(false);
+        }
+
+        private void BuildTodayCard(Transform parent, Font bodyFont, Font monoFont, Sprite rounded)
+        {
+            GameObject card = new GameObject("TodayDossierCard");
+            card.transform.SetParent(parent, false);
+            Image bg = card.AddComponent<Image>();
+            if (rounded != null) { bg.sprite = rounded; bg.type = Image.Type.Sliced; }
+            bg.color = PaperCream;
+            Outline ol = card.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1.8f, -1.8f);
+            Shadow sh = card.AddComponent<Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.34f); sh.effectDistance = new Vector2(4f, -6f);
+            RectTransform rt = card.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.43f, 0.21f); rt.anchorMax = new Vector2(0.92f, 0.81f);
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            VerticalLayoutGroup v = card.AddComponent<VerticalLayoutGroup>();
+            v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
+
+            BuildRightCardRibbon(card.transform, "TODAY", monoFont, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                ResumeGame();
+            });
+
+            GameObject body = new GameObject("TodayBody");
+            body.transform.SetParent(card.transform, false);
+            body.AddComponent<RectTransform>();
+            LayoutElement le = body.AddComponent<LayoutElement>(); le.flexibleHeight = 1f;
+            todayBodyText = CreateLabel(body.transform, "TodayText", "", bodyFont, 15, InkPrimary, FontStyle.Normal, 300f);
+            todayBodyText.supportRichText = true;
+            todayBodyText.alignment = TextAnchor.UpperLeft;
+            todayBodyText.lineSpacing = 1.25f;
+            todayBodyText.resizeTextForBestFit = true;
+            todayBodyText.resizeTextMinSize = 10;
+            todayBodyText.resizeTextMaxSize = 15;
+            todayBodyText.verticalOverflow = VerticalWrapMode.Truncate;
+            SetFill(todayBodyText.GetComponent<RectTransform>(), 26, 18);
+
+            todayCardObj = card;
+            todayCardObj.SetActive(false);
         }
 
         private void BuildRightCardRibbon(Transform parent, string title, Font monoFont, UnityEngine.Events.UnityAction onClose)

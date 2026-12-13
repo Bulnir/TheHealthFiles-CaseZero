@@ -78,15 +78,15 @@ namespace HealthFiles
         {
             if (IsWaitingForPower)
             {
-                return "DAY 1 SETUP: PC is powered OFF — click the PC Tower (right) to plug in power & turn it ON";
+                return "Turn on your computer||Check the back of the PC tower";
             }
             if (IsBooting)
             {
-                return "WORKSTATION BOOTING: HealthOS 26.2 starting up... (feel free to turn on your Desk Lamp!)";
+                return "Your computer is starting||Give it a few seconds";
             }
             if (IsWaitingForMorningNews)
             {
-                return "DAY 1 MORNING: Open your Office Computer and read HealthWire Daily's breaking VitaPulse headline.";
+                return "Read the morning news||Open the browser on your computer";
             }
             return null;
         }
@@ -323,6 +323,40 @@ namespace HealthFiles
             Case01ShiftManager.Instance?.SetPcBooting(true);
             CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
 
+            yield return BootVisualsRoutine();
+
+            IsBooting = false;
+            IsIntroComplete = true;
+            IsWaitingForMorningNews = true;
+            HasReadMorningNews = false;
+            Case01ShiftManager.Instance?.SetPcBooting(false);
+            WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.Online, 1f, "", "", 0f);
+            WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
+            Case01HardwarePanel.Instance?.RefreshAll();
+            CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
+
+            yield return PostBootRoutine();
+        }
+
+        /// <summary>Plays only the monitor boot animation (BIOS -> HealthOS splash), without any Day 1 story flags. Used by Day 0.</summary>
+        public void PlayBootVisualsOnly(System.Action onDone)
+        {
+            StartCoroutine(BootVisualsOnlyRoutine(onDone));
+        }
+
+        private IEnumerator BootVisualsOnlyRoutine(System.Action onDone)
+        {
+            Case01ShiftManager.Instance?.SetPcBooting(true);
+            yield return BootVisualsRoutine();
+            Case01ShiftManager.Instance?.SetPcBooting(false);
+            WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.Online, 1f, "", "", 0f);
+            WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
+            Case01HardwarePanel.Instance?.RefreshAll();
+            onDone?.Invoke();
+        }
+
+        private IEnumerator BootVisualsRoutine()
+        {
             // Phase 1: UEFI BIOS POST (0.0s -> 2.6s)
             const float biosDuration = 2.6f;
             float elapsed = 0f;
@@ -376,17 +410,10 @@ namespace HealthFiles
                 WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.OsLoading, 1f, "", "Welcome to HealthOS 26.2", alpha);
                 yield return null;
             }
+        }
 
-            IsBooting = false;
-            IsIntroComplete = true;
-            IsWaitingForMorningNews = true;
-            HasReadMorningNews = false;
-            Case01ShiftManager.Instance?.SetPcBooting(false);
-            WorldSpaceMonitorOS.Instance?.SetPowerBootVisual(MonitorPowerVisual.Online, 1f, "", "", 0f);
-            WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();
-            Case01HardwarePanel.Instance?.RefreshAll();
-            CaseZeroHUD.Instance?.RefreshObjectiveDisplay();
-
+        private IEnumerator PostBootRoutine()
+        {
             yield return new WaitForSecondsRealtime(0.45f);
             MissionManager.Instance?.NotifyStatus("HealthOS 26.2 online! Click your Office Computer to read today's HealthWire Daily headlines.");
         }

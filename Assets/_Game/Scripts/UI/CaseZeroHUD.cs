@@ -295,6 +295,10 @@ namespace HealthFiles
 
                 HandleMissionChanged(MissionManager.Instance.CurrentState, "");
             }
+            if (Case01ShiftManager.Instance != null)
+            {
+                Case01ShiftManager.Instance.OnShiftStateChanged += RefreshObjectiveDisplay;
+            }
 
             if (CameraViewpointController.Instance != null)
             {
@@ -346,9 +350,66 @@ namespace HealthFiles
             RefreshRumorMeterPill();
         }
 
+        private float lastTopHudWidth = -1f;
+        private bool lastRumorShown;
+
+        /// <summary>
+        /// Lays out the top row for the current canvas width: objective card (left), rumor meter, segmented bar (right).
+        /// The objective card shrinks first; if there is still no room, the rumor meter moves under the right bar.
+        /// </summary>
+        private void RelayoutTopHud()
+        {
+            if (hudCanvasObj == null || objectivePillObj == null || topRightBarObj == null) return;
+            RectTransform canvasRt = hudCanvasObj.GetComponent<RectTransform>();
+            float w = canvasRt.rect.width;
+            bool rumorShown = rumorMeterPillObj != null && rumorMeterPillObj.activeSelf;
+            if (Mathf.Approximately(w, lastTopHudWidth) && rumorShown == lastRumorShown) return;
+            lastTopHudWidth = w; lastRumorShown = rumorShown;
+
+            const float margin = 14f, gap = 10f, rumorW = 224f;
+            RectTransform obj = objectivePillObj.GetComponent<RectTransform>();
+            RectTransform bar = topRightBarObj.GetComponent<RectTransform>();
+            float barLeft = w - margin - bar.sizeDelta.x;
+            float avail = barLeft - margin - gap - (rumorShown ? rumorW + gap : 0f);
+            bool rumorBelow = rumorShown && avail < 380f;
+            if (rumorBelow) avail = barLeft - margin - gap;
+            float objW = Mathf.Clamp(avail, 300f, 540f);
+            obj.sizeDelta = new Vector2(objW, obj.sizeDelta.y);
+
+            if (rumorMeterPillObj != null)
+            {
+                RectTransform rum = rumorMeterPillObj.GetComponent<RectTransform>();
+                if (rumorBelow)
+                {
+                    rum.anchorMin = rum.anchorMax = new Vector2(1f, 1f); rum.pivot = new Vector2(1f, 1f);
+                    rum.anchoredPosition = new Vector2(-margin, -10f - bar.sizeDelta.y - 6f);
+                }
+                else
+                {
+                    rum.anchorMin = rum.anchorMax = new Vector2(0f, 1f); rum.pivot = new Vector2(0f, 1f);
+                    rum.anchoredPosition = new Vector2(margin + objW + gap, -10f);
+                }
+            }
+            if (activeBuffsPillObj != null)
+            {
+                RectTransform buff = activeBuffsPillObj.GetComponent<RectTransform>();
+                buff.sizeDelta = new Vector2(Mathf.Min(460f, objW), buff.sizeDelta.y);
+            }
+            if (toastBanner != null && w > 1f)
+            {
+                // Keep the status toast between the left card and (when moved) the rumor meter
+                RectTransform toast = toastBanner.GetComponent<RectTransform>();
+                float right = rumorBelow ? (w - margin - rumorW - gap) / w : 0.78f;
+                toast.anchorMin = new Vector2(Mathf.Min(0.22f, right - 0.3f), 1f);
+                toast.anchorMax = new Vector2(right, 1f);
+            }
+        }
+
         private void Update()
         {
             RefreshActiveBuffsPill();
+            RefreshTurnArrows();
+            RelayoutTopHud();
 
             if ((Case01DesktopOS.Instance != null && (Case01DesktopOS.Instance.IsOpen || Case01DesktopOS.Instance.IsTransitioning)) ||
                 (Case01WorkstationUI.Instance != null && Case01WorkstationUI.Instance.IsOpen) ||
@@ -357,7 +418,9 @@ namespace HealthFiles
                 (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
                 (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen) ||
                 (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsModalOpen) ||
-                Case01DesktopOS.LastEscapeConsumedFrame == Time.frameCount)
+                Case01DesktopOS.LastEscapeConsumedFrame == Time.frameCount ||
+                MainMenuOverlay.IsActive || IntroBriefingSequence.IsPlaying ||
+                (DailyBriefClipboard.Instance != null && DailyBriefClipboard.Instance.IsOpen))
             {
                 return;
             }
@@ -373,7 +436,7 @@ namespace HealthFiles
                 }
                 if (phonePatienceLabel != null)
                 {
-                    phonePatienceLabel.text = $"ALEX PATIENCE (ROUND {interrogationRound}/3):  {Mathf.CeilToInt(interrogationTimer)}s";
+                    phonePatienceLabel.text = $"ALEX PATIENCE (ROUND {interrogationRound}/{InterrogationTotalRounds}):  {Mathf.CeilToInt(interrogationTimer)}s";
                 }
                 if (interrogationTimer <= 0f)
                 {
@@ -461,6 +524,7 @@ namespace HealthFiles
                 MissionManager.Instance.OnObjectionSplash -= TriggerObjectionSplash;
             }
             if (CameraViewpointController.Instance != null) CameraViewpointController.Instance.OnViewpointChanged -= HandleViewpointChanged;
+            if (Case01ShiftManager.Instance != null) Case01ShiftManager.Instance.OnShiftStateChanged -= RefreshObjectiveDisplay;
             SlidingDrawer.OnAnyDrawerStateChanged -= HandleDrawerStateChanged;
             if (EvidenceManager.Instance != null) EvidenceManager.Instance.OnInventoryChanged -= RefreshInventoryUI;
             if (PersonalizationManager.Instance != null) PersonalizationManager.Instance.OnProfileUpdated -= RefreshDhliDrawer;
@@ -608,12 +672,19 @@ namespace HealthFiles
         {
             var ctrl = CameraViewpointController.Instance;
             if (ctrl == null) return;
-            bool locked = ctrl.IsCameraLockedByModal || (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsModalOpen);
+            bool inCinematic = ctrl.HasOverridePose ||
+                (Day0TutorialController.Instance != null && (Day0TutorialController.Instance.IsCinematicPlaying || !Day0TutorialController.Instance.IsSeatedInOffice)) ||
+                (DayTransitionController.Instance != null && DayTransitionController.Instance.IsPlaying) ||
+                (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWalkInPlaying) ||
+                MainMenuOverlay.IsActive || IntroBriefingSequence.IsPlaying;
+            bool locked = inCinematic || ctrl.IsCameraLockedByModal || (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsModalOpen);
             bool onPC = ctrl.CurrentViewpointId == "Computer" || ctrl.CurrentViewpointId == "PCBack";
             bool drawerOpen = SlidingDrawer.IsAnyDrawerOpen;
 
             if (leftTurnBtnObj != null) leftTurnBtnObj.SetActive(!locked && !onPC && !drawerOpen && ctrl.CanTurnLeft());
             if (rightTurnBtnObj != null) rightTurnBtnObj.SetActive(!locked && !onPC && !drawerOpen && ctrl.CanTurnRight());
+            if (leftTurnLabel != null) leftTurnLabel.text = CameraViewpointController.GetViewpointDisplayName(ctrl.GetTurnTargetId(true));
+            if (rightTurnLabel != null) rightTurnLabel.text = CameraViewpointController.GetViewpointDisplayName(ctrl.GetTurnTargetId(false));
             if (backToDeskBtnObj != null)
             {
                 backToDeskBtnObj.SetActive(!locked && (ctrl.CurrentViewpointId != "Desk" || drawerOpen));
@@ -628,10 +699,17 @@ namespace HealthFiles
         private void OpenPauseMenu()
         {
             CloseAllModals();
+            if (MainMenuOverlay.Instance != null)
+            {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                MainMenuOverlay.Instance.ShowAsPause();
+                return;
+            }
             if (pausePanel == null) return;
             SoundManager.Instance?.Play("ui_click", 0.5f);
             if (pauseMainView != null) pauseMainView.SetActive(true);
             if (pauseOptionsView != null) pauseOptionsView.SetActive(false);
+            pauseWantFullscreen = GameSettings.IsFullscreen;
             RefreshAudioUI();
             RefreshPauseDossier();
             if (modalBackdrop != null) modalBackdrop.SetActive(true);
@@ -679,10 +757,10 @@ namespace HealthFiles
             int pct = Mathf.RoundToInt(vol * 100f);
 
             if (muteBtnText != null)
-                muteBtnText.text = muted ? "SFX: OFF" : "SFX: ON";
+                muteBtnText.text = muted ? "♪ Off" : "♪ On";
 
             if (optionsMuteBtnText != null)
-                optionsMuteBtnText.text = muted ? "Audio: MUTED" : "Audio: ON";
+                optionsMuteBtnText.text = muted ? "Sound: OFF" : "Sound: ON";
 
             if (optionsVolumeText != null)
                 optionsVolumeText.text = $"Volume:  <b>{(muted ? 0 : pct)}%</b>";
@@ -691,7 +769,135 @@ namespace HealthFiles
                 optionsVolumeSlider.SetValueWithoutNotify(vol);
 
             if (optionsFullscreenBtnText != null)
-                optionsFullscreenBtnText.text = Screen.fullScreen ? "Display: Fullscreen" : "Display: Windowed";
+                optionsFullscreenBtnText.text = pauseWantFullscreen ? "Display: Fullscreen" : "Display: Windowed";
+            if (optionsGraphicsBtnText != null)
+                optionsGraphicsBtnText.text = "Graphics: " + (GameSettings.GraphicsTier == 0 ? "Low" : (GameSettings.GraphicsTier == 1 ? "Medium" : "High"));
+            if (optionsTextSizeBtnText != null)
+                optionsTextSizeBtnText.text = "Text size: " + (GameSettings.LargeText ? "Large" : "Normal");
+            foreach (var r in pauseSliderRefreshers) r();
+            MainMenuOverlay.Instance?.RefreshSettingsWidgets();
+        }
+
+        private Text optionsGraphicsBtnText, optionsTextSizeBtnText;
+        private bool pauseWantFullscreen = true;
+        private readonly List<System.Action> pauseSliderRefreshers = new List<System.Action>();
+
+        private void CreatePauseSliderRow(Transform parent, string label, System.Func<float> get, System.Action<float> set)
+        {
+            GameObject row = new GameObject(label + "Row");
+            row.transform.SetParent(parent, false);
+            row.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
+            HorizontalLayoutGroup h = row.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 8; h.childAlignment = TextAnchor.MiddleLeft;
+            h.childControlWidth = true; h.childForceExpandWidth = false; h.childControlHeight = true; h.childForceExpandHeight = true;
+
+            Text name = CreateText(row.transform, "Lbl", label, 13, InkPrimary, TextAnchor.MiddleLeft, false);
+            name.fontStyle = FontStyle.Bold;
+            LayoutElement nle = name.gameObject.AddComponent<LayoutElement>(); nle.minWidth = 62f; nle.preferredWidth = 62f;
+
+            GameObject sliderGo = new GameObject("Slider");
+            sliderGo.transform.SetParent(row.transform, false);
+            sliderGo.AddComponent<RectTransform>();
+            LayoutElement sle = sliderGo.AddComponent<LayoutElement>(); sle.flexibleWidth = 1f; sle.minHeight = 20f;
+            RectTransform bgRt = CreatePanel(sliderGo.transform, "Background", PaperBtn, raycast: false, rounded: false);
+            bgRt.anchorMin = new Vector2(0f, 0.3f); bgRt.anchorMax = new Vector2(1f, 0.7f); bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+            GameObject fillArea = new GameObject("FillArea");
+            fillArea.transform.SetParent(sliderGo.transform, false);
+            RectTransform fa = fillArea.AddComponent<RectTransform>();
+            fa.anchorMin = new Vector2(0f, 0.3f); fa.anchorMax = new Vector2(1f, 0.7f); fa.offsetMin = Vector2.zero; fa.offsetMax = Vector2.zero;
+            RectTransform fillRt = CreatePanel(fillArea.transform, "Fill", AccentBurgundy, raycast: false, rounded: false);
+            fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = Vector2.one; fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
+            GameObject handleArea = new GameObject("HandleSlideArea");
+            handleArea.transform.SetParent(sliderGo.transform, false);
+            SetFill(handleArea.AddComponent<RectTransform>(), 7f, 0f);
+            RectTransform handleRt = CreatePanel(handleArea.transform, "Handle", InkPrimary, raycast: true);
+            handleRt.sizeDelta = new Vector2(14f, 18f);
+
+            Text val = CreateText(row.transform, "Val", "", 12, AccentBurgundy, TextAnchor.MiddleRight, false);
+            val.fontStyle = FontStyle.Bold;
+            LayoutElement vle = val.gameObject.AddComponent<LayoutElement>(); vle.minWidth = 40f; vle.preferredWidth = 40f;
+
+            Slider sl = sliderGo.AddComponent<Slider>();
+            sl.fillRect = fillRt; sl.handleRect = handleRt; sl.targetGraphic = handleRt.GetComponent<Image>();
+            sl.minValue = 0f; sl.maxValue = 1f;
+            sl.SetValueWithoutNotify(get());
+            val.text = Mathf.RoundToInt(get() * 100f) + "%";
+            sl.onValueChanged.AddListener(v => { set(v); val.text = Mathf.RoundToInt(v * 100f) + "%"; });
+            pauseSliderRefreshers.Add(() => { sl.SetValueWithoutNotify(get()); val.text = Mathf.RoundToInt(get() * 100f) + "%"; });
+        }
+
+        private static readonly Color HudCard = new Color(0.13f, 0.09f, 0.09f, 0.90f);
+        private static readonly Color HudSeg = new Color(0.20f, 0.14f, 0.13f, 0.95f);
+        private static readonly Color HudGold = new Color(0.76f, 0.60f, 0.28f, 0.55f);
+        private Text leftTurnLabel, rightTurnLabel, dhliBtnText;
+
+        private void AddHudAccent(RectTransform card)
+        {
+            RectTransform bar = CreatePanel(card, "Accent", AccentBurgundy, raycast: false, rounded: false);
+            bar.anchorMin = new Vector2(0f, 0f); bar.anchorMax = new Vector2(0f, 1f); bar.pivot = new Vector2(0f, 0.5f);
+            bar.sizeDelta = new Vector2(6f, -8f); bar.anchoredPosition = new Vector2(5f, 0f);
+        }
+
+        /// <summary>Round burgundy turn button with a gold ring; hovering shows where it leads.</summary>
+        private GameObject BuildTurnArrow(Transform parent, bool left, out Text destinationLabel)
+        {
+            GameObject root = new GameObject(left ? "TurnLeftArrow" : "TurnRightArrow");
+            root.transform.SetParent(parent, false);
+            RectTransform rt = root.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(left ? 0f : 1f, 0.5f);
+            rt.pivot = new Vector2(left ? 0f : 1f, 0.5f);
+            rt.sizeDelta = new Vector2(58f, 58f);
+            rt.anchoredPosition = new Vector2(left ? 16f : -16f, 0f);
+
+            Image ring = root.AddComponent<Image>();
+            ring.sprite = CircleSprite();
+            ring.color = new Color(0.76f, 0.60f, 0.28f, 0.85f);
+            Button btn = root.AddComponent<Button>();
+            btn.targetGraphic = ring;
+            btn.onClick.AddListener(() =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.4f);
+                if (left) CameraViewpointController.Instance?.TurnLeft();
+                else CameraViewpointController.Instance?.TurnRight();
+            });
+            root.AddComponent<UIHoverFX>().Configure(1.08f);
+
+            GameObject inner = new GameObject("Inner");
+            inner.transform.SetParent(root.transform, false);
+            RectTransform irt = inner.AddComponent<RectTransform>();
+            irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one; irt.offsetMin = new Vector2(3f, 3f); irt.offsetMax = new Vector2(-3f, -3f);
+            Image innerImg = inner.AddComponent<Image>();
+            innerImg.sprite = CircleSprite();
+            innerImg.color = new Color(0.388f, 0.122f, 0.173f, 0.92f);
+            innerImg.raycastTarget = false;
+
+            Text chevron = CreateText(inner.transform, "Chevron", left ? "‹" : "›", 40, new Color(0.98f, 0.95f, 0.88f), TextAnchor.MiddleCenter, false);
+            chevron.fontStyle = FontStyle.Bold;
+            RectTransform crt = chevron.GetComponent<RectTransform>();
+            crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one; crt.offsetMin = new Vector2(left ? -2f : 2f, 4f); crt.offsetMax = new Vector2(left ? -2f : 2f, 4f);
+            chevron.raycastTarget = false;
+
+            destinationLabel = null;
+            return root;
+        }
+
+        private static Sprite cachedCircle;
+        private static Sprite CircleSprite()
+        {
+            if (cachedCircle != null) return cachedCircle;
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            float r = size * 0.5f - 1f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size * 0.5f, size * 0.5f));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(r - d + 0.5f)));
+                }
+            tex.Apply();
+            cachedCircle = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return cachedCircle;
         }
 
         private static void QuitGame()
@@ -752,20 +958,12 @@ namespace HealthFiles
             if (pauseNextObjectiveText != null)
             {
                 string introObj = Day1IntroController.Instance?.GetActiveIntroObjective();
-                string nextTip = !string.IsNullOrEmpty(introObj)
-                    ? introObj
-                    : st switch
-                    {
-                        MissionState.Prologue_SupervisorCall => "Answer the ringing phone.",
-                        MissionState.Prologue_FindManual => "Turn Right (►) → Open the Manual on the Bookcase.",
-                        MissionState.Alex_AnswerFirstCall => "Answer Alex Moretti's call.",
-                        MissionState.Alex_FindHiddenLetter => "Check Mail Log → Turn Left (◄) to Drawer B-02.",
-                        MissionState.Alex_InspectBlogAndPolicy => "Click the 3D Monitor → Use HealthBrowser on screen.",
-                        MissionState.Alex_ObjectionCall => "Call Alex back & hit OBJECTION!",
-                        MissionState.Alex_PinPolicyClause => "Turn Left (◄) to Cork Board → Pin Section 4.2.",
-                        MissionState.Sofia_Ready => "Answer Sofia's call (Case 02).",
-                        _ => MissionManager.GetObjectiveText(st)
-                    };
+                string d0Obj = Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsActive ? Day0TutorialController.Instance.GetActiveObjectiveText() : null;
+                string nextTip = DailyBriefClipboard.IsPending ? DailyBriefClipboard.PendingObjectiveTitle + "||" + DailyBriefClipboard.PendingObjectiveHint
+                    : (!string.IsNullOrEmpty(d0Obj) ? d0Obj
+                    : (!string.IsNullOrEmpty(introObj) ? introObj
+                    : (GetDay1Objective(st) ?? MissionManager.GetObjectiveText(st))));
+                nextTip = (nextTip ?? "").Replace("||", " — ");
                 pauseNextObjectiveText.text = $"<b>NEXT:</b>  {nextTip}";
             }
 
@@ -774,11 +972,19 @@ namespace HealthFiles
                 string rHex = ColorUtility.ToHtmlStringRGB(GetDhliColor(pm.reliabilityScore));
                 string pHex = ColorUtility.ToHtmlStringRGB(GetDhliColor(pm.privacyScore));
                 string nHex = ColorUtility.ToHtmlStringRGB(GetDhliColor(pm.navigationScore));
+                var today = new System.Text.StringBuilder("<b>TODAY</b>\n");
+                var csm = CampaignStateManager.Instance;
+                if (csm != null && csm.Objectives.Count > 0)
+                {
+                    foreach (var o in csm.Objectives)
+                        today.Append(o.Completed ? $"<color=#1F5E48>☑</color> <color=#8A7E72>{o.Label}</color>\n" : $"☐ {o.Label}\n");
+                }
+                else today.Append("<i>No goals yet.</i>\n");
                 pauseCluesAndDhliText.text =
-                    $"<b>CLUES:</b>  {evCount} / 4\n\n" +
-                    $"<color=#{rHex}>● Reliability: {pm.reliabilityScore}</color>   " +
-                    $"<color=#{pHex}>● Privacy: {pm.privacyScore}</color>   " +
-                    $"<color=#{nHex}>● Navigation: {pm.navigationScore}</color>";
+                    today.ToString() +
+                    $"\n<color=#{rHex}>● R {pm.reliabilityScore}</color>   " +
+                    $"<color=#{pHex}>● P {pm.privacyScore}</color>   " +
+                    $"<color=#{nHex}>● N {pm.navigationScore}</color>   ·   Clues {evCount}";
             }
         }
 
@@ -813,30 +1019,85 @@ namespace HealthFiles
                 string d0 = Day0TutorialController.Instance.GetActiveObjectiveText();
                 if (!string.IsNullOrEmpty(d0))
                 {
-                    if (d0.StartsWith("DAY 0 · ", StringComparison.OrdinalIgnoreCase)) d0 = d0.Substring(8);
-                    else if (d0.StartsWith("DAY 0: ", StringComparison.OrdinalIgnoreCase)) d0 = d0.Substring(7);
-                    objectiveText.text = $"<color=#FDE047>[DAY 0]</color>  {d0}";
+                    objectiveText.text = FormatObjective("DAY 0", d0);
                     return;
                 }
+            }
+            if (DailyBriefClipboard.IsPending)
+            {
+                int d = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 1;
+                objectiveText.text = FormatObjective($"DAY {d}", DailyBriefClipboard.PendingObjectiveTitle + "||" + DailyBriefClipboard.PendingObjectiveHint);
+                return;
             }
             string introObj = Day1IntroController.Instance?.GetActiveIntroObjective();
             if (!string.IsNullOrEmpty(introObj))
             {
-                objectiveText.text = $"<color=#FDE047>[INTRO]</color>  {introObj}";
+                objectiveText.text = FormatObjective("DAY 1", introObj);
                 return;
             }
-            objectiveText.text = state switch
+            string day1 = GetDay1Objective(state);
+            objectiveText.text = day1 != null ? FormatObjective(GetDay1Tag(state), day1) : MissionManager.GetObjectiveText(state);
+        }
+
+        /// <summary>"Title||Hint" → bold title on line 1, small grey hint on line 2.</summary>
+        public static string FormatObjective(string tag, string titleAndHint)
+        {
+            string title = titleAndHint ?? "";
+            string hint = "";
+            int sep = title.IndexOf("||", StringComparison.Ordinal);
+            if (sep >= 0)
             {
-                MissionState.Prologue_SupervisorCall => "<color=#80D8FF>[1/7]</color>  Answer the ringing Office Phone",
-                MissionState.Prologue_FindManual => "<color=#80D8FF>[2/7]</color>  Turn Right (►) → Open MANUAL on Bookcase",
-                MissionState.Alex_AnswerFirstCall => "<color=#FFD54F>[3/7]</color>  Case 01: Answer Alex Moretti's call",
-                MissionState.Alex_FindHiddenLetter => "<color=#FFD54F>[4/7]</color>  Check Mail Log → Turn Left (◄) to Drawer B-02",
-                MissionState.Alex_InspectBlogAndPolicy => "<color=#FFD54F>[5/7]</color>  Click 3D Monitor → Open HealthBrowser",
-                MissionState.Alex_ObjectionCall => "<color=#FF8A80>[6/7]</color>  Call Alex back & trigger OBJECTION!",
-                MissionState.Alex_PinPolicyClause => "<color=#FFD54F>[7/7]</color>  Turn Left (◄) to Cork Board → Pin Section 4.2 & NovaSleep Ad",
-                MissionState.Sofia_Ready => "<color=#69F0AE>[CASE 01 ✓]</color>  Click Glass Office Door for Evening TV / Day 2",
-                _ => MissionManager.GetObjectiveText(state)
+                hint = title.Substring(sep + 2);
+                title = title.Substring(0, sep);
+            }
+            string line1 = string.IsNullOrEmpty(tag) ? $"<b>{title}</b>" : $"<color=#FDE047>{tag}</color>   <b>{title}</b>";
+            return string.IsNullOrEmpty(hint) ? line1 : $"{line1}\n<size=11><color=#C8CDD6>{hint}</color></size>";
+        }
+
+        private static string GetDay1Tag(MissionState state)
+        {
+            int step = state switch
+            {
+                MissionState.Alex_AnswerFirstCall => 1,
+                MissionState.Alex_FindHiddenLetter => 2,
+                MissionState.Alex_InspectBlogAndPolicy => 3,
+                MissionState.Alex_ObjectionCall => 4,
+                MissionState.Alex_PinPolicyClause => 5,
+                _ => 0
             };
+            return step > 0 ? $"DAY 1 · {step}/5" : "DAY 1";
+        }
+
+        /// <summary>Day 1 objective lines ("Title||Hint"); null for states outside Day 1.</summary>
+        public static string GetDay1Objective(MissionState state)
+        {
+            var sm = Case01ShiftManager.Instance;
+            switch (state)
+            {
+                case MissionState.Prologue_SupervisorCall:
+                case MissionState.Prologue_FindManual:
+                    // Day 1 before the brief is read (walking in, then the clipboard)
+                    return "Read today's brief||The clipboard on your desk";
+                case MissionState.Alex_AnswerFirstCall:
+                    return "Answer the phone||Alex Moretti is calling";
+                case MissionState.Alex_FindHiddenLetter:
+                    return "Find Alex's letter||Filing cabinet, Drawer B-02 (key 3)";
+                case MissionState.Alex_InspectBlogAndPolicy:
+                    if (sm != null && sm.HasPendingSupervisorCall) return "Answer the phone||Director Ferretti is calling";
+                    if (sm != null && sm.Phase == ShiftPhase.ShiftFailed) return "Shift failed||Retry from the start of this batch";
+                    int done = sm != null ? sm.FilesAuditedCount : 0;
+                    return $"Check the 9 websites ({done}/9)||Open the browser on your computer (key 2)";
+                case MissionState.Alex_ObjectionCall:
+                    return "Call Alex back||Show him the evidence (key 1)";
+                case MissionState.Alex_PinPolicyClause:
+                    return "Pin the evidence on the board||The cork board behind your desk (key 6)";
+                case MissionState.Sofia_Ready:
+                    return MissionManager.Instance != null && MissionManager.Instance.HasCompletedDay1Commute
+                        ? null
+                        : "Head home||Click the office door";
+                default:
+                    return null;
+            }
         }
 
         private void ShowToast(string msg)
@@ -860,6 +1121,7 @@ namespace HealthFiles
             if (hoverPill == null) return;
             bool onPC = CameraViewpointController.Instance != null && CameraViewpointController.Instance.CurrentViewpointId == "Computer";
             bool show = !string.IsNullOrEmpty(label) && !onPC && (CameraViewpointController.Instance == null || !CameraViewpointController.Instance.IsCameraLockedByModal);
+            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsTourInfoBarActive) show = false;
             hoverPill.SetActive(show);
             if (show) hoverLabelText.text = label;
         }
@@ -874,14 +1136,19 @@ namespace HealthFiles
                 dhliSubtitleText.text = pm.onboardingSummary;
             }
 
-            UpdateSkillBar(relBarFill, relBarLabel, "Evaluating Reliability", pm.reliabilityScore);
-            UpdateSkillBar(privBarFill, privBarLabel, "Protecting Privacy", pm.privacyScore);
-            UpdateSkillBar(navBarFill, navBarLabel, "Digital Navigation", pm.navigationScore);
+            if (dhliSubtitleText != null) dhliSubtitleText.text = pm.GetTierDescription();
+            UpdateSkillBar(relBarFill, relBarLabel, "RELIABILITY", pm.reliabilityScore);
+            UpdateSkillBar(privBarFill, privBarLabel, "PRIVACY", pm.privacyScore);
+            UpdateSkillBar(navBarFill, navBarLabel, "NAVIGATION", pm.navigationScore);
+            SetDhliExplain(relExplainText, DhliDomain.Reliability);
+            SetDhliExplain(privExplainText, DhliDomain.Privacy);
+            SetDhliExplain(navExplainText, DhliDomain.Navigation);
 
+            string recent = pm.RecentChanges.Count > 0 ? string.Join("   ·   ", pm.RecentChanges) : "<i>No changes yet today.</i>";
             dhliDetailText.text =
-                $"Mistakes:  <b>R:{pm.reliabilityMistakes}</b>  |  <b>P:{pm.privacyMistakes}</b>  |  <b>N:{pm.navigationMistakes}</b>\n" +
-                $"Focus area: <b>{pm.GetWeakestDomain()}</b>\n" +
-                $"<i>Hints tighten automatically when a domain is Low (under 45).</i>";
+                $"<b>Recent:</b>  {recent}\n" +
+                $"<b>Work on next:</b>  <color=#631F2C><b>{pm.GetWeakestDomain()}</b></color>";
+            RefreshDhliButton();
         }
 
         private static void UpdateSkillBar(Image fillImg, Text label, string domainTitle, int score)
@@ -898,7 +1165,7 @@ namespace HealthFiles
             fillImg.color = barColor;
             string level = PersonalizationManager.GetLevelLabel(score);
             string hex = ColorUtility.ToHtmlStringRGB(barColor);
-            label.text = $"{domainTitle}:  <b>{score}/100</b>  <color=#{hex}>[{level}]</color>";
+            label.text = $"<b>{domainTitle}</b>   {score}   <color=#{hex}><b>{level}</b></color>";
         }
 
         private static Color GetDhliColor(int score)
@@ -912,7 +1179,7 @@ namespace HealthFiles
         {
             if (inventoryListParent == null || EvidenceManager.Instance == null) return;
             IReadOnlyList<EvidenceItem> items = EvidenceManager.Instance.CollectedEvidence;
-            if (evidenceCountBtnText != null) evidenceCountBtnText.text = $"Evidence ({items.Count})";
+            if (evidenceCountBtnText != null) evidenceCountBtnText.text = $"◆ Clues ({items.Count})";
 
             foreach (Transform child in inventoryListParent) Destroy(child.gameObject);
 
@@ -974,18 +1241,21 @@ namespace HealthFiles
                 if (hasObj)
                 {
                     // Stay below top HUD / Rumor Meter / toast band (max y = 0.86)
-                    phoneModalRect.anchorMin = new Vector2(0.14f, 0.06f);
-                    phoneModalRect.anchorMax = new Vector2(0.86f, 0.86f);
+                    phoneModalRect.anchorMin = new Vector2(0.12f, 0.01f);
+                    phoneModalRect.anchorMax = new Vector2(0.88f, 0.86f);
                 }
                 else
                 {
                     // Sleek, compact vertically centered phone call card!
-                    phoneModalRect.anchorMin = new Vector2(0.15f, 0.25f);
-                    phoneModalRect.anchorMax = new Vector2(0.85f, 0.75f);
+                    phoneModalRect.anchorMin = new Vector2(0.15f, 0.18f);
+                    phoneModalRect.anchorMax = new Vector2(0.85f, 0.80f);
                 }
             }
-            if (phoneRowRect != null) phoneRowRect.sizeDelta = new Vector2(0f, hasObj ? 168f : 210f);
-            if (phoneBodyBoxRect != null) phoneBodyBoxRect.sizeDelta = new Vector2(0f, hasObj ? 164f : 206f);
+            bool big = GameSettings.LargeText;
+            float rowH = hasObj ? (big ? 150f : 186f) : (big ? 186f : 210f);
+            if (phoneRowRect != null) phoneRowRect.sizeDelta = new Vector2(0f, rowH);
+            if (phoneBodyBoxRect != null) phoneBodyBoxRect.sizeDelta = new Vector2(0f, rowH - 4f);
+            if (objectionButtonContainer != null) ((RectTransform)objectionButtonContainer).sizeDelta = new Vector2(0f, big ? 164f : 186f);
 
             if (hasObj)
             {
@@ -1008,65 +1278,89 @@ namespace HealthFiles
 
             if (round == 1)
             {
-                string q1 = "\"HealthTruth99 is a brave whistleblower exposing corporate greed! Why wouldn't I believe them?\"";
+                string q1 = "\"Whoever wrote that blog is brave. They're taking on a huge company. Why shouldn't I believe them?\"";
                 StopActiveSpeech();
                 typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, q1, "alex"));
 
-                CreateText(objectionButtonContainer, "R1Hdr", "<b>ROUND 1/3 — CHALLENGE SOURCE RELIABILITY:</b>", 12, AccentOchre, TextAnchor.MiddleLeft, false)
+                CreateText(objectionButtonContainer, "R1Hdr", $"<b>ROUND 1 OF {InterrogationTotalRounds}</b>  ·  Who wrote it?", 12, AccentOchre, TextAnchor.MiddleLeft, false)
                     .GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
 
-                AddInterrogationChoice("Expose WHOIS: Anonymous domain registered only 48h ago!", true,
-                    "\"Wait... 48 hours old? No author name either?! Fine, maybe the source is shaky...\"", 2,
-                    "Tip: Check the WHOIS & Author facts from your Case 01 Audit!");
-                AddInterrogationChoice("Tell Alex to stop reading health blogs altogether.", false,
-                    "\"Don't lecture me! Big sites lie too—give me concrete facts!\"", 1,
-                    "Tip: Don't dismiss skeptics bluntly; show WHOIS/Source proof!");
-                AddInterrogationChoice("Agree that viral shares prove it's trustworthy.", false,
-                    "\"See?! Even you admit 1,200 shares means something!\"", 1,
-                    "Tip: Virality ≠ verification. Check domain age & author identity.");
+                AddInterrogationChoice("Nobody knows who wrote it, and the site is two days old.", true,
+                    "\"Two days old? No name at all? ...Okay, that is weird.\"", 2,
+                    "");
+                AddInterrogationChoice("You should just stop reading health blogs.", false,
+                    "\"Don't lecture me. Show me facts.\"", 1,
+                    "Don't brush him off. Show him where the blog comes from.");
+                AddInterrogationChoice("It has thousands of shares, so there must be something to it.", false,
+                    "\"Exactly! Even you agree!\"", 1,
+                    "Shares aren't proof. Ask who wrote it.");
+                ShuffleInterrogationChoices();
             }
             else if (round == 2)
             {
-                string q2 = "\"Okay, the author is hidden—but my screenshot quotes VitaPulse's 2022 policy saying they sell ALL records!\"";
+                string q2 = "\"Fine, the author is hidden. But I have a screenshot of their 2022 policy. It says they sell ALL our records!\"";
                 StopActiveSpeech();
                 typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, q2, "alex"));
 
-                CreateText(objectionButtonContainer, "R2Hdr", "<b>ROUND 2/3 — CHALLENGE OUTDATED CONTEXT & POLICY:</b>", 12, AccentOchre, TextAnchor.MiddleLeft, false)
+                CreateText(objectionButtonContainer, "R2Hdr", $"<b>ROUND 2 OF {InterrogationTotalRounds}</b>  ·  Is it up to date?", 12, AccentOchre, TextAnchor.MiddleLeft, false)
                     .GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
 
-                AddInterrogationChoice("Cite Policy v4.2 (Oct 2026) & Sec. 4.2: Vague sharing ≠ proven sales!", true,
-                    "\"Huh... Policy v4.2 replaced v1.0, and Sec. 4.2 doesn't actually prove secret record sales?\"", 3,
-                    "Tip: Compare 2022 v1.0 vs Oct 2026 Policy v4.2 Sec. 4.2!");
-                AddInterrogationChoice("Claim VitaPulse has no Privacy Policy at all.", false,
-                    "\"That's just false, I literally read a policy clause!\"", 2,
-                    "Tip: Policy v4.2 DOES exist—cite Section 4.2 accurately.");
-                AddInterrogationChoice("Tell Alex the EU Health Ministry banned VitaPulse.", false,
-                    "\"Wait—so they DID ban it?! Then I WAS right!\"", 2,
-                    "Tip: EU Health Registry shows VitaPulse is ACTIVE, not banned!");
+                AddInterrogationChoice("That policy is old. Today's version only says some data may be shared with partners.", true,
+                    "\"So my screenshot is out of date? And sharing isn't selling... huh.\"", 3,
+                    "");
+                AddInterrogationChoice("VitaPulse doesn't even have a privacy policy.", false,
+                    "\"That's not true, I read it myself!\"", 2,
+                    "The policy exists. Compare the old version with today's.");
+                AddInterrogationChoice("The EU already banned VitaPulse anyway.", false,
+                    "\"Wait, they banned it? Then I was right!\"", 2,
+                    "The EU registry lists VitaPulse as active, not banned.");
+                ShuffleInterrogationChoices();
+            }
+            else if (round == 3)
+            {
+                string q3 = "\"Section 4.2 still sounds shady to me. Prove that blog isn't real evidence.\"";
+                StopActiveSpeech();
+                typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, q3, "alex"));
+                AddEvidenceButtons($"<b>ROUND 3 OF {InterrogationTotalRounds}</b>  ·  Show your evidence");
             }
             else
             {
-                string q3 = "\"Still, Section 4.2 sounds shady! Prove that this blog isn't reliable evidence right now!\"";
+                string q4 = "\"But why would anyone make this up? Nobody gets paid for a warning.\"";
                 StopActiveSpeech();
-                typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, q3, "alex"));
-
-                Text objHdr = CreateText(objectionButtonContainer, "ObjHdr", "<b>ROUND 3/3 — PRESENT EVIDENCE (FINAL OBJECTION!):</b>", 12, AccentBurgundy, TextAnchor.MiddleLeft, false);
-                objHdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
-
-                foreach (EvidenceItem item in EvidenceManager.Instance.CollectedEvidence)
-                {
-                    EvidenceItem captured = item;
-                    CreateButton(
-                        objectionButtonContainer,
-                        $"Present_{item.id}",
-                        $"OBJECTION!  {item.title}",
-                        AccentBurgundy,
-                        32f,
-                        () => OnPresentEvidenceClicked(captured.id),
-                        PaperWhite
-                    );
-                }
+                typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, q4, "alex"));
+                AddEvidenceButtons("<b>ROUND 4 OF 4</b>  ·  Who makes money from the panic?");
             }
+        }
+
+        /// <summary>4 rounds when the NovaSleep ad was collected (the ad answers Alex's last question), otherwise 3.</summary>
+        private static int InterrogationTotalRounds =>
+            EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("affiliate_link") ? 4 : 3;
+
+        private void AddEvidenceButtons(string header)
+        {
+            foreach (Transform child in objectionButtonContainer) Destroy(child.gameObject);
+            Text objHdr = CreateText(objectionButtonContainer, "ObjHdr", header, 12, AccentBurgundy, TextAnchor.MiddleLeft, false);
+            objHdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 18f);
+            foreach (EvidenceItem item in EvidenceManager.Instance.CollectedEvidence)
+            {
+                EvidenceItem captured = item;
+                CreateButton(objectionButtonContainer, $"Present_{item.id}", $"Show:  {item.title}", AccentBurgundy, 32f,
+                    () => OnPresentEvidenceClicked(captured.id), PaperWhite);
+            }
+        }
+
+        /// <summary>Puts the answer buttons of the current round in random order (header stays on top).</summary>
+        private void ShuffleInterrogationChoices()
+        {
+            var choices = new List<Transform>();
+            foreach (Transform child in objectionButtonContainer)
+                if (child.name == "ChoiceBtn") choices.Add(child);
+            for (int i = choices.Count - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (choices[i], choices[j]) = (choices[j], choices[i]);
+            }
+            for (int i = 0; i < choices.Count; i++) choices[i].SetSiblingIndex(objectionButtonContainer.childCount - 1);
         }
 
         private void AddInterrogationChoice(string label, bool isCorrect, string alexReply, int nextRound, string hintText)
@@ -1078,7 +1372,7 @@ namespace HealthFiles
                     Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
                     PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
                     phoneFeedbackText.color = AccentSage;
-                    phoneFeedbackText.text = $"<b>SHARP COUNTER!</b> {alexReply}";
+                    phoneFeedbackText.text = $"<b>Good point.</b>  {alexReply}";
                     StartInterrogationRound(nextRound);
                 }
                 else
@@ -1087,7 +1381,7 @@ namespace HealthFiles
                     PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 5);
                     interrogationTimer = Mathf.Max(2f, interrogationTimer - 5f);
                     phoneFeedbackText.color = AccentBurgundy;
-                    phoneFeedbackText.text = $"<b>{alexReply} (-5s Patience)</b>\n{hintText}";
+                    phoneFeedbackText.text = $"{alexReply}  <color=#8C6D5A>(patience -5s)</color>\n<i>{hintText}</i>";
                 }
             }, InkPrimary);
         }
@@ -1098,11 +1392,11 @@ namespace HealthFiles
             SoundManager.Instance?.Play("wrong_buzz", 0.8f);
             foreach (Transform child in objectionButtonContainer) Destroy(child.gameObject);
             StopActiveSpeech();
-            phoneBodyText.text = "\"Look, I don't have all day to argue on the phone—people need to see this post!\"";
+            phoneBodyText.text = "\"Look, I don't have all day. People need to see this.\"";
             phoneFeedbackText.color = AccentBurgundy;
-            phoneFeedbackText.text = "<b>PATIENCE EXPIRED!</b> Redial Alex to resume this interrogation round.";
+            phoneFeedbackText.text = "<b>Alex hung up.</b> Call him back to try again.";
 
-            CreateButton(objectionButtonContainer, "RedialBtn", $"●  Redial Alex (Retry Round {interrogationRound}/3)", AccentBurgundy, 38f, () =>
+            CreateButton(objectionButtonContainer, "RedialBtn", $"Call Alex back  (round {interrogationRound} of {InterrogationTotalRounds})", AccentBurgundy, 38f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.6f);
                 StartInterrogationRound(interrogationRound);
@@ -1162,22 +1456,26 @@ namespace HealthFiles
                 StopActiveSpeech();
                 typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, response, "alex"));
                 phoneFeedbackText.color = AccentSage;
-                phoneFeedbackText.text = "<b>OBJECTION ACCEPTED!</b> Claim challenged with verifiable evidence.";
+                phoneFeedbackText.text = "<b>That did it.</b> Alex has to admit the blog isn't proof.";
                 foreach (Transform child in objectionButtonContainer) Destroy(child.gameObject);
+                objectionButtonContainer.gameObject.SetActive(false);
+                if (phoneModalRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(phoneModalRect);
             }
             else if (MissionManager.Instance.LastObjectionAdvancedRound)
             {
+                interrogationRound = 4;
                 interrogationTimer = InterrogationRoundSeconds;
+                AddEvidenceButtons("<b>ROUND 4 OF 4</b>  ·  Who makes money from the panic?");
                 StopActiveSpeech();
                 typewriterRoutine = StartCoroutine(TypeTextWithVoiceRoutine(phoneBodyText, response, "alex"));
                 phoneFeedbackText.color = AccentSage;
-                phoneFeedbackText.text = "<b>ROUND 1 ACCEPTED!</b> Now present the NovaSleep SAFE20 affiliate banner!";
+                phoneFeedbackText.text = "<b>He's listening.</b> One more question.";
             }
             else
             {
                 interrogationTimer = Mathf.Max(2f, interrogationTimer - 5f);
                 phoneFeedbackText.color = AccentBurgundy;
-                phoneFeedbackText.text = $"{response} (-5s Patience)\n{hint}";
+                phoneFeedbackText.text = $"{response}  <color=#8C6D5A>(patience -5s)</color>\n<i>{hint}</i>";
             }
         }
 
@@ -1305,23 +1603,23 @@ namespace HealthFiles
             switch (bookKey)
             {
                 case "manual":
-                    bookTitleBanner.text = "MDHA INVESTIGATION MANUAL — FIELD HANDBOOK";
+                    bookTitleBanner.text = "INVESTIGATION MANUAL";
                     bookCoverBorder.color = new Color(0.11f, 0.16f, 0.25f, 0.99f);
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
-                            leftPage = "<b>CHAPTER 1: RULE #1 — AUTHOR, SOURCE & WHOIS</b>\n\nEvery viral health claim must pass three checks: <b>Source, Evidence & Context</b>.\n\n• Look for a named, verifiable clinician or public health institution.\n• Anonymous blogs or domains registered <b>under 30 days ago</b> are flagged <b>UNVERIFIED</b>.",
-                            rightPage = "<b>RULE #2 — CURRENT DATE & VERSION</b>\n\n• Health guidance and privacy policies evolve — verify the current <b>October 2026</b> edition.\n• Outdated screenshots (e.g. 2022 v1.0 policies) cannot prove current app behavior.\n\n<color=#5C4E3C><i>Ref: WHO Digital Health Literacy Framework & MDHA Field Protocol §1.1–1.2</i></color>",
-                            stickyNote = "Director Ferretti's Note:\n'Welcome aboard! Check \"101 Viral Health Myths\" & \"Digital Privacy 101\" next to me on this bookcase for +5 DHLI & PC Audit tips!'"
+                            leftPage = "<b>Rule 1: Who Wrote It?</b>\n\nBefore you trust a health claim, ask three things: who said it, what's the proof, and is it up to date?\n\nTrust named doctors and official health offices. If the author is anonymous, or the website is less than a month old, it's <b>UNVERIFIED</b>.",
+                            rightPage = "<b>Rule 2: Is It Up to Date?</b>\n\nHealth advice and app policies change over time, so always check the date.\n\nAn old screenshot can't tell you what an app does today. Only the current version counts.",
+                            stickyNote = "Ferretti:\n\"The other books on this shelf are worth a look too.\""
                         },
                         new BookSpread {
-                            leftPage = "<b>RULE #3 — PAID ADS & DISCLOSURES</b>\n\nFollow the financial incentive behind viral panic blogs and glowing wellness reels.\n\n• Watch for hidden affiliate links, referral banners, or promo codes (<b>VITA20</b>, <b>SAFE20</b>).\n• Clearly labeled <i>#PaidPartner</i> tags can be reviewed in context; undisclosed ads or miracle cures are <b>MISLEADING AD</b>.\n\n<color=#5C4E3C><i>Ref: EU Digital Services Act (DSA) & MDHA Directive §2.4</i></color>",
-                            rightPage = "<b>THE THREE OFFICIAL MDHA AUDIT STAMPS</b>\n\n<b><color=#156B3D>1. VERIFIED</color></b>\nNamed credible author/institution, current 2026 date, official directory match, zero hidden ads.\n\n<b><color=#8A560B>2. UNVERIFIED (NEEDS REVIEW)</color></b>\nAnonymous author, brand-new domain (<30 days), or outdated policy screenshots.\n\n<b><color=#8C1D24>3. MISLEADING AD</color></b>\nUndisclosed paid promotion, hidden promo/affiliate codes, or unproven miracle cure claims.",
+                            leftPage = "<b>Rule 3: Is Someone Selling Something?</b>\n\nSome posts look like honest advice but are really ads.\n\nWatch for secret discount codes, hidden shop links and miracle cures. If an ad isn't clearly labeled, it's a <b>MISLEADING AD</b>. Ads that say they're paid are fine.",
+                            rightPage = "<b>The Three Stamps</b>\n\n<b><color=#156B3D>VERIFIED</color></b>\nA real expert, up to date, nothing hidden.\n\n<b><color=#8A560B>UNVERIFIED</color></b>\nUnknown author, brand-new site, or old information.\n\n<b><color=#8C1D24>MISLEADING AD</color></b>\nA hidden ad or a miracle cure.",
                             stickyNote = ""
                         },
                         new BookSpread {
-                            leftPage = "<b>CHAPTER 2: UNDERSTANDING DHLI</b>\n\nDigital Health Literacy isn't just knowing how to use a smartphone.\n\nA person can be 12/12 at searching online yet still struggle to judge whether a health blog is reliable (like Alex) or whether an app's permissions are safe (like Sofia).",
-                            rightPage = "<b>CHAPTER 3: FAIR INVESTIGATION</b>\n\nRemember: pointing out that a blog is unverified does NOT prove the company is 100% innocent!\n\nSeparate verified facts from unresolved questions in your final report.",
+                            leftPage = "<b>Health Literacy</b>\n\nBeing good with phones isn't the same as judging health information.\n\nSomeone can search the web all day and still fall for a fake blog, or give an app far too many permissions.",
+                            rightPage = "<b>Be Fair</b>\n\nProving a blog wrong doesn't prove the company is perfect.\n\nIn your reports, keep what you know apart from what you still don't know.",
                             stickyNote = ""
                         }
                     };
@@ -1333,12 +1631,12 @@ namespace HealthFiles
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
-                            leftPage = "<b>MYTH #14: 'MILLIONS OF VIEWS = MEDICAL PROOF'</b>\n\nSocial media algorithms reward shocking headlines and emotional personal stories—not scientific accuracy.\n\nHigh engagement measures <b>attention</b>, never clinical effectiveness.",
-                            rightPage = "<b>SPOTTING SPONSORED CONTENT</b>\n\nInfluencers often share glowing personal stories while linked to paid promotional agreements.\n\nAlways check older posts, affiliate links, and commercial disclosures before trusting a review.",
-                            stickyNote = "★ +5 RELIABILITY BONUS — Tip pinned to PC Desk!\n'Watch for promo codes (hidden ads!) and check WHOIS & EU Registry!'"
+                            leftPage = "<b>Myth: Millions of views means it's true</b>\n\nSocial media rewards shocking headlines and emotional stories, not accuracy.\n\nLots of views only means lots of <b>attention</b>. It says nothing about whether something works.",
+                            rightPage = "<b>Spotting sponsored content</b>\n\nInfluencers often share glowing stories while being paid to promote something.\n\nCheck for shop links, discount codes and ad labels before you trust a review.",
+                            stickyNote = "Tip added to your computer:\n\"Watch for discount codes. They often mean a hidden ad.\""
                         },
                         new BookSpread {
-                            leftPage = "<b>MYTH #42: 'DOCTORS DON'T WANT YOU TO KNOW THIS!'</b>\n\nHeadlines that trigger distrust of institutions often exploit <b>confirmation bias</b>—telling readers what they already suspect.",
+                            leftPage = "<b>Myth: Doctors don't want you to know this</b>\n\nHeadlines like this play on distrust. They tell readers what they already suspect, so it feels true.",
                             rightPage = "<b>WHAT TO DO INSTEAD</b>\n\nAsk: 'What transparent evidence supports this claim?'\n\nSkeptical researchers respond best to verifiable facts, never blind appeals to authority.",
                             stickyNote = "Coffee-stained Sticky Note:\n'No, drinking warm lemon water at 3 AM still does not cure everything. — Dr. Rossi'"
                         }
@@ -1352,8 +1650,8 @@ namespace HealthFiles
                     {
                         new BookSpread {
                             leftPage = "<b>THE PRINCIPLE OF DATA MINIMIZATION</b>\n\nBefore tapping 'Allow All' on a health app, ask one simple question:\n\n<i>Does this app's stated feature genuinely require this permission to work?</i>",
-                            rightPage = "<b>EXAMPLE: PERSONAL HEALTH DIARY</b>\n\n• <b>Needed:</b> User-entered health notes\n• <b>Unnecessary:</b> Contacts list, continuous precise GPS location, background Microphone access.\n\nGrant only what is strictly necessary!",
-                            stickyNote = "★ +5 PRIVACY BONUS — Tip pinned to PC Desk!\n'Check Policy v4.2 dates & Section 4.2 — vague sharing ≠ proven data sale!'"
+                            rightPage = "<b>Example: a health diary app</b>\n\nIt needs: the notes you type in.\nIt doesn't need: your contacts, your exact location all day, or your microphone.\n\nOnly allow what the app really needs.",
+                            stickyNote = "Tip added to your computer:\n\"Vague data sharing is a red flag, but it isn't proof that data is being sold.\""
                         },
                         new BookSpread {
                             leftPage = "<b>READING PRIVACY POLICIES</b>\n\nWatch for vague phrases like:\n<i>'Some information may be shared with third-party partners.'</i>\n\nVague wording is a real privacy red flag—even if it doesn't automatically prove illegal data sales.",
@@ -1369,8 +1667,8 @@ namespace HealthFiles
                     activeBookSpreads = new[]
                     {
                         new BookSpread {
-                            leftPage = "<b>OFFICE SURVIVAL RULE #1</b>\n\nNever attempt to read a 40-page mobile app Privacy Policy before your second Italian espresso.\n\nSide effects include accidentally tapping 'Allow All' on everything.",
-                            rightPage = "<b>OFFICE SURVIVAL RULE #2</b>\n\nWhen a citizen calls shouting that an anonymous blog 'proves everything', stay calm, brew a cup, and check:\n\n<b>Source — Evidence — Context.</b>",
+                            leftPage = "<b>Office survival, rule 1</b>\n\nNever read a 40-page privacy policy before your second espresso.\n\nSide effects include tapping 'Allow All' on everything.",
+                            rightPage = "<b>Office survival, rule 2</b>\n\nWhen someone calls shouting that a blog 'proves everything', stay calm, make a coffee, and check:\n\n<b>Who said it, what's the proof, and is it current?</b>",
                             stickyNote = "Hidden Sticky Note:\n'PS: Someone hid the good espresso beans in Drawer B-03... never mind, it's just blank forms again.'"
                         },
                         new BookSpread {
@@ -1592,6 +1890,31 @@ namespace HealthFiles
             bool hasSticky = !string.IsNullOrEmpty(sp.stickyNote);
             stickyNoteObj.SetActive(hasSticky);
             if (hasSticky) stickyNoteText.text = sp.stickyNote;
+
+            // The sticky note sits on the lower part of the right page: keep the page text above it, and let
+            // both page texts shrink a little when needed (large text setting / long pages) instead of overlapping.
+            if (bookRightPageText != null)
+            {
+                RectTransform rp = bookRightPageText.rectTransform;
+                rp.offsetMin = new Vector2(rp.offsetMin.x, hasSticky ? 176f : 40f);
+                bookRightPageText.resizeTextForBestFit = true;
+                bookRightPageText.resizeTextMaxSize = 17;
+                bookRightPageText.resizeTextMinSize = 11;
+                bookRightPageText.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+            if (bookLeftPageText != null)
+            {
+                bookLeftPageText.resizeTextForBestFit = true;
+                bookLeftPageText.resizeTextMaxSize = bookLeftPageText.fontSize;
+                bookLeftPageText.resizeTextMinSize = 11;
+                bookLeftPageText.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+            if (stickyNoteText != null)
+            {
+                stickyNoteText.resizeTextForBestFit = true;
+                stickyNoteText.resizeTextMaxSize = 13;
+                stickyNoteText.resizeTextMinSize = 9;
+            }
         }
 
         /// <summary>
@@ -1838,6 +2161,12 @@ namespace HealthFiles
 
         private void OpenMailLogModal()
         {
+            if (DailyBriefClipboard.HasBrief)
+            {
+                CloseAllModals();
+                DailyBriefClipboard.Instance.Open();
+                return;
+            }
             CloseAllModals();
             if (deskClipboard3D != null) deskClipboard3D.SetActive(false);
             clipboardModalPanel.SetActive(true);
@@ -1913,54 +2242,72 @@ namespace HealthFiles
             return tex;
         }
 
+        private Text letterPostmarkText, letterStampText, letterBodyText, letterPsText, letterKeepLabel;
+
         private void OpenAlexLetterModal()
         {
-            CloseAllModals();
-            if (alexLetterModalPanel == null) return;
-            SoundManager.Instance?.Play("paper_rustle", 0.7f);
-            alexLetterModalPanel.SetActive(true);
-            StartCoroutine(LiftClipboardFromBottomRoutine(alexLetterModalPanel.GetComponent<RectTransform>()));
-            SyncModalLock();
+            OpenLetterModal(
+                "<b>FROM:</b>  Alex Moretti  (Milan)\n<b>TO:</b>  Medora Health Authority  ·  Room 504",
+                "<b>URGENT</b>\n<size=9>CASE 01</size>",
+                "Dear investigator,\n\n" +
+                "Nobody listens when I warn them, so I'm writing to you directly.\n\n" +
+                "<color=#8B1A1E><b>\"VitaPulse is secretly selling everyone's medical records!\"</b></color>\n\n" +
+                "I stayed up all night reading about it. Everyone repeats what the company says, " +
+                "but I found an independent blog that finally tells the truth.\n\n" +
+                "Please read it before more people get hurt.\n\n" +
+                "<b>— Alex Moretti</b>",
+                "<b>P.S. The blog:</b>\n<color=#7D2629>truth-health-watch.blog/vitapulse-exposed</color>",
+                "✓  Keep Letter as Evidence");
         }
 
         private void OpenExtraCitizenLetterModal(string letterId)
         {
             if (letterId == "cabinet_letter_citizen_funny")
             {
-                OpenDocModal(
-                    "Citizen Inquiry #114  •  G. Bianchi (Milan)",
-                    "FROM: Giuseppe Bianchi, Via Padova 88, Milano\n" +
-                    "TO: Digital Health Investigation Office (DHIO)\n" +
-                    "SUBJECT: Urgent Microwave & Wi-Fi Vitamin Radiation\n" +
-                    "──────────────────────────────────────────\n\n" +
-                    "Dear Officials,\n\n" +
-                    "My nephew sent me a video claiming that heating minestrone in the microwave " +
-                    "\"steals the Wi-Fi password and turns carrots into 5G antennas.\"\n\n" +
-                    "I unplugged my router while eating soup last night, yet my knee still hurts " +
-                    "when it rains. Can your agency verify if minestrone needs a VPN?\n\n" +
+                OpenLetterModal(
+                    "<b>FROM:</b>  Giuseppe Bianchi  (Milan)\n<b>TO:</b>  Medora Health Authority  ·  Room 504",
+                    "<b>INQUIRY</b>\n<size=9>NO. 114</size>",
+                    "Dear officials,\n\n" +
+                    "My nephew sent me a video. It says heating minestrone in the microwave " +
+                    "<b>\"steals your Wi-Fi password and turns carrots into 5G antennas.\"</b>\n\n" +
+                    "I unplugged my router while eating soup last night, and my knee still hurts when it rains. " +
+                    "Could your office please check whether minestrone needs a VPN?\n\n" +
                     "Respectfully,\n" +
-                    "Giuseppe B.\n\n" +
-                    "──────────────────────────────────────────\n" +
-                    "[MAILROOM NOTE: Non-urgent inquiry — microwave cooking does NOT emit ionizing radiation or read Wi-Fi passwords.]");
+                    "<b>— Giuseppe B.</b>",
+                    "<b>Mailroom note:</b> Not urgent. Microwaves don't read Wi-Fi passwords. Carrots are safe.",
+                    "Put It Back");
             }
             else if (letterId == "cabinet_letter_citizen_detox")
             {
-                OpenDocModal(
-                    "Citizen Wellness Tip #119  •  C. Bellini (Bergamo)",
-                    "FROM: Chiara Bellini, Bergamo\n" +
-                    "TO: Digital Health Investigation Office (DHIO)\n" +
-                    "SUBJECT: 'Quantum Lemon Water' Paid Telegram Group\n" +
-                    "──────────────────────────────────────────\n\n" +
-                    "Hello Investigators,\n\n" +
-                    "A wellness coach on social media is selling €79 bottles of \"Magnetized Quantum Lemon Water\" " +
-                    "that supposedly detoxes your liver in 20 minutes if you hold your phone near the glass.\n\n" +
-                    "When I asked for their clinical study, they blocked me and sent a coupon code. " +
-                    "Thought your team should add them to your watch list!\n\n" +
+                OpenLetterModal(
+                    "<b>FROM:</b>  Chiara Bellini  (Bergamo)\n<b>TO:</b>  Medora Health Authority  ·  Room 504",
+                    "<b>TIP</b>\n<size=9>NO. 119</size>",
+                    "Hello,\n\n" +
+                    "A wellness coach online is selling €79 bottles of <b>\"Magnetized Quantum Lemon Water\"</b>. " +
+                    "She says it detoxes your liver in 20 minutes if you hold your phone near the glass.\n\n" +
+                    "When I asked for a study, she blocked me and sent me a discount code instead. " +
+                    "I thought your team should know.\n\n" +
                     "Best regards,\n" +
-                    "Chiara Bellini\n\n" +
-                    "──────────────────────────────────────────\n" +
-                    "[MAILROOM NOTE: Logged for future Sofia / Consumer Misinformation review.]");
+                    "<b>— Chiara Bellini</b>",
+                    "<b>Mailroom note:</b> A miracle cure plus a discount code. Sounds like a misleading ad.",
+                    "Put It Back");
             }
+        }
+
+        /// <summary>One letter format for every envelope in Drawer B-02 (Alex's and the other citizens').</summary>
+        private void OpenLetterModal(string postmark, string stamp, string body, string ps, string keepLabel)
+        {
+            CloseAllModals();
+            if (alexLetterModalPanel == null) return;
+            if (letterPostmarkText != null) letterPostmarkText.text = postmark;
+            if (letterStampText != null) letterStampText.text = stamp;
+            if (letterBodyText != null) letterBodyText.text = body;
+            if (letterPsText != null) letterPsText.text = ps;
+            if (letterKeepLabel != null) letterKeepLabel.text = keepLabel;
+            SoundManager.Instance?.Play("paper_rustle", 0.7f);
+            alexLetterModalPanel.SetActive(true);
+            StartCoroutine(LiftClipboardFromBottomRoutine(alexLetterModalPanel.GetComponent<RectTransform>()));
+            SyncModalLock();
         }
 
         private void OpenDocModal(string title, string body)
@@ -1995,23 +2342,25 @@ namespace HealthFiles
             canvasGo.AddComponent<GraphicRaycaster>();
 
             // 1. Compact Top-Left Mission Pill
-            RectTransform objPill = CreatePanel(canvasGo.transform, "ObjectivePill", new Color(0.08f, 0.10f, 0.14f, 0.88f), raycast: false);
+            RectTransform objPill = CreatePanel(canvasGo.transform, "ObjectivePill", HudCard, raycast: false);
             objectivePillObj = objPill.gameObject;
-            AddSubtleBorder(objPill.gameObject, new Color(0.85f, 0.72f, 0.42f, 0.35f));
+            AddSubtleBorder(objPill.gameObject, HudGold);
+            AddHudAccent(objPill);
             objPill.anchorMin = new Vector2(0f, 1f); objPill.anchorMax = new Vector2(0f, 1f); objPill.pivot = new Vector2(0f, 1f);
-            objPill.sizeDelta = new Vector2(540f, 38f); objPill.anchoredPosition = new Vector2(14f, -12f);
-            objectiveText = CreateText(objPill, "ObjText", "Loading...", 14, new Color(1f, 0.93f, 0.55f), TextAnchor.MiddleLeft, false);
-            objectiveText.fontStyle = FontStyle.Bold;
-            SetFill(objectiveText.GetComponent<RectTransform>(), 14, 4);
+            objPill.sizeDelta = new Vector2(540f, 44f); objPill.anchoredPosition = new Vector2(14f, -10f);
+            objectiveText = CreateText(objPill, "ObjText", "Loading...", 14, new Color(0.98f, 0.96f, 0.90f), TextAnchor.MiddleLeft, false);
+            objectiveText.fontStyle = FontStyle.Normal;
+            objectiveText.lineSpacing = 0.95f;
+            SetFill(objectiveText.GetComponent<RectTransform>(), 18, 3);
 
             // 1b. Independent Shared Rumor Meter Pill (Days 1-4 only; hidden during Day 0 & while Workstation is open)
-            RectTransform rumorPill = CreatePanel(canvasGo.transform, "RumorMeterPill", new Color(0.08f, 0.10f, 0.14f, 0.90f), raycast: false);
+            RectTransform rumorPill = CreatePanel(canvasGo.transform, "RumorMeterPill", HudCard, raycast: false);
             rumorMeterPillObj = rumorPill.gameObject;
             rumorMeterBorder = rumorPill.gameObject.AddComponent<Outline>();
             rumorMeterBorder.effectColor = new Color(0.28f, 0.74f, 0.50f, 0.55f);
             rumorMeterBorder.effectDistance = new Vector2(1.5f, -1.5f);
             rumorPill.anchorMin = new Vector2(0f, 1f); rumorPill.anchorMax = new Vector2(0f, 1f); rumorPill.pivot = new Vector2(0f, 1f);
-            rumorPill.sizeDelta = new Vector2(224f, 38f); rumorPill.anchoredPosition = new Vector2(564f, -12f);
+            rumorPill.sizeDelta = new Vector2(224f, 44f); rumorPill.anchoredPosition = new Vector2(564f, -10f);
 
             Text rumorLbl = CreateText(rumorPill, "RumorLbl", "RUMOR", 11, new Color(0.88f, 0.84f, 0.74f, 0.95f), TextAnchor.MiddleLeft, false);
             rumorLbl.fontStyle = FontStyle.Bold;
@@ -2019,7 +2368,7 @@ namespace HealthFiles
             rlRt.anchorMin = new Vector2(0f, 0f); rlRt.anchorMax = new Vector2(0f, 1f); rlRt.pivot = new Vector2(0f, 0.5f);
             rlRt.sizeDelta = new Vector2(54f, 0f); rlRt.anchoredPosition = new Vector2(11f, 0f);
 
-            RectTransform rmTrack = CreatePanel(rumorPill, "RumorTrack", new Color(0.18f, 0.21f, 0.26f, 1f), raycast: false, rounded: false);
+            RectTransform rmTrack = CreatePanel(rumorPill, "RumorTrack", new Color(0.26f, 0.19f, 0.18f, 1f), raycast: false, rounded: false);
             rmTrack.anchorMin = new Vector2(0f, 0.5f); rmTrack.anchorMax = new Vector2(0f, 0.5f); rmTrack.pivot = new Vector2(0f, 0.5f);
             rmTrack.sizeDelta = new Vector2(102f, 10f); rmTrack.anchoredPosition = new Vector2(66f, 0f);
             RectTransform rmFill = CreatePanel(rmTrack, "RumorFill", new Color(0.28f, 0.74f, 0.50f, 1f), raycast: false, rounded: false);
@@ -2034,10 +2383,10 @@ namespace HealthFiles
             rvRt.sizeDelta = new Vector2(46f, 0f); rvRt.anchoredPosition = new Vector2(-10f, 0f);
             rumorMeterPillObj.SetActive(false);
 
-            RectTransform buffPill = CreatePanel(canvasGo.transform, "ActiveBuffsPill", new Color(0.08f, 0.14f, 0.20f, 0.88f), raycast: false);
-            AddSubtleBorder(buffPill.gameObject, new Color(0.42f, 0.85f, 0.96f, 0.45f));
+            RectTransform buffPill = CreatePanel(canvasGo.transform, "ActiveBuffsPill", HudCard, raycast: false);
+            AddSubtleBorder(buffPill.gameObject, new Color(0.42f, 0.85f, 0.96f, 0.40f));
             buffPill.anchorMin = new Vector2(0f, 1f); buffPill.anchorMax = new Vector2(0f, 1f); buffPill.pivot = new Vector2(0f, 1f);
-            buffPill.sizeDelta = new Vector2(460f, 28f); buffPill.anchoredPosition = new Vector2(14f, -54f);
+            buffPill.sizeDelta = new Vector2(460f, 26f); buffPill.anchoredPosition = new Vector2(14f, -58f);
             activeBuffsText = CreateText(buffPill, "BuffTxt", "", 12, new Color(0.65f, 0.95f, 0.98f), TextAnchor.MiddleLeft, false);
             activeBuffsText.fontStyle = FontStyle.Bold;
             SetFill(activeBuffsText.GetComponent<RectTransform>(), 12, 2);
@@ -2045,15 +2394,17 @@ namespace HealthFiles
             activeBuffsPillObj.SetActive(false);
 
             // 2. Top-Right Compact Bar (Evidence + DHLI Profile + SFX Mute + Menu)
-            RectTransform topRight = CreatePanel(canvasGo.transform, "TopRightBtns", new Color(0, 0, 0, 0), raycast: false, rounded: false);
+            RectTransform topRight = CreatePanel(canvasGo.transform, "TopRightBtns", HudCard, raycast: false);
+            AddSubtleBorder(topRight.gameObject, HudGold);
             topRightBarObj = topRight.gameObject;
             topRight.anchorMin = new Vector2(1f, 1f); topRight.anchorMax = new Vector2(1f, 1f); topRight.pivot = new Vector2(1f, 1f);
-            topRight.sizeDelta = new Vector2(436f, 38f); topRight.anchoredPosition = new Vector2(-14f, -12f);
+            topRight.sizeDelta = new Vector2(420f, 44f); topRight.anchoredPosition = new Vector2(-14f, -10f);
             HorizontalLayoutGroup trLay = topRight.gameObject.AddComponent<HorizontalLayoutGroup>();
-            trLay.spacing = 7; trLay.childControlWidth = true; trLay.childForceExpandWidth = true;
+            trLay.padding = new RectOffset(4, 4, 4, 4);
+            trLay.spacing = 4; trLay.childControlWidth = true; trLay.childForceExpandWidth = true;
             trLay.childControlHeight = true; trLay.childForceExpandHeight = true;
 
-            Button invBtn = CreateButton(topRight, "ToggleInvBtn", "Evidence (0)", new Color(0.14f, 0.28f, 0.42f, 0.94f), 36f, () =>
+            Button invBtn = CreateButton(topRight, "ToggleInvBtn", "◆ Clues (0)", HudSeg, 36f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
                 bool next = !inventoryDrawer.activeSelf;
@@ -2063,7 +2414,7 @@ namespace HealthFiles
             invBtn.GetComponent<LayoutElement>().flexibleWidth = 1.3f;
             evidenceCountBtnText = invBtn.GetComponentInChildren<Text>();
 
-            Button dhliBtn = CreateButton(topRight, "ToggleDhliBtn", "DHLI Profile", AccentSage, 36f, () =>
+            Button dhliBtn = CreateButton(topRight, "ToggleDhliBtn", "★ DHLI", HudSeg, 36f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
                 bool next = !dhliDrawer.activeSelf;
@@ -2072,8 +2423,10 @@ namespace HealthFiles
                 RefreshDhliDrawer();
             }, PaperWhite);
             dhliBtn.GetComponent<LayoutElement>().flexibleWidth = 1.25f;
+            dhliBtnText = dhliBtn.GetComponentInChildren<Text>();
+            dhliBtnText.supportRichText = true;
 
-            Button muteBtn = CreateButton(topRight, "ToggleMuteBtn", "SFX: ON", new Color(0.22f, 0.24f, 0.29f, 0.94f), 36f, () =>
+            Button muteBtn = CreateButton(topRight, "ToggleMuteBtn", "♪ On", HudSeg, 36f, () =>
             {
                 SoundManager.Instance?.ToggleMute();
                 if (SoundManager.Instance != null && !SoundManager.Instance.IsMuted)
@@ -2082,7 +2435,7 @@ namespace HealthFiles
             muteBtn.GetComponent<LayoutElement>().flexibleWidth = 0.95f;
             muteBtnText = muteBtn.GetComponentInChildren<Text>();
 
-            Button menuBtn = CreateButton(topRight, "PauseMenuBtn", "Menu", AccentBurgundy, 36f, () =>
+            Button menuBtn = CreateButton(topRight, "PauseMenuBtn", "☰ Menu", AccentBurgundy, 36f, () =>
             {
                 if (pausePanel != null && pausePanel.activeSelf) ClosePauseMenu();
                 else OpenPauseMenu();
@@ -2090,31 +2443,10 @@ namespace HealthFiles
             menuBtn.GetComponent<LayoutElement>().flexibleWidth = 0.85f;
 
             // 3. Effortless Left & Right Screen Turn Arrows (◄ / ►) + Back to Desk (WP2)
-            Button leftArrow = CreateButton(canvasGo.transform, "TurnLeftArrow", "◄", new Color(0.08f, 0.10f, 0.14f, 0.70f), 68f, () =>
-            {
-                SoundManager.Instance?.Play("ui_click", 0.4f);
-                CameraViewpointController.Instance?.TurnLeft();
-            }, PaperWhite);
-            RectTransform laRect = leftArrow.GetComponent<RectTransform>();
-            laRect.anchorMin = new Vector2(0f, 0.5f); laRect.anchorMax = new Vector2(0f, 0.5f); laRect.pivot = new Vector2(0f, 0.5f);
-            laRect.sizeDelta = new Vector2(48f, 76f); laRect.anchoredPosition = new Vector2(12f, 0f);
-            Text laTxt = leftArrow.GetComponentInChildren<Text>();
-            laTxt.resizeTextForBestFit = false; laTxt.fontSize = 26;
-            leftTurnBtnObj = leftArrow.gameObject;
+            leftTurnBtnObj = BuildTurnArrow(canvasGo.transform, true, out leftTurnLabel);
+            rightTurnBtnObj = BuildTurnArrow(canvasGo.transform, false, out rightTurnLabel);
 
-            Button rightArrow = CreateButton(canvasGo.transform, "TurnRightArrow", "►", new Color(0.08f, 0.10f, 0.14f, 0.70f), 68f, () =>
-            {
-                SoundManager.Instance?.Play("ui_click", 0.4f);
-                CameraViewpointController.Instance?.TurnRight();
-            }, PaperWhite);
-            RectTransform raRect = rightArrow.GetComponent<RectTransform>();
-            raRect.anchorMin = new Vector2(1f, 0.5f); raRect.anchorMax = new Vector2(1f, 0.5f); raRect.pivot = new Vector2(1f, 0.5f);
-            raRect.sizeDelta = new Vector2(48f, 76f); raRect.anchoredPosition = new Vector2(-12f, 0f);
-            Text raTxt = rightArrow.GetComponentInChildren<Text>();
-            raTxt.resizeTextForBestFit = false; raTxt.fontSize = 26;
-            rightTurnBtnObj = rightArrow.gameObject;
-
-            Button backBtn = CreateButton(canvasGo.transform, "BackToDeskBtn", "↓ Back to Desk (Esc)", new Color(0.388f, 0.122f, 0.173f, 0.95f), 34f, () =>
+            Button backBtn = CreateButton(canvasGo.transform, "BackToDeskBtn", "↓ Back to Desk (Esc)", new Color(0.388f, 0.122f, 0.173f, 0.92f), 34f, () =>
             {
                 if (SlidingDrawer.IsAnyDrawerOpen)
                 {
@@ -2629,6 +2961,7 @@ namespace HealthFiles
                 12, new Color(0.32f, 0.28f, 0.22f, 1f), TextAnchor.UpperLeft, false);
             if (monoFont != null) postmark.font = monoFont;
             postmark.lineSpacing = 1.25f;
+            letterPostmarkText = postmark;
             RectTransform pmRt = postmark.GetComponent<RectTransform>();
             pmRt.anchorMin = new Vector2(0f, 1f); pmRt.anchorMax = new Vector2(0.72f, 1f); pmRt.pivot = new Vector2(0f, 1f);
             pmRt.offsetMin = new Vector2(32f, -60f); pmRt.offsetMax = new Vector2(0f, -18f);
@@ -2641,6 +2974,7 @@ namespace HealthFiles
             stamp.sizeDelta = new Vector2(142f, 42f); stamp.anchoredPosition = new Vector2(-30f, -18f);
             Text stTxt = CreateText(stamp, "StTxt", "<b>URGENT TIP</b>\n<size=9>EVIDENCE #letter_alex</size>", 11, AccentBurgundy, TextAnchor.MiddleCenter, false);
             SetFill(stTxt.GetComponent<RectTransform>(), 4f, 3f);
+            letterStampText = stTxt;
 
             // Thin stationery rule under letterhead
             RectTransform hRule = CreatePanel(letter, "LetterRule", new Color(0.76f, 0.70f, 0.60f, 0.7f), raycast: false, rounded: false);
@@ -2660,6 +2994,7 @@ namespace HealthFiles
             if (headingFont != null) letterBody.font = headingFont;
             letterBody.fontStyle = FontStyle.Italic;
             letterBody.lineSpacing = 1.24f;
+            letterBodyText = letterBody;
             RectTransform lbRt = letterBody.GetComponent<RectTransform>();
             lbRt.anchorMin = Vector2.zero; lbRt.anchorMax = Vector2.one;
             lbRt.offsetMin = new Vector2(34f, 76f); lbRt.offsetMax = new Vector2(-34f, -80f);
@@ -2675,6 +3010,7 @@ namespace HealthFiles
             if (monoFont != null) urlTxt.font = monoFont;
             urlTxt.lineSpacing = 1.20f;
             SetFill(urlTxt.GetComponent<RectTransform>(), 12f, 4f);
+            letterPsText = urlTxt;
 
             // 3. FRONT KRAFT ENVELOPE POCKET LIP CRADLING THE BOTTOM OF THE LETTER!
             RectTransform pocket = CreatePanel(stage, "EnvelopeFrontPocket", new Color(0.79f, 0.67f, 0.46f, 1f), raycast: true, rounded: false);
@@ -2698,6 +3034,7 @@ namespace HealthFiles
             Outline kbOl = keepBtn.gameObject.AddComponent<Outline>();
             kbOl.effectColor = new Color(0.76f, 0.60f, 0.28f, 0.65f); kbOl.effectDistance = new Vector2(1.2f, -1.2f);
             keepBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            letterKeepLabel = keepBtn.GetComponentInChildren<Text>();
             RectTransform kbRt = keepBtn.GetComponent<RectTransform>();
             kbRt.anchorMin = new Vector2(0.24f, 0.5f); kbRt.anchorMax = new Vector2(0.76f, 0.5f); kbRt.pivot = new Vector2(0.5f, 0.5f);
             kbRt.sizeDelta = new Vector2(0f, 40f); kbRt.anchoredPosition = Vector2.zero;
@@ -2803,13 +3140,13 @@ namespace HealthFiles
             RectTransform panel = CreatePanel(parent, "DhliDrawer", PaperBase, raycast: true);
             AddSubtleBorder(panel.gameObject, PaperBorder);
             panel.anchorMin = new Vector2(1f, 1f); panel.anchorMax = new Vector2(1f, 1f); panel.pivot = new Vector2(1f, 1f);
-            panel.sizeDelta = new Vector2(360f, 345f); panel.anchoredPosition = new Vector2(-14f, -58f);
+            panel.sizeDelta = new Vector2(380f, 500f); panel.anchoredPosition = new Vector2(-14f, -98f);
 
             VerticalLayoutGroup lay = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             lay.padding = new RectOffset(16, 16, 14, 14); lay.spacing = 8;
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
-            Text hdr = CreateText(panel, "DhliHdr", "ADAPTIVE DHLI PROFILE", 15, AccentBurgundy, TextAnchor.MiddleLeft, false);
+            Text hdr = CreateText(panel, "DhliHdr", "YOUR DHLI PROFILE", 15, AccentBurgundy, TextAnchor.MiddleLeft, false);
             hdr.fontStyle = FontStyle.Bold; hdr.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
 
             dhliSubtitleText = CreateText(panel, "DhliSub", "Default Baseline (50/50/50)", 11, InkMuted, TextAnchor.MiddleLeft, false);
@@ -2817,11 +3154,14 @@ namespace HealthFiles
             dhliSubtitleText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 16f);
 
             CreateSkillBarRow(panel, "RelBar", out relBarLabel, out relBarFill);
+            relExplainText = CreateDhliExplain(panel);
             CreateSkillBarRow(panel, "PrivBar", out privBarLabel, out privBarFill);
+            privExplainText = CreateDhliExplain(panel);
             CreateSkillBarRow(panel, "NavBar", out navBarLabel, out navBarFill);
+            navExplainText = CreateDhliExplain(panel);
 
             dhliDetailText = CreateText(panel, "DhliText", "", 12, InkPrimary, TextAnchor.UpperLeft, false);
-            dhliDetailText.GetComponent<RectTransform>().sizeDelta = new Vector2(328f, 70f);
+            dhliDetailText.GetComponent<RectTransform>().sizeDelta = new Vector2(348f, 74f);
 
             GameObject dhliBtnRow = new GameObject("DhliBtnRow");
             dhliBtnRow.transform.SetParent(panel, false);
@@ -2830,19 +3170,44 @@ namespace HealthFiles
             dBtnLay.spacing = 8; dBtnLay.childControlWidth = true; dBtnLay.childForceExpandWidth = true;
             dBtnLay.childControlHeight = true; dBtnLay.childForceExpandHeight = true;
 
-            Button recalBtn = CreateButton(dhliBtnRow.transform, "RecalibrateBtn", "Edit Profile", AccentBurgundy, 32f, () =>
-            {
-                SoundManager.Instance?.Play("ui_click", 0.5f);
-                dhliDrawer.SetActive(false);
-                OpenOnboardingModal(fromPause: false);
-            }, PaperWhite);
-            recalBtn.GetComponent<LayoutElement>().flexibleWidth = 1.6f;
 
             Button closeDhliBtn = CreateButton(dhliBtnRow.transform, "CloseDhli", "Close", PaperBtn, 32f, () => dhliDrawer.SetActive(false), InkPrimary);
             closeDhliBtn.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
             dhliDrawer = panel.gameObject;
             dhliDrawer.SetActive(false);
+        }
+
+        private Text relExplainText, privExplainText, navExplainText;
+
+        private Text CreateDhliExplain(Transform parent)
+        {
+            Text t = CreateText(parent, "Explain", "", 11, InkMuted, TextAnchor.UpperLeft, false);
+            t.GetComponent<RectTransform>().sizeDelta = new Vector2(348f, 48f);
+            t.lineSpacing = 1.05f;
+            return t;
+        }
+
+        private static void SetDhliExplain(Text t, DhliDomain d)
+        {
+            if (t == null) return;
+            t.text = $"{PersonalizationManager.GetDomainQuestion(d)}\n<color=#1F5E48>↑ {PersonalizationManager.GetDomainTip(d)}</color>";
+        }
+
+        /// <summary>DHLI button in the top bar: three coloured dots (R / P / N).</summary>
+        private void RefreshDhliButton()
+        {
+            var pm = PersonalizationManager.Instance;
+            if (dhliBtnText == null || pm == null) return;
+            string Dot(int v) => $"<color=#{ColorUtility.ToHtmlStringRGB(GetDhliColorBright(v))}>●</color>";
+            dhliBtnText.text = $"★ DHLI  {Dot(pm.reliabilityScore)}{Dot(pm.privacyScore)}{Dot(pm.navigationScore)}";
+        }
+
+        private static Color GetDhliColorBright(int score)
+        {
+            if (score < 45) return new Color(0.95f, 0.42f, 0.42f);
+            if (score < 70) return new Color(0.98f, 0.78f, 0.32f);
+            return new Color(0.45f, 0.90f, 0.62f);
         }
 
         private void CreateSkillBarRow(Transform parent, string name, out Text labelText, out Image fillImage)
@@ -3536,7 +3901,7 @@ namespace HealthFiles
             phoneSkipHintText.gameObject.SetActive(false);
 
             phoneFeedbackText = CreateText(modal, "Feedback", "", 13, AccentSage, TextAnchor.UpperLeft, false);
-            phoneFeedbackText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
+            phoneFeedbackText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 46f);
 
             GameObject box = new GameObject("ObjBtns");
             box.transform.SetParent(modal, false);
@@ -3732,7 +4097,7 @@ namespace HealthFiles
             Button resumeBtn = CreateButton(mainView.transform, "ResumeBtn", "▶  Continue", AccentBurgundy, 46f, ClosePauseMenu, PaperWhite);
             resumeBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
 
-            CreateButton(mainView.transform, "OptionsBtn", "⚙  Options", PaperBtn, 44f, () =>
+            CreateButton(mainView.transform, "OptionsBtn", "⚙  Settings", PaperBtn, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
                 pauseMainView.SetActive(false);
@@ -3747,15 +4112,18 @@ namespace HealthFiles
                 OpenOnboardingModal(fromPause: true);
             }, InkPrimary);
 
-            CreateButton(mainView.transform, "RestartBtn", "↻  Restart", PaperBtn, 44f, () =>
+            CreateButton(mainView.transform, "MainMenuBtn", "⌂  Main Menu", PaperBtn, 44f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                if (pausePanel != null) pausePanel.SetActive(false);
+                if (modalBackdrop != null) modalBackdrop.SetActive(false);
+                SyncModalLock();
+                MainMenuOverlay.Instance?.ShowFromGame();
             }, InkPrimary);
 
-            CreateButton(mainView.transform, "QuitBtn", "✕  Quit", PaperCard, 44f, QuitGame, AccentBurgundy);
+            CreateButton(mainView.transform, "QuitBtn", "✕  Quit to Desktop", PaperCard, 44f, QuitGame, AccentBurgundy);
 
-            Text pauseFoot = CreateText(mainView.transform, "PauseFoot", "<i>Esc: Back / Close</i>", 12, InkMuted, TextAnchor.MiddleCenter, false);
+            Text pauseFoot = CreateText(mainView.transform, "PauseFoot", "<i>Esc: back to the game</i>", 12, InkMuted, TextAnchor.MiddleCenter, false);
             pauseFoot.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 24f);
             pauseMainView = mainView;
 
@@ -3768,71 +4136,45 @@ namespace HealthFiles
             oLay.childControlWidth = true; oLay.childForceExpandWidth = true;
             oLay.childControlHeight = false; oLay.childForceExpandHeight = false;
 
-            optionsVolumeText = CreateText(optView.transform, "VolLbl", "Volume:  <b>100%</b>", 14, InkPrimary, TextAnchor.MiddleLeft, false);
-            optionsVolumeText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
+            CreatePauseSliderRow(optView.transform, "Master", () => GameSettings.Master, GameSettings.SetMaster);
+            CreatePauseSliderRow(optView.transform, "Music", () => GameSettings.Music, GameSettings.SetMusic);
+            CreatePauseSliderRow(optView.transform, "Effects", () => GameSettings.Sfx, GameSettings.SetSfx);
 
-            GameObject sliderGo = new GameObject("VolumeSlider");
-            sliderGo.transform.SetParent(optView.transform, false);
-            sliderGo.AddComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
-
-            RectTransform bgRt = CreatePanel(sliderGo.transform, "Background", PaperBtn, raycast: false, rounded: false);
-            bgRt.anchorMin = new Vector2(0f, 0.25f); bgRt.anchorMax = new Vector2(1f, 0.75f);
-            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
-            if (pillSprite != null) { bgRt.GetComponent<Image>().sprite = pillSprite; bgRt.GetComponent<Image>().type = Image.Type.Sliced; bgRt.GetComponent<Image>().pixelsPerUnitMultiplier = 2f; }
-
-            GameObject fillArea = new GameObject("FillArea");
-            fillArea.transform.SetParent(sliderGo.transform, false);
-            RectTransform fillAreaRt = fillArea.AddComponent<RectTransform>();
-            fillAreaRt.anchorMin = new Vector2(0f, 0.25f); fillAreaRt.anchorMax = new Vector2(1f, 0.75f);
-            fillAreaRt.offsetMin = Vector2.zero; fillAreaRt.offsetMax = Vector2.zero;
-
-            RectTransform fillRt = CreatePanel(fillArea.transform, "Fill", AccentBurgundy, raycast: false, rounded: false);
-            fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = Vector2.one;
-            fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
-            if (pillSprite != null) { fillRt.GetComponent<Image>().sprite = pillSprite; fillRt.GetComponent<Image>().type = Image.Type.Sliced; fillRt.GetComponent<Image>().pixelsPerUnitMultiplier = 2f; }
-
-            GameObject handleArea = new GameObject("HandleSlideArea");
-            handleArea.transform.SetParent(sliderGo.transform, false);
-            SetFill(handleArea.AddComponent<RectTransform>(), 8f, 0f);
-
-            RectTransform handleRt = CreatePanel(handleArea.transform, "Handle", InkPrimary, raycast: true);
-            handleRt.sizeDelta = new Vector2(16f, 22f);
-
-            optionsVolumeSlider = sliderGo.AddComponent<Slider>();
-            optionsVolumeSlider.fillRect = fillRt;
-            optionsVolumeSlider.handleRect = handleRt;
-            optionsVolumeSlider.targetGraphic = handleRt.GetComponent<Image>();
-            optionsVolumeSlider.direction = Slider.Direction.LeftToRight;
-            optionsVolumeSlider.minValue = 0f; optionsVolumeSlider.maxValue = 1f;
-            optionsVolumeSlider.value = SoundManager.Instance != null ? SoundManager.Instance.MasterVolume : 1f;
-            optionsVolumeSlider.onValueChanged.AddListener(v => SoundManager.Instance?.SetMasterVolume(v));
-
-            Button optMuteBtn = CreateButton(optView.transform, "OptMuteBtn", "Audio: ON", PaperBtn, 38f, () =>
+            Button optMuteBtn = CreateButton(optView.transform, "OptMuteBtn", "Sound: ON", PaperBtn, 32f, () =>
             {
-                SoundManager.Instance?.ToggleMute();
-                if (SoundManager.Instance != null && !SoundManager.Instance.IsMuted)
-                    SoundManager.Instance.Play("ui_click", 0.5f);
+                GameSettings.SetMuted(!GameSettings.Muted);
+                if (!GameSettings.Muted) SoundManager.Instance?.Play("ui_click", 0.5f);
+                RefreshAudioUI();
             }, InkPrimary);
             optionsMuteBtnText = optMuteBtn.GetComponentInChildren<Text>();
 
-            Button fsBtn = CreateButton(optView.transform, "OptFullscreenBtn", "Display: Fullscreen", PaperBtn, 38f, () =>
+            Button fsBtn = CreateButton(optView.transform, "OptFullscreenBtn", "Display: Fullscreen", PaperBtn, 32f, () =>
             {
                 SoundManager.Instance?.Play("ui_click", 0.5f);
-                Screen.fullScreen = !Screen.fullScreen;
+                pauseWantFullscreen = !pauseWantFullscreen;
+                GameSettings.SetFullscreen(pauseWantFullscreen);
                 RefreshAudioUI();
             }, InkPrimary);
             optionsFullscreenBtnText = fsBtn.GetComponentInChildren<Text>();
 
-            RectTransform ctrlCard = CreatePanel(optView.transform, "ControlsCard", PaperCard, raycast: false);
-            AddSubtleBorder(ctrlCard.gameObject, PaperBorder);
-            ctrlCard.sizeDelta = new Vector2(0f, 114f);
-            Text ctrlTxt = CreateText(ctrlCard, "CtrlTxt",
-                "<b>CONTROLS</b>\n" +
-                "•  <b>Click:</b> Interact\n" +
-                "•  <b>◄ / ► or Q / E:</b> Turn office\n" +
-                "•  <b>Esc:</b> Back / Menu",
-                12, InkPrimary, TextAnchor.UpperLeft, false);
-            SetFill(ctrlTxt.GetComponent<RectTransform>(), 12f, 8f);
+            Button gfxBtn = CreateButton(optView.transform, "OptGraphicsBtn", "Graphics: High", PaperBtn, 32f, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                GameSettings.SetGraphics((GameSettings.GraphicsTier + 1) % 3);
+                RefreshAudioUI();
+            }, InkPrimary);
+            optionsGraphicsBtnText = gfxBtn.GetComponentInChildren<Text>();
+
+            Button txtBtn = CreateButton(optView.transform, "OptTextBtn", "Text size: Normal", PaperBtn, 32f, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                GameSettings.SetLargeText(!GameSettings.LargeText);
+                RefreshAudioUI();
+            }, InkPrimary);
+            optionsTextSizeBtnText = txtBtn.GetComponentInChildren<Text>();
+
+            Text ctrlTxt = CreateText(optView.transform, "CtrlTxt", "<b>Controls:</b>  Click to interact  ·  Q / E or ◄ ► to turn  ·  Esc to go back", 11, InkMuted, TextAnchor.MiddleCenter, false);
+            ctrlTxt.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
 
             Button backMenuBtn = CreateButton(optView.transform, "BackToPauseBtn", "←  Back", AccentBurgundy, 40f, () =>
             {
@@ -3856,11 +4198,11 @@ namespace HealthFiles
             rLay.childControlWidth = true; rLay.childForceExpandWidth = true;
             rLay.childControlHeight = false; rLay.childForceExpandHeight = false;
 
-            CreateDossierCard(rightCol, "RankCard", AccentBurgundy, 64f, out Transform rankContent);
+            CreateDossierCard(rightCol, "RankCard", AccentBurgundy, 44f, out Transform rankContent);
             pauseRankText = CreateText(rankContent, "RankTxt", "<b>RANK: ROOKIE INVESTIGATOR</b>", 13, InkPrimary, TextAnchor.MiddleLeft, false);
-            pauseRankText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 44f);
+            pauseRankText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 26f);
 
-            CreateDossierCard(rightCol, "ProgCard", AccentOchre, 148f, out Transform progContent);
+            CreateDossierCard(rightCol, "ProgCard", AccentOchre, 118f, out Transform progContent);
             pauseProgressLabel = CreateText(progContent, "ProgLbl", "<b>CASE 01: ALEX</b>", 13, InkPrimary, TextAnchor.MiddleLeft, false);
             pauseProgressLabel.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 22f);
 
@@ -3875,11 +4217,11 @@ namespace HealthFiles
             if (pillSprite != null) { pauseProgressFill.sprite = pillSprite; pauseProgressFill.type = Image.Type.Sliced; pauseProgressFill.pixelsPerUnitMultiplier = 2f; }
 
             pauseNextObjectiveText = CreateText(progContent, "NextObj", "", 12, InkPrimary, TextAnchor.UpperLeft, false);
-            pauseNextObjectiveText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 74f);
+            pauseNextObjectiveText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 48f);
 
-            CreateDossierCard(rightCol, "ClueCard", AccentSage, 112f, out Transform clueContent);
+            CreateDossierCard(rightCol, "ClueCard", AccentSage, 150f, out Transform clueContent);
             pauseCluesAndDhliText = CreateText(clueContent, "ClueDhli", "", 12, InkPrimary, TextAnchor.UpperLeft, false);
-            pauseCluesAndDhliText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 88f);
+            pauseCluesAndDhliText.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 126f);
 
             pausePanel = modal.gameObject;
             pausePanel.SetActive(false);
