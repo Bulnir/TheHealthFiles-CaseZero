@@ -343,7 +343,7 @@ namespace HealthFiles
                 case MissionState.Sofia_Ready:
                 {
                     string sofiaIntro = DialogueManager.Instance.GetLine("sofia", "intro");
-                    OnPhoneCallRequested?.Invoke("Incoming Call  •  +39 339 604 1825 (Sofia Romano)", "sofia", sofiaIntro + "\n\n[Case 01 Alex Vertical Slice Complete! WP4 plugs Sofia's social-media & privacy puzzles here.]", false);
+                    OnPhoneCallRequested?.Invoke("Incoming Call  •  +39 339 604 1825 (Sofia Romano)", "sofia", sofiaIntro, false);
                     break;
                 }
 
@@ -430,7 +430,7 @@ namespace HealthFiles
                 if (CampaignStateManager.Instance != null && !CampaignStateManager.Instance.HasNpcOutcome("alex"))
                 {
                     bool overtime = Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.IsInOvertime;
-                    CampaignStateManager.Instance.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
+                    CampaignStateManager.Instance.SetNpcOutcome("alex", alexObjectionMistakes <= 1);
                 }
 
                 SoundManager.Instance?.Play("evidence_unlock", 0.85f);
@@ -605,7 +605,7 @@ namespace HealthFiles
                         string clue = DialogueManager.Instance.GetLine("alex", "clue", randomize: true, evidenceId: "policy_42");
                         npcResponse = $"Alex: \"{conceded}\"\n\nAlex: \"{clue}\"";
                         bool overtime = Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.IsInOvertime;
-                        CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
+                        CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1);
                         CampaignStateManager.Instance?.CompleteObjective("d1_objection");
                         SetState(MissionState.Alex_PinPolicyClause);
                         NotifyStatus("Alex gets it. Pin the evidence on the board.");
@@ -635,7 +635,7 @@ namespace HealthFiles
                         string clue = DialogueManager.Instance.GetLine("alex", "clue", randomize: true, evidenceId: "policy_42");
                         npcResponse = $"Alex: \"{reaction}\"\n\nAlex: \"{clue}\"";
                         bool overtime = Case01ShiftManager.Instance != null && Case01ShiftManager.Instance.IsInOvertime;
-                        CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1 && !overtime);
+                        CampaignStateManager.Instance?.SetNpcOutcome("alex", alexObjectionMistakes <= 1);
                         CampaignStateManager.Instance?.CompleteObjective("d1_objection");
                         SetState(MissionState.Alex_PinPolicyClause);
                         NotifyStatus("Alex gets it. Pin the evidence on the board.");
@@ -709,7 +709,7 @@ namespace HealthFiles
                         ? "DAY 2 (08:55 AM): Answer your ringing Desk Phone for Case 02 (Sofia Romano)!"
                         : "Day 1 is done. Click the office door to head home.";
                 case MissionState.Daniel_Ready:
-                    return "CASE 03 (DANIEL): Check the Printer tray and Verified Health Portal (WP5).";
+                    return "CASE 03 (DANIEL): Answer the desk phone.";
                 case MissionState.FinalBoard_Ready:
                     return "DAY 4 (FINAL DAY): Connect the evidence on the board, sort the report and publish before noon.";
                 case MissionState.CaseClosed:

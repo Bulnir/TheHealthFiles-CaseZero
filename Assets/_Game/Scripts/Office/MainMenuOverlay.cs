@@ -140,6 +140,8 @@ namespace HealthFiles
 
         private bool pauseMode;
         private GameObject backToTitleBtnObj;
+        private GameObject chooseDayBtnObj;
+        private GameObject daysCardObj;
         private GameObject todayCardObj;
         private Text todayBodyText;
         private Text subtitleText;
@@ -148,6 +150,9 @@ namespace HealthFiles
         {
             pauseMode = on;
             if (backToTitleBtnObj != null) backToTitleBtnObj.SetActive(on);
+            // Choosing a day only makes sense from the title screen, not in the middle of a game.
+            if (chooseDayBtnObj != null) chooseDayBtnObj.SetActive(!on);
+            if (on && daysCardObj != null) daysCardObj.SetActive(false);
             if (subtitleText != null) subtitleText.text = on ? "Case Zero  ·  Paused" : "Case Zero";
             RefreshTodayCard();
             if (todayCardObj != null) todayCardObj.SetActive(on && (settingsCardObj == null || !settingsCardObj.activeSelf) && (controlsCardObj == null || !controlsCardObj.activeSelf));
@@ -461,6 +466,7 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("ui_click", 0.55f);
                 bool show = !settingsCardObj.activeSelf;
                 controlsCardObj.SetActive(false);
+                if (daysCardObj != null) daysCardObj.SetActive(false);
                 settingsCardObj.SetActive(show);
                 if (todayCardObj != null) todayCardObj.SetActive(pauseMode && !show);
                 RefreshNavHighlights();
@@ -472,11 +478,24 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("ui_click", 0.55f);
                 bool show = !controlsCardObj.activeSelf;
                 settingsCardObj.SetActive(false);
+                if (daysCardObj != null) daysCardObj.SetActive(false);
                 controlsCardObj.SetActive(show);
                 if (todayCardObj != null) todayCardObj.SetActive(pauseMode && !show);
                 RefreshNavHighlights();
             });
             controlsNavBg = ctlBtn.GetComponent<Image>();
+
+            // Jump straight to one day of the week (for graders and testers: the full week takes about an hour).
+            Button dayBtn = CreateMenuButton(col.transform, "BtnChooseDay", "☰   CHOOSE A DAY", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.55f);
+                bool show = !daysCardObj.activeSelf;
+                settingsCardObj.SetActive(false);
+                controlsCardObj.SetActive(false);
+                daysCardObj.SetActive(show);
+                RefreshNavHighlights();
+            });
+            chooseDayBtnObj = dayBtn.gameObject;
 
             // Understated editorial Quit button (harmonizes with wine palette instead of harsh red block!)
             Button backToTitle = CreateMenuButton(col.transform, "BtnBackToTitle", "⌂   MAIN MENU", bodyFont, rounded, PaperCard, InkPrimary, 40f, () =>
@@ -507,6 +526,99 @@ namespace HealthFiles
             // === RIGHT PANEL 2: VISUAL KEYCAP CONTROLS ===
             BuildVisualControlsCard(blocker.transform, headingFont, bodyFont, monoFont, rounded, crispRowSprite, crispKeySprite);
             BuildTodayCard(blocker.transform, bodyFont, monoFont, rounded);
+            BuildDaysCard(blocker.transform, bodyFont, monoFont, rounded);
+        }
+
+        private void BuildDaysCard(Transform parent, Font bodyFont, Font monoFont, Sprite rounded)
+        {
+            GameObject card = new GameObject("ChooseDayCard");
+            card.transform.SetParent(parent, false);
+            Image bg = card.AddComponent<Image>();
+            if (rounded != null) { bg.sprite = rounded; bg.type = Image.Type.Sliced; }
+            bg.color = PaperCream;
+            Outline ol = card.AddComponent<Outline>(); ol.effectColor = PaperBorder; ol.effectDistance = new Vector2(1.8f, -1.8f);
+            Shadow sh = card.AddComponent<Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.34f); sh.effectDistance = new Vector2(4f, -6f);
+            RectTransform rt = card.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.43f, 0.14f); rt.anchorMax = new Vector2(0.92f, 0.86f);
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+
+            VerticalLayoutGroup outerV = card.AddComponent<VerticalLayoutGroup>();
+            outerV.childControlWidth = true; outerV.childForceExpandWidth = true;
+            outerV.childControlHeight = true; outerV.childForceExpandHeight = false;
+
+            BuildRightCardRibbon(card.transform, "CHOOSE A DAY", monoFont, () =>
+            {
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                daysCardObj.SetActive(false);
+                RefreshNavHighlights();
+            });
+
+            GameObject col = new GameObject("DaysCol");
+            col.transform.SetParent(card.transform, false);
+            col.AddComponent<RectTransform>();
+            LayoutElement le = col.AddComponent<LayoutElement>();
+            le.flexibleHeight = 1f; le.preferredHeight = 430f;
+            VerticalLayoutGroup lay = col.AddComponent<VerticalLayoutGroup>();
+            lay.padding = new RectOffset(26, 26, 18, 16); lay.spacing = 10f;
+            lay.childControlWidth = true; lay.childForceExpandWidth = true;
+            lay.childControlHeight = false; lay.childForceExpandHeight = false;
+
+            CreateLabel(col.transform, "DaysNote",
+                "Start the week from any day. Earlier days count as played well: you get their evidence.",
+                bodyFont, 12, InkMuted, FontStyle.Italic, 36f);
+
+            string[] days =
+            {
+                "DAY 0  ·  Monday  ·  First morning (tutorial)",
+                "DAY 1  ·  Tuesday  ·  Alex: the hidden letter",
+                "DAY 2  ·  Wednesday  ·  Sofia: the viral reel",
+                "DAY 3  ·  Thursday  ·  Daniel: the false portal",
+                "DAY 4  ·  Friday  ·  The final report"
+            };
+            for (int i = 0; i < days.Length; i++)
+            {
+                int day = i;
+                CreateMenuButton(col.transform, "BtnDay" + i, days[i], bodyFont, rounded, PaperCard, InkPrimary, 46f, () => StartAtDay(day));
+            }
+
+            daysCardObj = card;
+            daysCardObj.SetActive(false);
+        }
+
+        /// <summary>Title screen → straight into one day of the week (no opening film, no Day 0 for later days).</summary>
+        public void StartAtDay(int day)
+        {
+            if (!isMenuActive || openedFromGame) return;
+            if (daysCardObj != null) daysCardObj.SetActive(false);
+            if (day <= 0)
+            {
+                StartGame();
+                return;
+            }
+
+            isMenuActive = false;
+            SoundManager.Instance?.Play("ui_click", 0.7f);
+            if (menuCanvasObj != null) menuCanvasObj.SetActive(false);
+            ContinueIntoGame(false);
+
+            switch (day)
+            {
+                case 1:
+                    DayBriefingAndTvOverlay.Instance?.StopAllCoroutines();
+                    Day0TutorialController.Instance?.ForceSkipDay0();
+                    if (CameraViewpointController.Instance != null) CameraViewpointController.Instance.IsCameraLockedByModal = false;
+                    MissionManager.Instance?.BeginDay1FromDay0();
+                    break;
+                case 2:
+                    HealthFiles.WP4.SofiaCaseController.SkipToDay2Morning();
+                    break;
+                case 3:
+                    HealthFiles.WP5.DanielCaseController.SkipToDay3Morning();
+                    break;
+                default:
+                    HealthFiles.Day4.FinalDayController.SkipToFinalDay();
+                    break;
+            }
         }
 
         private void BuildSettingsCard(Transform parent, Font headingFont, Font bodyFont, Font monoFont, Sprite rounded)

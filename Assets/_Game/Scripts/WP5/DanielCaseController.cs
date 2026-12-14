@@ -91,10 +91,38 @@ namespace HealthFiles.WP5
             ("d3_marta",      "15:00 at Caffè Aurora: trace Marta's forward")
         };
 
+        /// <summary>Balanced and Independent players get the goals as questions, not steps.</summary>
+        private static readonly (string id, string label)[] Day3GoalsOpen =
+        {
+            ("d3_printer",    "Get Daniel's two links"),
+            ("d3_portal",     "Which hospital portal is the real one?"),
+            ("d3_guidance",   "What does the hospital itself say about health apps?"),
+            ("d3_difference", "Is Daniel's screenshot the original?"),
+            ("d3_vito",       "Answer Vito, with evidence"),
+            ("d3_teach",      "Can Daniel check the next one on his own?"),
+            ("d3_marta",      "15:00 at Caffè Aurora: where did Marta's message come from?")
+        };
+
+        private static (string id, string label)[] Day3GoalsForPlayer =>
+            PersonalizationManager.Instance != null && PersonalizationManager.Instance.Tier != PersonalizationManager.DifficultyTier.Guided
+                ? Day3GoalsOpen : Day3Goals;
+
         // ------------------------------------------------------------------ setup
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreateInOfficeScene()
+        {
+            // RuntimeInitializeOnLoadMethod runs once per app start. Restart (ESC menu) reloads the scene,
+            // so the controller is also created again on every scene load, or the week stopped after Day 1.
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnAnySceneLoaded;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnAnySceneLoaded;
+            CreateIfOfficeScene();
+        }
+
+        private static void OnAnySceneLoaded(UnityEngine.SceneManagement.Scene scene,
+                                             UnityEngine.SceneManagement.LoadSceneMode mode) => CreateIfOfficeScene();
+
+        private static void CreateIfOfficeScene()
         {
             if (Instance != null) return;
             if (FindFirstObjectByType<MissionManager>() == null) return;
@@ -125,6 +153,11 @@ namespace HealthFiles.WP5
             portal = DanielPortalPanel.Create(canvas.transform, Shift, Toast, OnPortalVerified, OnGuidanceFound);
             screenshot = DanielScreenshotPanel.Create(canvas.transform, Shift, Toast, OnScreenshotSolved);
             martaPanel = MartaCafePanel.Create(canvas.transform, Shift, Toast, OnLeaveCafe);
+            // The PC apps open as windows on the HealthOS desktop, like Day 1's browser.
+            Transform portalRoot = portal.transform.Find("DanielBrowser");
+            if (portalRoot != null) PcScreenHost.Attach(portalRoot.gameObject, "HealthWire Browser  —  San Rocco Hospital", "browser");
+            Transform shotRoot = screenshot.transform.Find("DanielScreenshot");
+            if (shotRoot != null) PcScreenHost.Attach(shotRoot.gameObject, "DHIO Mail  —  from Daniel Conti: screenshot.png", "mail");
             BuildBoardPanel();
 
             Shift.IsClockHeld = () => call.IsOpen || rulesPanel.activeSelf || printoutPanel.activeSelf ||
@@ -231,7 +264,8 @@ namespace HealthFiles.WP5
             {
                 campaign.SetActiveDay(3);
                 // Forty thousand shares overnight: Day 3 starts at 48% or more (Screenplay 3.1).
-                campaign.SetRumor(Mathf.Max(campaign.RumorMeter, 22f) + 26f);
+                // The screenshot spread overnight; capped at 60% so Day 3 never starts in a crisis.
+                campaign.SetRumor(Mathf.Min(Mathf.Max(campaign.RumorMeter, 22f) + 14f, 60f));
             }
 
             SetStep(Step.Briefing);
@@ -244,7 +278,7 @@ namespace HealthFiles.WP5
                         3,
                         "\"SAN ROCCO APPROVES VITAPULSE?\"",
                         "A screenshot says San Rocco Hospital APPROVED VitaPulse. Forty thousand shares overnight. If it's real, it's news. If it's fake, someone faked a hospital. Find out which.",
-                        Day3Goals,
+                        Day3GoalsForPlayer,
                         OnBriefingDone,
                         "BACK TO ROOM 504  →",
                         "Two new pages in your Manual: look-alike addresses and the official directory.");
@@ -252,7 +286,7 @@ namespace HealthFiles.WP5
             }
             else
             {
-                campaign?.SetDayObjectives(3, Day3Goals);
+                campaign?.SetDayObjectives(3, Day3GoalsForPlayer);
                 OnBriefingDone();
             }
         }
@@ -429,6 +463,7 @@ namespace HealthFiles.WP5
             if (evidenceId != needed)
             {
                 Shift.RegisterMistake("that card does not answer Vito's claim", 4f);
+                PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 5);
                 call.SetFeedback(vitoRound == 0
                     ? "Vito: \"Nope! The PICTURE says approved!\" (Hint: what did you find when you compared the picture?)"
                     : "Vito: \"Doctors love us, I said!\" (Hint: what does the hospital's own guidance say?)",
@@ -438,6 +473,7 @@ namespace HealthFiles.WP5
 
             WP4Audio.Play("objection_sting", 0.9f);
             Shift.AddRumor(-6f);
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
             if (vitoRound == 0)
             {
                 call.Say("OBJECTION! That picture was edited. The date is gone and the approval was added.", null);
@@ -499,6 +535,7 @@ namespace HealthFiles.WP5
             if (card != teachIndex)
             {
                 Shift.RegisterMistake("wrong order for the three checks", 2f);
+                PersonalizationManager.Instance?.RecordMistake(DhliDomain.Navigation, 3);
                 teachIndex = 0;
                 call.SetFeedback("Not in that order. Where did you start this morning? With the directory. Try again.",
                                  new Color(0.72f, 0.13f, 0.16f, 1f));
@@ -515,6 +552,7 @@ namespace HealthFiles.WP5
             }
 
             Shift.AddRumor(-5f);
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 8);
             CampaignStateManager.Instance?.CompleteObjective("d3_teach");
             call.Say(Line(Npc, "teachback", "Directory, then exact address and padlock, then date and wording.", "portal_verified") +
                      "\n\nDirectory, address, date. I'll print that and put it on the fridge.", Npc);

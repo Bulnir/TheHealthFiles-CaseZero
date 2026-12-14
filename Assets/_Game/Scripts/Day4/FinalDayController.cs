@@ -182,6 +182,18 @@ namespace HealthFiles.Day4
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreateInOfficeScene()
         {
+            // RuntimeInitializeOnLoadMethod runs once per app start. Restart (ESC menu) reloads the scene,
+            // so the controller is also created again on every scene load, or the week stopped after Day 1.
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnAnySceneLoaded;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnAnySceneLoaded;
+            CreateIfOfficeScene();
+        }
+
+        private static void OnAnySceneLoaded(UnityEngine.SceneManagement.Scene scene,
+                                             UnityEngine.SceneManagement.LoadSceneMode mode) => CreateIfOfficeScene();
+
+        private static void CreateIfOfficeScene()
+        {
             if (Instance != null) return;
             if (FindFirstObjectByType<MissionManager>() == null) return;
             new GameObject("Day4_FinalDay").AddComponent<FinalDayController>();
@@ -941,7 +953,7 @@ namespace HealthFiles.Day4
                 : CitizenLine("Marta Bianchi", marta != "A", "teaches her family to check before they forward.", "deleted the message, but the family still believes it."));
             sb.AppendLine();
             sb.Append("<size=12>THE HEALTH FILES: CASE ZERO  ·  PoliMi eHealth Methods & Applications 2026/27  ·  Group 12\n" +
-                      "Persona lines generated offline with an LLM (WP1) and reviewed by the team.  ·  \"Don't believe anything yet.\"</size>");
+                      "Persona lines generated offline with an LLM and reviewed by the team.  ·  \"Don't believe anything yet.\"</size>");
             closedBody.text = sb.ToString();
 
             closedPanel.SetActive(true);

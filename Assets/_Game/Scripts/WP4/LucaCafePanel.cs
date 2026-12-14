@@ -123,7 +123,9 @@ namespace HealthFiles.WP4
             right.anchorMax = new Vector2(1f, 1f);
             right.offsetMin = new Vector2(8f, 70f);
             right.offsetMax = new Vector2(-16f, -64f);
-            resultsList = WP4UI.MakeScrollArea(right, Color.white, 8, 14);
+            // His actual phone, turned towards you: the results are on its screen.
+            RectTransform phoneScreen = WP4UI.MakePhone(right, new Vector2(330f, 500f), "12:04");
+            resultsList = WP4UI.MakeScrollArea(phoneScreen, Color.white, 6, 8);
 
             statusText = WP4UI.MakeText(window, "", 15, WP4UI.InkPrimary, TextAnchor.MiddleLeft);
             RectTransform st = statusText.rectTransform;
@@ -184,7 +186,7 @@ namespace HealthFiles.WP4
             foreach (Result r in Results)
             {
                 Result result = r;
-                Button b = WP4UI.MakeButton(resultsList, "", new Color(0.98f, 0.98f, 0.98f, 1f), WP4UI.SocialInk, null, 74f, 13);
+                Button b = WP4UI.MakeButton(resultsList, "", new Color(0.98f, 0.98f, 0.98f, 1f), WP4UI.SocialInk, null, 104f, 12);
                 Text label = b.GetComponentInChildren<Text>();
                 label.text = $"<b><color=#1A4F9C>{result.title}</color></b>\n<size=11><color=#1E7A4C>{result.url}</color></size>\n{result.snippet}";
                 label.alignment = TextAnchor.MiddleLeft;

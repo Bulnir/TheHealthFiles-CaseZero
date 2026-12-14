@@ -22,6 +22,9 @@ namespace HealthFiles
         public bool IsOpen { get; private set; }
         public bool IsTransitioning => isTransitioning;
         public static int LastEscapeConsumedFrame { get; set; } = -1;
+
+        /// <summary>How many Day 2-3 PC apps (HealthGram, San Rocco portal...) are on top of the desktop right now.</summary>
+        public static int ExternalAppCount { get; set; }
         public string ActiveAppId { get; private set; } = ""; // "" = Desktop visible
         public string LastWindowAppId { get; private set; } = "";
         private string previousAppId = "";
@@ -80,6 +83,7 @@ namespace HealthFiles
 
         private RectTransform threatOverlayRoot;
         private bool isTransitioning;
+        private bool opening;
         private float trayRefreshTimer;
         private Coroutine transitionRoutine;
         private Coroutine shakeRoutine;
@@ -211,6 +215,10 @@ namespace HealthFiles
                 {
                     SoundManager.Instance?.Play("ui_click", 0.30f);
                 }
+                else if (ExternalAppCount > 0)
+                {
+                    // A Day 2-3 app is on top: it closes with its own button, the desktop stays behind it.
+                }
                 else
                 {
                     CloseToOffice(returnToDesk: true);
@@ -248,6 +256,47 @@ namespace HealthFiles
             transitionRoutine = StartCoroutine(OpenRoutine());
         }
 
+        /// <summary>
+        /// Opens HealthOS to the plain desktop behind a Day 2-3 PC app (PcScreenHost): same zoom, desktop, taskbar
+        /// and hum as Day 1, but no power checks and no Day 1 shift start.
+        /// </summary>
+        public void OpenForExternalApp()
+        {
+            if (isTransitioning && opening) return; // already opening
+            if (IsOpen && !isTransitioning)
+            {
+                MinimizeToDesktop(false);
+                return;
+            }
+            if (transitionRoutine != null) StopCoroutine(transitionRoutine);
+            transitionRoutine = StartCoroutine(OpenRoutine(external: true));
+
+            // First time the PC is used today: the same power-on and HealthOS chime as Day 1's boot.
+            int today = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 0;
+            if (today != lastBootChimeDay)
+            {
+                lastBootChimeDay = today;
+                Case01AudioSynth.Instance?.PlayPcPowerOn();
+                StartCoroutine(PlayChimeAfter(0.9f));
+            }
+        }
+
+        private int lastBootChimeDay = -1;
+
+        private IEnumerator PlayChimeAfter(float seconds)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+            Case01AudioSynth.Instance?.PlayOsStartupChime();
+        }
+
+        /// <summary>Back to the office after the last Day 2-3 PC app closed (also mid-animation).</summary>
+        public void CloseAfterExternalApp()
+        {
+            if (!IsOpen && !isTransitioning) return;
+            if (transitionRoutine != null) StopCoroutine(transitionRoutine);
+            transitionRoutine = StartCoroutine(CloseRoutine(true, false, keepCameraOverride: true));
+        }
+
         public void CloseToOffice(bool returnToDesk = true, bool triggerPhoneAfter = false)
         {
             if (!IsOpen || isTransitioning) return;
@@ -261,9 +310,10 @@ namespace HealthFiles
             transitionRoutine = StartCoroutine(CloseRoutine(returnToDesk, triggerPhoneAfter));
         }
 
-        private IEnumerator OpenRoutine()
+        private IEnumerator OpenRoutine(bool external = false)
         {
             isTransitioning = true;
+            opening = true;
             if (shakeRoutine != null) { StopCoroutine(shakeRoutine); shakeRoutine = null; }
             if (desktopRootRect != null) desktopRootRect.anchoredPosition = Vector2.zero;
 
@@ -274,7 +324,7 @@ namespace HealthFiles
             }
 
             yield return new WaitForSecondsRealtime(0.32f);
-            Case01ShiftManager.Instance?.StartShiftIfReady();
+            if (!external) Case01ShiftManager.Instance?.StartShiftIfReady();
 
             IsOpen = true;
             OnWorkstationVisibilityChanged?.Invoke(true);
@@ -284,7 +334,13 @@ namespace HealthFiles
             desktopRootRect.localScale = new Vector3(0.96f, 0.96f, 1f);
             Case01AudioSynth.Instance?.PlayMonitorHum(true);
 
-            if (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWaitingForMorningNews)
+            bool laterDay = CampaignStateManager.Instance != null && CampaignStateManager.Instance.ActiveDay >= 2;
+            if (external || laterDay)
+            {
+                // Days 2-4: start on the clean desktop, never on Day 1's finished audit window.
+                MinimizeToDesktop(playSound: false);
+            }
+            else if (Day1IntroController.Instance != null && Day1IntroController.Instance.IsWaitingForMorningNews)
             {
                 OpenApp("browser", playSound: false);
                 Case01WorkstationUI.Instance?.GoHome();
@@ -308,12 +364,14 @@ namespace HealthFiles
 
             desktopRootRect.localScale = Vector3.one;
             isTransitioning = false;
+            opening = false;
             transitionRoutine = null;
         }
 
-        private IEnumerator CloseRoutine(bool returnToDesk, bool triggerPhoneAfter)
+        private IEnumerator CloseRoutine(bool returnToDesk, bool triggerPhoneAfter, bool keepCameraOverride = false)
         {
             isTransitioning = true;
+            opening = false;
             DismissOSToast();
             if (shakeRoutine != null) { StopCoroutine(shakeRoutine); shakeRoutine = null; }
             if (desktopRootRect != null) desktopRootRect.anchoredPosition = Vector2.zero;
@@ -337,7 +395,9 @@ namespace HealthFiles
             if (CameraViewpointController.Instance != null)
             {
                 CameraViewpointController.Instance.IsCameraLockedByModal = false;
-                if (returnToDesk) CameraViewpointController.Instance.MoveToViewpoint("Desk");
+                // keepCameraOverride: a Day 2-3 scene may already have moved the camera (e.g. Sofia walking in).
+                bool sceneOwnsCamera = keepCameraOverride && CameraViewpointController.Instance.HasOverridePose;
+                if (returnToDesk && !sceneOwnsCamera) CameraViewpointController.Instance.MoveToViewpoint("Desk");
             }
 
             WorldSpaceMonitorOS.Instance?.RefreshLiveMirror();

@@ -306,7 +306,15 @@ namespace HealthFiles
             {
                 DailyBriefClipboard brief = DailyBriefClipboard.GetOrCreate();
                 Action armBrief = () => brief.Arm(dayNumber, ferrettiQuote, newTodayNote, onStartShift);
-                if (DayTransitionController.Instance != null) DayTransitionController.Instance.PlayWalkIn(armBrief);
+                Action afterWalkIn = armBrief;
+                // Days 2-4 start like a real morning: you walk into a dark office and switch the lights on yourself.
+                OfficeAtmosphereController atmos = OfficeAtmosphereController.Instance;
+                if (dayNumber >= 2 && atmos != null && DayTransitionController.Instance != null)
+                {
+                    atmos.SetOfficeCeilingLights(false, silent: true);
+                    afterWalkIn = () => StartCoroutine(WaitForLightsThen(armBrief));
+                }
+                if (DayTransitionController.Instance != null) DayTransitionController.Instance.PlayWalkIn(afterWalkIn);
                 else armBrief();
                 return;
             }
@@ -334,6 +342,28 @@ namespace HealthFiles
             }
             briefingGoalsText.text = sb.ToString().TrimEnd();
             SoundManager.Instance?.Play("paper_rustle", 0.65f);
+        }
+
+        /// <summary>After the walk-in on Days 2-4: waits until the player switches the ceiling lights on, then runs next.</summary>
+        private IEnumerator WaitForLightsThen(Action next)
+        {
+            OfficeAtmosphereController atmos = OfficeAtmosphereController.Instance;
+            float waited = 0f;
+            float nextReminder = 0f;
+            while (atmos != null && !atmos.IsOfficeCeilingLightOn && waited < 120f)
+            {
+                if (waited >= nextReminder)
+                {
+                    MissionManager.Instance?.NotifyStatus("Good morning. The office is dark: switch on the lights (the switch is next to the door, turn left).");
+                    nextReminder = waited + 20f;
+                }
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            // Never block the day: after two minutes the lights come on by themselves.
+            if (atmos != null && !atmos.IsOfficeCeilingLightOn) atmos.SetOfficeCeilingLights(true);
+            yield return new WaitForSecondsRealtime(0.4f);
+            next?.Invoke();
         }
 
         public void ShowHallwayTvTeaser(

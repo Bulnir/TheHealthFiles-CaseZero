@@ -1553,7 +1553,7 @@ namespace HealthFiles
                     $"•  Reliability: <b><color=#{relHex}>{pm.reliabilityScore}/100 [{PersonalizationManager.GetLevelLabel(pm.reliabilityScore)}]</color></b>   " +
                     $"•  Privacy: <b><color=#{privHex}>{pm.privacyScore}/100</color></b>   " +
                     $"•  Navigation: <b><color=#{navHex}>{pm.navigationScore}/100</color></b>\n" +
-                    "<color=#2B5E4D><i>The office phone is ringing again — Sofia Romano (Case 02, WP4) needs your help!</i></color>";
+                    "<color=#2B5E4D><i>Tomorrow: Sofia Romano needs your help.</i></color>";
             }
 
             if (modalBackdrop != null) modalBackdrop.SetActive(true);
@@ -3800,6 +3800,8 @@ namespace HealthFiles
                 MissionManager.Instance?.ResetForCase01Replay();
             }, InkPrimary);
             replayBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            // Hidden: a replay kept the week's Rumor and DHLI changes and only made them worse.
+            replayBtn.gameObject.SetActive(false);
 
             Button contBtn = CreateButton(ccBtns.transform, "ContinueCase02Btn", "Continue to Case 02 (Sofia) →", AccentSage, 44f, () =>
             {
@@ -4107,9 +4109,12 @@ namespace HealthFiles
 
             CreateButton(mainView.transform, "PauseRecalBtn", "★  DHLI Profile", PaperBtn, 44f, () =>
             {
-                SoundManager.Instance?.Play("ui_click", 0.5f);
-                pausePanel.SetActive(false);
-                OpenOnboardingModal(fromPause: true);
+                // Shows the live profile. It no longer re-runs the Day 0 self-check: that reset every score
+                // earned during the week back to the questionnaire values.
+                ClosePauseMenu();
+                if (inventoryDrawer != null) inventoryDrawer.SetActive(false);
+                if (dhliDrawer != null) dhliDrawer.SetActive(true);
+                RefreshDhliDrawer();
             }, InkPrimary);
 
             CreateButton(mainView.transform, "MainMenuBtn", "⌂  Main Menu", PaperBtn, 44f, () =>

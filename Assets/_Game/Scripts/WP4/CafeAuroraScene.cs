@@ -215,114 +215,141 @@ namespace HealthFiles.WP4
             root.SetParent(transform, false);
             root.position = Origin;
 
-            Color cream = new Color(0.94f, 0.89f, 0.80f);
-            Color terracotta = new Color(0.72f, 0.42f, 0.30f);
-            Color tileLight = new Color(0.93f, 0.88f, 0.79f);
-            Color walnut = new Color(0.33f, 0.21f, 0.14f);
-            Color oak = new Color(0.60f, 0.43f, 0.28f);
-            Color marble = new Color(0.92f, 0.91f, 0.88f);
-            Color sage = new Color(0.43f, 0.55f, 0.45f);
-            Color brass = new Color(0.80f, 0.63f, 0.33f);
-            Color chalk = new Color(0.13f, 0.17f, 0.15f);
+            // Look of "Bar Centrale" from Second Opinion: warm beige tiles, dark wood panelling, a mirrored back bar
+            // with bottles, a zinc-topped counter with a brass rail, marble bistro tables and green pendant shades.
+            // Seats, camera and guests keep their old positions.
+            Color tileA = Hex("#d8c6a6"), tileB = Hex("#c4ad8a");
+            Color wallLow = Hex("#6e4a32"), wallHigh = Hex("#ead9bb"), trim = Hex("#f4ead6");
+            Color wood = Hex("#7a4e30"), woodDark = Hex("#4a3426"), woodPanel = Hex("#8a5a37");
+            Color zinc = Hex("#cdd3d4"), brass = Hex("#c9a64a"), marble = Hex("#f1ece2"), iron = Hex("#2d3330");
+            Color shade = Hex("#2f5a4a"), mirror = Hex("#a9bcc2"), chairRed = Hex("#8a2b2b");
+            Color terracotta = new Color(0.72f, 0.42f, 0.30f), sage = new Color(0.43f, 0.55f, 0.45f);
 
-            // Room shell (9 x 9 m, 3.3 m high). The roof keeps the sun out: the light comes from the lamps.
+            // Room shell (10 x 9.5 m, 3.3 m high). The roof keeps the sun out: the light comes from the lamps.
             for (int x = -5; x < 5; x++)
                 for (int z = -4; z < 5; z++)
                     Box("FloorTile", new Vector3(x + 0.5f, -0.05f, z), new Vector3(1f, 0.1f, 1f),
-                        ((x + z) & 1) == 0 ? terracotta : tileLight, 0.3f);
-            Box("Ceiling", new Vector3(0f, 3.3f, 0.25f), new Vector3(10f, 0.1f, 9.5f), new Color(0.97f, 0.95f, 0.90f));
-            Box("WallBack", new Vector3(0f, 1.65f, 4.55f), new Vector3(10f, 3.3f, 0.2f), cream);
-            Box("WallLeft", new Vector3(-5.05f, 1.65f, 0.25f), new Vector3(0.2f, 3.3f, 9.5f), cream);
-            Box("WallFront", new Vector3(0f, 1.65f, -4.55f), new Vector3(10f, 3.3f, 0.2f), cream);
-            Box("WainscotBack", new Vector3(0f, 0.5f, 4.43f), new Vector3(10f, 1.0f, 0.05f), sage);
-            Box("WainscotLeft", new Vector3(-4.93f, 0.5f, 0.25f), new Vector3(0.05f, 1.0f, 9.5f), sage);
-            Box("PictureRail", new Vector3(0f, 2.2f, 4.42f), new Vector3(10f, 0.05f, 0.04f), walnut);
+                        ((x + z) & 1) == 0 ? tileA : tileB, 0.3f);
+            Box("Ceiling", new Vector3(0f, 3.3f, 0.25f), new Vector3(10f, 0.1f, 9.5f), trim);
+            Box("WallBack", new Vector3(0f, 1.65f, 4.55f), new Vector3(10f, 3.3f, 0.2f), wallHigh);
+            Box("WallLeft", new Vector3(-5.05f, 1.65f, 0.25f), new Vector3(0.2f, 3.3f, 9.5f), wallHigh);
+            Box("WallFront", new Vector3(0f, 1.65f, -4.55f), new Vector3(10f, 3.3f, 0.2f), wallHigh);
+            Box("PanelBack", new Vector3(0f, 0.6f, 4.43f), new Vector3(10f, 1.2f, 0.05f), wallLow);
+            Box("PanelLeft", new Vector3(-4.93f, 0.6f, 0.25f), new Vector3(0.05f, 1.2f, 9.5f), wallLow);
+            Box("PanelFront", new Vector3(0f, 0.6f, -4.43f), new Vector3(10f, 1.2f, 0.05f), wallLow);
+            Box("ChairRailBack", new Vector3(0f, 1.22f, 4.41f), new Vector3(10f, 0.05f, 0.06f), trim);
+            Box("ChairRailLeft", new Vector3(-4.91f, 1.22f, 0.25f), new Vector3(0.06f, 0.05f, 9.5f), trim);
+            Box("CorniceBack", new Vector3(0f, 3.18f, 4.42f), new Vector3(10f, 0.12f, 0.08f), trim);
 
-            // Right wall: a big street window (bright panes) with dark mullions.
-            Box("WallRightLow", new Vector3(5.05f, 0.45f, 0.25f), new Vector3(0.2f, 0.9f, 9.5f), cream);
-            Box("WallRightHigh", new Vector3(5.05f, 2.95f, 0.25f), new Vector3(0.2f, 0.7f, 9.5f), cream);
+            // Right wall: the street window (bright panes) with dark wood mullions.
+            Box("WallRightLow", new Vector3(5.05f, 0.45f, 0.25f), new Vector3(0.2f, 0.9f, 9.5f), wallLow);
+            Box("WallRightHigh", new Vector3(5.05f, 2.95f, 0.25f), new Vector3(0.2f, 0.7f, 9.5f), wallHigh);
             Box("WindowDaylight", new Vector3(5.1f, 1.75f, 0.25f), new Vector3(0.05f, 1.7f, 9.5f),
                 new Color(0.80f, 0.90f, 0.98f), 0.1f, new Color(0.75f, 0.86f, 0.97f) * 1.4f);
             for (int i = 0; i < 6; i++)
-                Box("Mullion", new Vector3(5.0f, 1.75f, -4.2f + i * 1.75f), new Vector3(0.08f, 1.7f, 0.08f), walnut);
-            Box("WindowSill", new Vector3(4.92f, 0.92f, 0.25f), new Vector3(0.2f, 0.05f, 9.5f), walnut);
+                Box("Mullion", new Vector3(5.0f, 1.75f, -4.2f + i * 1.75f), new Vector3(0.08f, 1.7f, 0.08f), woodDark);
+            Box("WindowSill", new Vector3(4.92f, 0.92f, 0.25f), new Vector3(0.2f, 0.05f, 9.5f), woodDark);
             TextLabel("WindowLettering", new Vector3(4.98f, 2.35f, 1.2f), Quaternion.Euler(0f, 90f, 0f),
-                "CAFFÈ AURORA", 0.07f, new Color(0.62f, 0.45f, 0.20f));
+                "CAFFÈ AURORA", 0.07f, brass);
 
-            // Counter along the back, left side.
-            Box("CounterBody", new Vector3(-2.2f, 0.55f, 3.25f), new Vector3(4.4f, 1.1f, 0.8f), walnut);
-            Box("CounterTop", new Vector3(-2.2f, 1.13f, 3.22f), new Vector3(4.6f, 0.06f, 0.95f), marble, 0.6f);
-            for (int i = 0; i < 6; i++)
-                Box("CounterPanel", new Vector3(-4.0f + i * 0.72f, 0.55f, 2.84f), new Vector3(0.6f, 0.8f, 0.02f), oak);
-            Box("CounterFootRail", new Vector3(-2.2f, 0.18f, 2.72f), new Vector3(4.4f, 0.04f, 0.04f), brass, 0.8f);
+            // Back bar: dark panelling, a big mirror and two shelves of bottles.
+            Box("BackBarPanel", new Vector3(-2.2f, 1.33f, 4.38f), new Vector3(5.2f, 2.65f, 0.12f), woodDark);
+            Box("BackBarMirror", new Vector3(-2.2f, 1.85f, 4.30f), new Vector3(4.9f, 1.05f, 0.02f), mirror, 0.95f);
+            string[] bottleColors = { "#3b6b3a", "#8a2b2b", "#d9a441", "#e9e4d8", "#2b4f7a", "#6a3a5a", "#c96f4a" };
+            for (int r = 0; r < 2; r++)
+            {
+                float y = 1.42f + r * 0.52f;
+                Box("BottleShelf", new Vector3(-2.2f, y - 0.02f, 4.2f), new Vector3(5.0f, 0.04f, 0.26f), woodDark);
+                for (int i = 0; i < 15; i++)
+                {
+                    float x = -4.5f + i * 0.32f;
+                    float h = 0.2f + ((i * 7 + r * 13) % 5) * 0.025f;
+                    Cylinder("Bottle", new Vector3(x, y + h * 0.5f, 4.2f), 0.045f, h, Hex(bottleColors[(i + r * 3) % bottleColors.Length]), 0.75f);
+                    Cylinder("BottleNeck", new Vector3(x, y + h + 0.035f, 4.2f), 0.018f, 0.07f, Hex("#2b2b2b"), 0.6f);
+                }
+            }
 
-            // Espresso machine with steam, cups, pastry case.
-            Box("EspressoBody", new Vector3(-3.3f, 1.4f, 3.35f), new Vector3(0.75f, 0.48f, 0.45f), new Color(0.75f, 0.76f, 0.78f), 0.85f);
-            Box("EspressoTop", new Vector3(-3.3f, 1.66f, 3.35f), new Vector3(0.8f, 0.04f, 0.5f), new Color(0.55f, 0.15f, 0.13f), 0.5f);
-            Box("EspressoGroup", new Vector3(-3.3f, 1.26f, 3.1f), new Vector3(0.14f, 0.08f, 0.12f), new Color(0.2f, 0.2f, 0.22f), 0.7f);
+            // The counter: wood front with panels, zinc top, a brass foot rail.
+            Box("CounterBody", new Vector3(-2.2f, 0.53f, 3.25f), new Vector3(4.6f, 1.05f, 0.8f), wood);
+            Box("CounterTop", new Vector3(-2.2f, 1.08f, 3.22f), new Vector3(4.7f, 0.05f, 0.95f), zinc, 0.85f);
+            for (int i = 0; i < 7; i++)
+                Box("CounterPanel", new Vector3(-4.2f + i * 0.66f, 0.52f, 2.84f), new Vector3(0.3f, 0.8f, 0.02f), woodPanel);
+            Box("CounterFootRail", new Vector3(-2.2f, 0.16f, 2.74f), new Vector3(4.6f, 0.04f, 0.04f), brass, 0.85f);
+
+            // Chrome espresso machine with a red top, cups on top and steam.
+            Box("EspressoBody", new Vector3(-3.3f, 1.33f, 3.35f), new Vector3(0.95f, 0.45f, 0.42f), Hex("#c8ced2"), 0.9f);
+            Box("EspressoTop", new Vector3(-3.3f, 1.58f, 3.35f), new Vector3(0.95f, 0.05f, 0.42f), Hex("#b03a2e"), 0.5f);
+            Box("EspressoGroup", new Vector3(-3.5f, 1.2f, 3.1f), new Vector3(0.12f, 0.08f, 0.12f), Hex("#2b2b2b"), 0.7f);
+            Box("EspressoGroup", new Vector3(-3.1f, 1.2f, 3.1f), new Vector3(0.12f, 0.08f, 0.12f), Hex("#2b2b2b"), 0.7f);
+            for (int i = 0; i < 4; i++)
+                Cylinder("TopCup", new Vector3(-3.6f + i * 0.2f, 1.64f, 3.35f), 0.045f, 0.06f, Hex("#f6f3ea"), 0.6f);
             steam = new GameObject("Steam").transform;
             steam.SetParent(root, false);
-            steam.localPosition = new Vector3(-3.3f, 1.2f, 3.08f);
+            steam.localPosition = new Vector3(-3.3f, 1.15f, 3.08f);
             for (int i = 0; i < 5; i++)
             {
                 Transform puff = Sphere("SteamPuff", Vector3.zero, 0.05f, new Color(1f, 1f, 1f), 0.1f, new Color(0.9f, 0.9f, 0.9f) * 0.4f);
                 puff.SetParent(steam, false);
             }
-            for (int i = 0; i < 3; i++) Cup(new Vector3(-2.6f + i * 0.22f, 1.16f, 3.3f));
-            Box("PastryCase", new Vector3(-1.25f, 1.36f, 3.15f), new Vector3(1.3f, 0.42f, 0.62f),
-                new Color(0.98f, 0.92f, 0.78f), 0.4f, new Color(1f, 0.85f, 0.55f) * 0.55f);
+            for (int i = 0; i < 3; i++) Cup(new Vector3(-2.6f + i * 0.22f, 1.11f, 3.3f));
+
+            // Glass pastry case with cornetti, the till and today's paper.
+            Box("PastryBase", new Vector3(-1.25f, 1.13f, 3.2f), new Vector3(1.1f, 0.06f, 0.46f), Hex("#efe6d4"));
+            Box("PastryGlass", new Vector3(-1.25f, 1.31f, 3.2f), new Vector3(1.04f, 0.3f, 0.4f), Hex("#d6e8ec"), 0.9f,
+                new Color(1f, 0.92f, 0.75f) * 0.25f);
+            for (int i = 0; i < 5; i++)
+                Sphere("Cornetto", new Vector3(-1.65f + i * 0.2f, 1.21f, 3.2f), 0.065f, Hex("#d9a441"));
+            Box("Till", new Vector3(-0.15f, 1.2f, 3.3f), new Vector3(0.45f, 0.2f, 0.3f), Hex("#2b2f33"), 0.4f);
+            Box("TillScreen", new Vector3(-0.15f, 1.36f, 3.25f), new Vector3(0.35f, 0.12f, 0.08f), Hex("#3a3f44"), 0.5f);
+            Box("Newspaper", new Vector3(-0.65f, 1.115f, 3.1f), new Vector3(0.26f, 0.01f, 0.4f), Hex("#efe9dc"));
+
+            // Price list on the back wall (right of the bar) and a notice board.
+            Box("MenuBoardFrame", new Vector3(1.9f, 2.25f, 4.42f), new Vector3(1.6f, 1.1f, 0.04f), woodDark);
+            Box("MenuBoard", new Vector3(1.9f, 2.25f, 4.40f), new Vector3(1.48f, 0.98f, 0.02f), Hex("#1f2522"), 0.05f);
+            TextLabel("MenuTitle", new Vector3(1.9f, 2.6f, 4.38f), Quaternion.identity, "LISTINO", 0.04f, Hex("#f3ead6"));
+            TextLabel("MenuItems", new Vector3(1.9f, 2.17f, 4.38f), Quaternion.identity,
+                "Espresso    1.20\nCappuccino  1.60\nCornetto    1.30\nSpremuta    2.50", 0.028f, Hex("#f3ead6"));
+            Box("NoticeBoard", new Vector3(3.9f, 2.0f, 4.42f), new Vector3(1.1f, 0.9f, 0.04f), Hex("#6b4a30"));
             for (int i = 0; i < 4; i++)
-                Sphere("Cornetto", new Vector3(-1.7f + i * 0.3f, 1.3f, 3.1f), 0.07f, new Color(0.85f, 0.58f, 0.27f));
+                Box("Notice", new Vector3(3.62f + (i % 2) * 0.55f, 2.17f - (i / 2) * 0.38f, 4.395f), new Vector3(0.38f, 0.28f, 0.01f),
+                    i == 1 ? Hex("#f2d675") : Hex("#f6f1e4"));
+            Box("SignBacking", new Vector3(-2.2f, 2.95f, 4.36f), new Vector3(2.6f, 0.42f, 0.04f), Hex("#5a1f1b"), 0.3f,
+                new Color(0.25f, 0.08f, 0.06f) * 0.4f);
+            TextLabel("Sign", new Vector3(-2.2f, 2.96f, 4.33f), Quaternion.identity, "Caffè Aurora", 0.06f, Hex("#ffd9a0"));
 
-            // Back wall: shelves with jars, menu board, sign.
-            for (int s = 0; s < 2; s++)
-            {
-                float y = 1.55f + s * 0.45f;
-                Box("Shelf", new Vector3(-2.6f, y, 4.33f), new Vector3(2.6f, 0.04f, 0.25f), oak);
-                for (int j = 0; j < 7; j++)
-                    Cylinder("Jar", new Vector3(-3.7f + j * 0.36f, y + 0.12f, 4.33f), 0.07f, 0.2f,
-                             Color.HSVToRGB(0.05f + 0.08f * ((j + s) % 5), 0.45f, 0.75f), 0.5f);
-            }
-            Box("MenuBoardFrame", new Vector3(-2.3f, 2.68f, 4.42f), new Vector3(2.5f, 0.95f, 0.04f), walnut);
-            Box("MenuBoard", new Vector3(-2.3f, 2.68f, 4.40f), new Vector3(2.35f, 0.82f, 0.02f), chalk, 0.05f);
-            TextLabel("MenuTitle", new Vector3(-2.3f, 2.95f, 4.38f), Quaternion.identity, "MENU", 0.045f, new Color(0.95f, 0.93f, 0.85f));
-            TextLabel("MenuItems", new Vector3(-2.3f, 2.6f, 4.38f), Quaternion.identity,
-                "Espresso  1.20     Cappuccino  1.60\nCornetto  1.30     Spremuta  2.50", 0.028f, new Color(0.95f, 0.93f, 0.85f));
-            Box("SignBacking", new Vector3(2.2f, 2.6f, 4.42f), new Vector3(3.0f, 0.7f, 0.04f),
-                new Color(0.32f, 0.14f, 0.12f), 0.3f, new Color(0.25f, 0.08f, 0.06f) * 0.4f);
-            TextLabel("Sign", new Vector3(2.2f, 2.62f, 4.39f), Quaternion.identity, "Caffè Aurora", 0.075f, new Color(1f, 0.86f, 0.55f));
-
-            // Tables: the player's (foreground), Luca's (next table), two empty ones.
-            Table(new Vector3(-0.35f, 0f, -1.65f), oak, marble, brass);
+            // Marble bistro tables on dark iron feet: the player's (foreground), Luca's (next table), two empty ones.
+            Table(new Vector3(-0.35f, 0f, -1.65f), iron, marble, iron);
             Cup(new Vector3(-0.2f, 0.77f, -1.45f));
-            Table(new Vector3(1.0f, 0f, 0.55f), oak, marble, brass);
+            Table(new Vector3(1.0f, 0f, 0.55f), iron, marble, iron);
             Cup(new Vector3(0.82f, 0.77f, 0.42f));
             Box("LucaPhone", new Vector3(1.15f, 0.77f, 0.4f), new Vector3(0.08f, 0.01f, 0.15f), new Color(0.08f, 0.08f, 0.1f), 0.8f);
             Box("LucaNotebook", new Vector3(1.25f, 0.765f, 0.65f), new Vector3(0.25f, 0.02f, 0.32f), new Color(0.25f, 0.35f, 0.55f));
-            Table(new Vector3(-1.8f, 0f, 0.9f), oak, marble, brass);
-            Table(new Vector3(3.3f, 0f, 2.3f), oak, marble, brass);
-            Table(new Vector3(3.4f, 0f, -0.9f), oak, marble, brass);
+            Table(new Vector3(-1.8f, 0f, 0.9f), iron, marble, iron);
+            Table(new Vector3(3.3f, 0f, 2.3f), iron, marble, iron);
+            Table(new Vector3(3.4f, 0f, -0.9f), iron, marble, iron);
 
-            Chair(new Vector3(-0.35f, 0f, -2.25f), 0f, walnut);
-            Chair(new Vector3(1.0f, 0f, 1.12f), 180f, walnut);  // Luca's chair, facing his table and the player
-            Chair(new Vector3(0.45f, 0f, 0.2f), 70f, walnut);
-            Chair(new Vector3(-1.8f, 0f, 1.45f), 180f, walnut);
-            Chair(new Vector3(-2.35f, 0f, 0.6f), 80f, walnut);
-            Chair(new Vector3(3.3f, 0f, 2.85f), 180f, walnut);
-            Chair(new Vector3(3.4f, 0f, -1.45f), 0f, walnut);
+            // Bistro chairs: red seats on dark legs.
+            Chair(new Vector3(-0.35f, 0f, -2.25f), 0f, chairRed);
+            Chair(new Vector3(1.0f, 0f, 1.12f), 180f, chairRed);  // Luca's chair, facing his table and the player
+            Chair(new Vector3(0.45f, 0f, 0.2f), 70f, chairRed);
+            Chair(new Vector3(-1.8f, 0f, 1.45f), 180f, chairRed);
+            Chair(new Vector3(-2.35f, 0f, 0.6f), 80f, chairRed);
+            Chair(new Vector3(3.3f, 0f, 2.85f), 180f, chairRed);
+            Chair(new Vector3(3.4f, 0f, -1.45f), 0f, chairRed);
 
-            // Pendant lamps over the tables + a soft fill light and a cool window light.
-            Pendant(new Vector3(1.0f, 0f, 0.55f), brass);
-            Pendant(new Vector3(-1.8f, 0f, 0.9f), brass);
-            Pendant(new Vector3(3.3f, 0f, 2.3f), brass);
-            Pendant(new Vector3(-2.2f, 0f, 3.1f), brass);
-            PointLight("FillLight", new Vector3(0f, 2.9f, 0f), new Color(1f, 0.90f, 0.78f), 1.1f, 10f);
-            PointLight("WindowLight", new Vector3(4.2f, 2.0f, 0.3f), new Color(0.80f, 0.88f, 1f), 1.4f, 6.5f);
+            // Green pendant shades over the tables and the bar, warm lamp light and a cool window light.
+            Pendant(new Vector3(1.0f, 0f, 0.55f), shade);
+            Pendant(new Vector3(-1.8f, 0f, 0.9f), shade);
+            Pendant(new Vector3(3.3f, 0f, 2.3f), shade);
+            Pendant(new Vector3(-3.3f, 0f, 3.0f), shade);
+            Pendant(new Vector3(-1.1f, 0f, 3.0f), shade);
+            PointLight("FillLight", new Vector3(0f, 2.9f, 0f), Hex("#ffd7a0"), 1.0f, 10f);
+            PointLight("BarLight", new Vector3(-2.2f, 2.6f, 2.4f), Hex("#ffd7a0"), 1.1f, 6.5f);
+            PointLight("WindowLight", new Vector3(4.2f, 2.0f, 0.3f), new Color(0.80f, 0.88f, 1f), 1.3f, 6.5f);
 
             // Plants.
-            Plant(new Vector3(-4.5f, 0f, 4.0f), terracotta, sage);
-            Plant(new Vector3(4.5f, 0f, 4.0f), terracotta, sage);
             Plant(new Vector3(-4.5f, 0f, -1.5f), terracotta, sage);
+            Plant(new Vector3(4.5f, 0f, 4.0f), terracotta, sage);
 
             // People: Luca Ferri at the next table, the barista behind the counter.
             Transform lucaSeat = new GameObject("LucaFerri").transform;
@@ -387,11 +414,15 @@ namespace HealthFiles.WP4
             chair.SetParent(root, false);
             chair.localPosition = at;
             chair.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            Box("Seat", new Vector3(0f, 0.45f, 0f), new Vector3(0.42f, 0.04f, 0.42f), wood, 0.3f, null, chair);
-            Box("Back", new Vector3(0f, 0.72f, -0.2f), new Vector3(0.42f, 0.5f, 0.03f), wood, 0.3f, null, chair);
+            Color legs = new Color(0.18f, 0.20f, 0.19f);
+            Box("Seat", new Vector3(0f, 0.45f, 0f), new Vector3(0.42f, 0.05f, 0.42f), wood, 0.35f, null, chair);
+            Box("BackTop", new Vector3(0f, 0.86f, -0.2f), new Vector3(0.42f, 0.12f, 0.03f), wood, 0.35f, null, chair);
             for (int x = -1; x <= 1; x += 2)
+            {
+                Box("BackPost", new Vector3(x * 0.19f, 0.66f, -0.2f), new Vector3(0.025f, 0.42f, 0.025f), legs, 0.5f, null, chair);
                 for (int z = -1; z <= 1; z += 2)
-                    Box("Leg", new Vector3(x * 0.18f, 0.22f, z * 0.18f), new Vector3(0.03f, 0.44f, 0.03f), wood, 0.3f, null, chair);
+                    Box("Leg", new Vector3(x * 0.18f, 0.22f, z * 0.18f), new Vector3(0.025f, 0.44f, 0.025f), legs, 0.5f, null, chair);
+            }
         }
 
         private void Cup(Vector3 at)
@@ -404,7 +435,8 @@ namespace HealthFiles.WP4
         private void Pendant(Vector3 overTable, Color metal)
         {
             Cylinder("PendantCord", overTable + new Vector3(0f, 2.75f, 0f), 0.006f, 1.1f, new Color(0.1f, 0.1f, 0.1f));
-            Cylinder("PendantShade", overTable + new Vector3(0f, 2.15f, 0f), 0.2f, 0.16f, metal, 0.7f);
+            Cylinder("PendantShade", overTable + new Vector3(0f, 2.17f, 0f), 0.24f, 0.14f, metal, 0.6f);
+            Cylinder("PendantCap", overTable + new Vector3(0f, 2.27f, 0f), 0.08f, 0.08f, metal, 0.6f);
             Sphere("PendantBulb", overTable + new Vector3(0f, 2.06f, 0f), 0.06f, new Color(1f, 0.95f, 0.8f), 0.2f, new Color(1f, 0.85f, 0.55f) * 2.2f);
             PointLight("PendantLight", overTable + new Vector3(0f, 1.95f, 0f), new Color(1f, 0.82f, 0.58f), 1.6f, 4.2f);
         }
@@ -467,6 +499,11 @@ namespace HealthFiles.WP4
             materials[key] = m;
             owned.Add(m);
             return m;
+        }
+
+        private static Color Hex(string html)
+        {
+            return ColorUtility.TryParseHtmlString(html, out Color c) ? c : Color.magenta;
         }
 
         private void PointLight(string name, Vector3 localPos, Color color, float intensity, float range)

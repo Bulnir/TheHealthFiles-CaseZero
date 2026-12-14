@@ -232,6 +232,55 @@ namespace HealthFiles.WP4
         /// A vertical scroll area that fills its parent. Put children into the returned content transform;
         /// it grows automatically with its children.
         /// </summary>
+        /// <summary>
+        /// A smartphone drawn in UI: dark body with a metal edge, status bar (time, signal, battery), a notch and a
+        /// home bar. Returns the screen, where the app content goes. The phone is centred in its parent.
+        /// </summary>
+        public static RectTransform MakePhone(Transform parent, Vector2 size, string clock)
+        {
+            Color bodyColor = new Color(0.07f, 0.07f, 0.08f, 1f);
+            RectTransform body = MakePanel(parent, "Phone", bodyColor, false);
+            body.anchorMin = body.anchorMax = new Vector2(0.5f, 0.5f);
+            body.pivot = new Vector2(0.5f, 0.5f);
+            body.sizeDelta = size;
+            body.anchoredPosition = Vector2.zero;
+            Outline edge = body.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(0.58f, 0.60f, 0.64f, 1f);
+            edge.effectDistance = new Vector2(3f, -3f);
+            Shadow drop = body.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0f, 0f, 0f, 0.35f);
+            drop.effectDistance = new Vector2(6f, -8f);
+
+            RectTransform status = MakeEmpty(body, "StatusBar");
+            status.anchorMin = new Vector2(0f, 1f);
+            status.anchorMax = new Vector2(1f, 1f);
+            status.pivot = new Vector2(0.5f, 1f);
+            status.sizeDelta = new Vector2(0f, 34f);
+            status.anchoredPosition = Vector2.zero;
+            Text time = MakeText(status, "<b>" + clock + "</b>", 12, Color.white, TextAnchor.MiddleLeft);
+            Fill(time.rectTransform);
+            time.rectTransform.offsetMin = new Vector2(22f, 0f);
+            Text icons = MakeText(status, "<b>5G    76%</b>", 11, Color.white, TextAnchor.MiddleRight);
+            Fill(icons.rectTransform);
+            icons.rectTransform.offsetMax = new Vector2(-20f, 0f);
+            RectTransform notch = MakePanel(status, "Notch", Color.black, false);
+            notch.anchorMin = notch.anchorMax = new Vector2(0.5f, 0.5f);
+            notch.sizeDelta = new Vector2(84f, 18f);
+
+            RectTransform screen = MakePanel(body, "Screen", Color.white, false);
+            screen.anchorMin = Vector2.zero;
+            screen.anchorMax = Vector2.one;
+            screen.offsetMin = new Vector2(9f, 24f);
+            screen.offsetMax = new Vector2(-9f, -34f);
+
+            RectTransform home = MakePanel(body, "HomeBar", new Color(0.85f, 0.85f, 0.88f, 1f), false);
+            home.anchorMin = home.anchorMax = new Vector2(0.5f, 0f);
+            home.pivot = new Vector2(0.5f, 0f);
+            home.sizeDelta = new Vector2(96f, 4f);
+            home.anchoredPosition = new Vector2(0f, 9f);
+            return screen;
+        }
+
         public static RectTransform MakeScrollArea(Transform parent, Color background, int spacing, int padding)
         {
             RectTransform root = MakePanel(parent, "ScrollArea", background);

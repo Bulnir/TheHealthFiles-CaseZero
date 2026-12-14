@@ -476,9 +476,8 @@ namespace HealthFiles
                     "\"#VitaPulseSavedMe is trending\"",
                     "A glossy influencer reel praising VitaPulse just passed 2 million views tonight as citizens flood the comments...\n\nTomorrow (Day 2 · Wednesday): Sofia Romano & Caffè Aurora.",
                     "CONTINUE TO DAY 2 (SOFIA)  →",
-                    () => { proceedClicked = true; choiceMade = true; },
-                    "REPLAY DAY 1 SHIFT",
-                    () => { replayClicked = true; choiceMade = true; });
+                    () => { proceedClicked = true; choiceMade = true; });
+                // No "Replay Day 1" here: a replay kept the week's Rumor and DHLI changes and only made them worse.
 
                 while (!choiceMade)
                 {

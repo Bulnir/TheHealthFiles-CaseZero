@@ -149,6 +149,7 @@ namespace HealthFiles.WP5
             {
                 wrongPicks++;
                 shift.RegisterMistake("look-alike portal: " + FakeAddress + " is not in the official directory", 6f);
+                PersonalizationManager.Instance?.RecordMistake(DhliDomain.Navigation, 8);
                 pickInfo.text = "<color=#7A2E2E><b>This is not San Rocco.</b></color> The page copies the logo, but the " +
                                 "address is not the one in the MDHA directory and its certificate is expired. Try the other one.";
                 StartBreach("You typed a login on a look-alike page. A trojan came in with it.");
@@ -158,6 +159,7 @@ namespace HealthFiles.WP5
             }
 
             PortalVerified = true;
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, wrongPicks == 0 ? 12 : 6);
             EvidenceManager.Instance?.AddEvidence("portal_verified");
             CampaignStateManager.Instance?.CompleteObjective("d3_portal");
             shift.AddRumor(sawDirectory || sawRealPadlock ? -6f : -3f);
@@ -286,6 +288,7 @@ namespace HealthFiles.WP5
             GuidanceFound = true;
             popup.SetActive(false);
             EvidenceManager.Instance?.AddEvidence("clinical_guidance");
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 10);
             CampaignStateManager.Instance?.CompleteObjective("d3_guidance");
             shift.AddRumor(-8f);
             WP4Audio.Play("objection_sting", 0.6f);
@@ -302,11 +305,13 @@ namespace HealthFiles.WP5
             if (getIt)
             {
                 shift.RegisterMistake("clicked a 'FREE' look-alike offer (vitalpulse-check.biz)", 8f);
+                PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 8);
                 StartBreach("The FREE scanner was malware: \"vitalpulse\" with an extra L.");
             }
             else
             {
                 shift.AddRumor(-2f);
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 4);
                 toast("Pop-up closed. vitalpulse-check.biz: an extra L, a look-alike. Good catch.");
             }
         }
@@ -347,6 +352,7 @@ namespace HealthFiles.WP5
                 {
                     Breach = BreachPhase.Replug;
                     shift.AddRumor(-2f);
+                    PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 6);
                     toast("MARCO (chat): \"Air gap! The trojan can't phone home now. Plug the cable back in and I'll clean the browser.\"");
                     return;
                 }
@@ -356,6 +362,7 @@ namespace HealthFiles.WP5
                     Breach = BreachPhase.None;
                     breach.SetActive(false);
                     shift.RegisterMistake("the trojan sent data out before the cable was pulled", 6f);
+                    PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 6);
                     shift.JumpClockTo(Mathf.RoundToInt(shift.ClockMinutes) + 15);
                     toast("MARCO (chat): \"Too late, it phoned home. I wiped the browser remotely: 15 minutes gone. Don't click free things.\"");
                 }

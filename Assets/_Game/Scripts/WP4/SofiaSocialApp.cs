@@ -41,6 +41,7 @@ namespace HealthFiles.WP4
 
         private AppMode mode = AppMode.ReadOnly;
         private bool oldPostExpanded;
+        private bool sharedUnchecked;
         private bool viewsRunning = true;
         private double views = 1204330;
         private float viewsPerSecond = 2300f;
@@ -359,8 +360,11 @@ namespace HealthFiles.WP4
         private void RefreshNotes()
         {
             if (notesText == null) return;
-            bool guided = PersonalizationManager.Instance != null &&
-                          PersonalizationManager.Instance.IsGuidedMode(DhliDomain.Reliability);
+            // How much the notes say depends on the player's level (Day 0 interview + daily grades):
+            // Guided = step by step, Balanced = a direction, Independent = only the question.
+            PersonalizationManager pm = PersonalizationManager.Instance;
+            bool guided = pm != null && pm.IsGuidedMode(DhliDomain.Reliability);
+            bool independent = pm != null && !guided && pm.Tier == PersonalizationManager.DifficultyTier.Independent;
             bool promo = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("promo_agreement");
             bool hospital = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("hospital_claim");
 
@@ -368,7 +372,29 @@ namespace HealthFiles.WP4
             string body;
             string hint = "";
 
-            if (mode == AppMode.SecondLook)
+            if (mode == AppMode.SecondLook && independent)
+            {
+                body = "<i>Something in this video claims an official approval.</i>\n\n" +
+                       Task(hospital, "Find it and collect it as evidence");
+            }
+            else if (mode == AppMode.SecondLook && !guided)
+            {
+                body = Task(watchedReel, "Watch the video again, closely") +
+                       Task(hospital, "Collect what you spot");
+                if (!hospital && watchedReel) hint = "Watch every part of the frame, not just Giulia.";
+            }
+            else if (mode == AppMode.Investigate && independent)
+            {
+                body = "<i>\"Not sponsored, just my story!\"  Is that true?</i>\n\n" +
+                       Task(promo, "Find evidence of who paid for the video");
+            }
+            else if (mode == AppMode.Investigate && !guided)
+            {
+                body = Task(watchedReel, "Watch the viral video") +
+                       Task(promo, "Find out who is behind it");
+                if (watchedReel && !promo) hint = "Who is @giulia.glows, and what did she post before this video?";
+            }
+            else if (mode == AppMode.SecondLook)
             {
                 body = Task(watchedReel, "Play the viral video again") +
                        Task(hospital, "Spot what appears in the corner and click it") +
@@ -393,7 +419,7 @@ namespace HealthFiles.WP4
             }
 
             // Guided players always see the hint; others only once they are past the first step
-            bool showHint = !string.IsNullOrEmpty(hint) && (guided || mode == AppMode.SecondLook || watchedReel);
+            bool showHint = !string.IsNullOrEmpty(hint) && !independent && (guided || mode == AppMode.SecondLook || watchedReel);
             notesText.text = title + body + (showHint ? $"\n<color=#7D2629><b>Next:</b> {hint}</color>" : "") +
                              "\n\n<size=12><i>Close the pop-ups with x. Never click their offers!</i></size>";
         }
@@ -696,16 +722,34 @@ namespace HealthFiles.WP4
 
             RectTransform row = AddRow(scrollContent, 38f);
             WP4UI.MakeButton(row, $"Open {Handle} profile", WP4UI.SocialViolet, Color.white, ShowProfile, 38f);
-            WP4UI.MakeButton(row, "Share", WP4UI.PaperCard, WP4UI.SocialInk, () =>
-            {
-                onIrrelevantClick?.Invoke();
-                Toast("You don't share it. You're here to check it.");
-            }, 38f);
+            WP4UI.MakeButton(row, "Share", WP4UI.PaperCard, WP4UI.SocialInk, ShareUncheckedVideo, 38f);
 
             AddText(scrollContent, "<b>Top comments</b>", 15, WP4UI.SocialInk, 22f);
             AddComment("@marta_runs", "OMG downloading right now");
             AddComment("@luca.b", "my aunt says doctors hate this app lol");
             AddComment("@fitwithfede", "1M+ views can't be wrong!!");
+        }
+
+        /// <summary>
+        /// Sharing the reel before checking it is a real mistake: the player spreads a claim nobody has verified.
+        /// The first share costs Rumor and a mistake (it counts in Sofia's grade) and lowers Reliability.
+        /// </summary>
+        private void ShareUncheckedVideo()
+        {
+            if (sharedUnchecked)
+            {
+                Toast("You already shared it once. Check first, share later.");
+                return;
+            }
+            sharedUnchecked = true;
+            WP4Audio.Play("wrong_buzz", 0.6f);
+            PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 6);
+            SofiaShift shift = SofiaShift.Instance;
+            if (shift != null && shift.IsRunning)
+                shift.RegisterMistake("You shared a video nobody has checked yet.", 8f);
+            else
+                CampaignStateManager.Instance?.AddRumor(8f, "Shared an unchecked video");
+            Toast("Shared. One more person spreading a claim nobody has checked. (+8% Rumor)");
         }
 
         private void AddComment(string user, string text)

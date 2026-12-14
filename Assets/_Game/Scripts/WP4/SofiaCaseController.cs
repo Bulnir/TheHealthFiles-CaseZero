@@ -157,6 +157,18 @@ namespace HealthFiles.WP4
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreateInOfficeScene()
         {
+            // RuntimeInitializeOnLoadMethod runs once per app start. Restart (ESC menu) reloads the scene,
+            // so the controller is also created again on every scene load, or the week stopped after Day 1.
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnAnySceneLoaded;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnAnySceneLoaded;
+            CreateIfOfficeScene();
+        }
+
+        private static void OnAnySceneLoaded(UnityEngine.SceneManagement.Scene scene,
+                                             UnityEngine.SceneManagement.LoadSceneMode mode) => CreateIfOfficeScene();
+
+        private static void CreateIfOfficeScene()
+        {
             if (Instance != null) return;
             if (FindFirstObjectByType<MissionManager>() == null) return;
             new GameObject("WP4_SofiaCase").AddComponent<SofiaCaseController>();
@@ -191,6 +203,9 @@ namespace HealthFiles.WP4
             permissions = SofiaPermissionsPanel.Create(canvas.transform);
             cafe = LucaCafePanel.Create(canvas.transform);
             call = SofiaCallPanel.Create(canvas.transform);
+            // The PC apps open as windows on the HealthOS desktop, like Day 1's browser.
+            PcScreenHost.Attach(social.gameObject, "HealthWire Browser  —  healthgram.app/@giulia.glows", "browser");
+            PcScreenHost.Attach(sorter.gameObject, "HealthWire Browser  —  healthgram.app  ·  comment review", "browser");
             BuildArchivePanel();
             BuildRulesPanel();
             BuildLinkPanel();
@@ -333,7 +348,9 @@ namespace HealthFiles.WP4
             CampaignStateManager.Instance?.SetActiveDay(2);
             // Overnight the reel passed 2 million views: Day 2 starts at 35% or more (Screenplay 2.1).
             CampaignStateManager campaign = CampaignStateManager.Instance;
-            if (campaign != null) campaign.SetRumor(Mathf.Max(campaign.RumorMeter, 15f) + 20f);
+            // The reel went viral overnight, so the rumor rises, but the day never starts above 55%:
+            // a player who struggled on Day 1 can still turn the week around.
+            if (campaign != null) campaign.SetRumor(Mathf.Min(Mathf.Max(campaign.RumorMeter, 15f) + 12f, 55f));
             actionBar.SetActive(showActionBar && !hasOffice);
             SetStep(Step.Rules);
             if (hasOffice && DayBriefingAndTvOverlay.Instance != null)
@@ -347,7 +364,7 @@ namespace HealthFiles.WP4
             }
             else
             {
-                CampaignStateManager.Instance?.SetDayObjectives(2, Day2Goals);
+                CampaignStateManager.Instance?.SetDayObjectives(2, Day2GoalsForPlayer);
                 ShowRules(true);
             }
         }
@@ -364,6 +381,25 @@ namespace HealthFiles.WP4
             ("d2_logo",        "Take a second look at the reel")
         };
 
+        /// <summary>
+        /// The same goals for Balanced and Independent players: questions to answer, not steps to follow.
+        /// Guided players get the step-by-step list above.
+        /// </summary>
+        private static readonly (string id, string label)[] Day2GoalsOpen =
+        {
+            ("d2_reel",        "\"Not sponsored, just my story\": is that true?"),
+            ("d2_comments",    "Are the people in the comments real?"),
+            ("d2_archive",     "Has Giulia done this before?"),
+            ("d2_cafe",        "Lunch: help the student at the next table"),
+            ("d2_objection",   "Convince Sofia, with evidence"),
+            ("d2_permissions", "What does the app know about Sofia?"),
+            ("d2_logo",        "Is anything else in the video not what it seems?")
+        };
+
+        private static (string id, string label)[] Day2GoalsForPlayer =>
+            PersonalizationManager.Instance != null && PersonalizationManager.Instance.Tier != PersonalizationManager.DifficultyTier.Guided
+                ? Day2GoalsOpen : Day2Goals;
+
         /// <summary>Office: Day 2 title card, then Ferretti's briefing in the meeting room (DayBriefingAndTvOverlay).</summary>
         private void ShowDay2Briefing()
         {
@@ -374,7 +410,7 @@ namespace HealthFiles.WP4
                     2,
                     "\"VITAPULSE SAVED MY LIFE?\"",
                     "Everyone is sharing Giulia Vale's reel: she says VitaPulse caught a disease her doctors missed. Two million views since midnight. Popular isn't proven.",
-                    Day2Goals,
+                    Day2GoalsForPlayer,
                     () =>
                     {
                         ferrettiCallDone = true;

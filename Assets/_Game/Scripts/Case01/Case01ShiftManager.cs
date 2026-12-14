@@ -142,6 +142,15 @@ namespace HealthFiles
                 HealthFiles.WP4.SofiaShift dayShift = HealthFiles.WP4.SofiaShift.Instance;
                 if (dayShift != null && dayShift.IsRunning) return dayShift.ClockText;
                 if (IsTrainingMode) return "TRAINING";
+                // Days 2-4 before (or after) that day's shift: show the day's own time, never Day 1's frozen clock.
+                CampaignStateManager campaign = CampaignStateManager.Instance;
+                if (campaign != null && campaign.ActiveDay >= 4 && HealthFiles.Day4.FinalDayController.Instance != null)
+                    return HealthFiles.Day4.FinalDayController.Instance.ClockText;
+                if (campaign != null && campaign.ActiveDay >= 2)
+                {
+                    bool dayStarted = dayShift != null && dayShift.ClockMinutes > HealthFiles.WP4.SofiaShift.StartMinutes + 0.5f;
+                    return dayStarted ? dayShift.ClockText : "08:55";
+                }
                 // Maps 0.0 -> 1.0 smoothly onto 09:00 -> 17:00 (8 office hours = 480 minutes), then continues into Overtime
                 float rawRatio = ShiftTotalSeconds > 0.01f ? (ShiftElapsedSeconds / ShiftTotalSeconds) : 0f;
                 int totalMins = Mathf.Clamp(Mathf.FloorToInt(rawRatio * 480f), 0, 779);

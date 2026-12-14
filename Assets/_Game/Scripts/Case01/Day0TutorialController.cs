@@ -1838,13 +1838,11 @@ namespace HealthFiles
             ch.spacing = 16; ch.childControlWidth = true; ch.childControlHeight = true;
             ch.childForceExpandWidth = true; ch.childForceExpandHeight = true;
 
-            string[] tierTags = { "GUIDED", "BALANCED", "INDEPENDENT" };
-            Color[] tierCols =
-            {
-                new Color(0.62f, 0.41f, 0.10f, 1f), // Warm Antique Ochre
-                new Color(0.502f, 0.169f, 0.231f, 1f), // Warm Merlot Wine
-                new Color(0.11f, 0.42f, 0.32f, 1f)  // Refined Pine-Emerald
-            };
+            // Neutral A / B / C labels in one colour: the cards must not tell the player which answer is the
+            // "good" one (a GUIDED / INDEPENDENT label pushes people towards the confident answer).
+            string[] tierTags = { "A", "B", "C" };
+            Color neutralTag = new Color(0.502f, 0.169f, 0.231f, 1f); // Warm Merlot Wine
+            Color[] tierCols = { neutralTag, neutralTag, neutralTag };
             for (int i = 0; i < 3; i++)
             {
                 int idx = i;

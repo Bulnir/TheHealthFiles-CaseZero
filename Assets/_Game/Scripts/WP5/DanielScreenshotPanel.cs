@@ -81,6 +81,7 @@ namespace HealthFiles.WP5
         {
             Solved = true;
             EvidenceManager.Instance?.AddEvidence("screenshot_altered");
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 10);
             CampaignStateManager.Instance?.CompleteObjective("d3_difference");
             shift.AddRumor(-6f);
             WP4Audio.Play("objection_sting", 0.7f);

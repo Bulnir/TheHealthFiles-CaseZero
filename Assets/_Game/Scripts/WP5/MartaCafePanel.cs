@@ -84,6 +84,7 @@ namespace HealthFiles.WP5
             AddLeftButton("\"It's from your cousin, so it's fine\"", () =>
             {
                 shift.RegisterMistake("a cousin is not a source: the message was never traced", 3f);
+                PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 4);
                 martaText.text = "<b>Marta:</b> \"" + Line("wrong_answer", null, "Cousin sent it. It's fine.") + "\"\n\n" +
                                  "<color=#7A2E2E>Rule #11: look at who sent it <b>first</b>. Tap \"Forwarded from\" on her phone.</color>";
             }, WP4UI.PaperBtn);
@@ -107,6 +108,7 @@ namespace HealthFiles.WP5
             if (traced) return;
             traced = true;
             EvidenceManager.Instance?.AddEvidence("forward_chain");
+            PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 8);
             shift.AddRumor(-6f);
             WP4Audio.Play("objection_sting", 0.6f);
             toast("Evidence: Marta's Forwarded Message - Chain Traced. It began with a Clickora ambassador, not a hospital.");
@@ -138,6 +140,7 @@ namespace HealthFiles.WP5
                         Line("outcome_b", null, "Two of my relatives really appreciated it.") + "\"\n\n" +
                         "\"I taught children to check their answers for thirty years. I should have checked mine. Thank you, dear.\"";
                     shift.AddRumor(-10f);
+                    PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 5);
                     campaign?.SetNpcOutcome("marta", true);
                     WP4Audio.Play("evidence_unlock", 0.6f);
                     break;

@@ -565,6 +565,25 @@ namespace HealthFiles
                 return;
             }
 
+            // Days 2-4: the lock screen shows today's case and today's clock, never Day 1's finished audit
+            // ("CASE 01 AUDIT COMPLETE · 21:59 OT" used to stay on the monitor for the rest of the week).
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            if (campaign != null && campaign.ActiveDay >= 2 && (sm == null || !sm.IsInfected))
+            {
+                int day = Mathf.Clamp(campaign.ActiveDay, 2, 4);
+                string[] caseTitles = { "", "", "CASE 02  ·  SOFIA ROMANO", "CASE 03  ·  DANIEL CONTI", "FINAL REPORT" };
+                Color accent = new Color(0.32f, 0.68f, 0.90f, 0.92f);
+                if (mirrorNotifCardObj != null) mirrorNotifCardObj.SetActive(true);
+                if (mirrorOutline != null) mirrorOutline.effectColor = accent;
+                if (mirrorAccentStripe != null) mirrorAccentStripe.color = accent;
+                mirrorClockText.text = sm != null ? sm.ShiftClockFormatted : "08:55";
+                mirrorClockText.color = Color.white;
+                mirrorFileText.text = $"<b>{caseTitles[day]}</b>\nClick the monitor to open HealthOS";
+                mirrorHeaderText.text = $"DAY {day}";
+                mirrorStatusText.text = $"{lanTag}   ·   {inboxNote}";
+                return;
+            }
+
             if (sm == null || (mm != null && mm.CurrentState < MissionState.Alex_InspectBlogAndPolicy) || sm.Phase == ShiftPhase.LockedPreShift)
             {
                 // Calm, authentic idle Windows 11 / macOS lock screen — let the wallpaper & clock shine!
@@ -2090,8 +2109,8 @@ namespace HealthFiles
             CreateButton(main, "File_Blog",   "🌐  Case_01_Alex_Blog_Audit.url   (Open in Browser)", new Color(0.92f, 0.94f, 0.97f, 1f), 38f, () => OpenOSApp("browser_audit"), new Color(0.13f, 0.15f, 0.18f));
             CreateButton(main, "File_Policy", "📄  VitaPulse_Privacy_Policy_v4.2.pdf", new Color(0.92f, 0.94f, 0.97f, 1f), 38f, () => OpenOSApp("policy"), new Color(0.13f, 0.15f, 0.18f));
             CreateButton(main, "File_Notes",  "📝  CaseNotes.txt", new Color(0.92f, 0.94f, 0.97f, 1f), 38f, () => OpenOSApp("notes"), new Color(0.13f, 0.15f, 0.18f));
-            CreateButton(main, "File_Sofia",  "📁  Case_02_Sofia_Romano  (WP4 — Pending Call)", new Color(0.95f, 0.94f, 0.91f, 1f), 38f, () => ShowDesktopToast("Case 02 (Sofia) unlocks after Case 01!"), new Color(0.35f, 0.35f, 0.38f));
-            CreateButton(main, "File_Daniel", "📁  Case_03_Daniel_Conti  (WP5 — Locked)", new Color(0.95f, 0.94f, 0.91f, 1f), 38f, () => ShowDesktopToast("Case 03 (Daniel) unlocks after Case 02!"), new Color(0.35f, 0.35f, 0.38f));
+            CreateButton(main, "File_Sofia",  "📁  Case_02_Sofia_Romano  (Opens on Wednesday)", new Color(0.95f, 0.94f, 0.91f, 1f), 38f, () => ShowDesktopToast("Case 02 (Sofia) unlocks after Case 01!"), new Color(0.35f, 0.35f, 0.38f));
+            CreateButton(main, "File_Daniel", "📁  Case_03_Daniel_Conti  (Locked)", new Color(0.95f, 0.94f, 0.91f, 1f), 38f, () => ShowDesktopToast("Case 03 (Daniel) unlocks after Case 02!"), new Color(0.35f, 0.35f, 0.38f));
 
             appExplorerObj = root;
         }
@@ -2185,9 +2204,9 @@ namespace HealthFiles
                 "<b>CaseNotes.txt — Digital Health Investigation Office</b>\n" +
                 "──────────────────────────────────────────\n\n" +
                 "•  Case 01 — Alex Moretti: Blog claim vs Privacy Policy Section 4.2\n" +
-                "•  Case 02 — Sofia Romano (WP4): Viral video & App permissions\n" +
-                "•  Case 03 — Daniel Conti (WP5): Verified portal & Altered screenshot\n" +
-                "•  Final Case (WP5): Connect all clues on the Cork Board & publish report.\n\n" +
+                "•  Case 02 — Sofia Romano: Viral video & App permissions\n" +
+                "•  Case 03 — Daniel Conti: Verified portal & Altered screenshot\n" +
+                "•  Final Case: Connect all clues on the Cork Board & publish report.\n\n" +
                 "<i>Golden Rule: Source — Evidence — Context.</i>",
                 14, new Color(0.14f, 0.15f, 0.17f), TextAnchor.UpperLeft);
             if (monoFont != null) txt.font = monoFont;

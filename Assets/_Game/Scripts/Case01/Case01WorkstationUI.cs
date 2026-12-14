@@ -1667,7 +1667,9 @@ namespace HealthFiles
 
             bool done = sm.Phase == ShiftPhase.ShiftCompleted ||
                         (MissionManager.Instance != null && MissionManager.Instance.CurrentState > MissionState.Alex_InspectBlogAndPolicy);
-            if (postAuditBanner != null) postAuditBanner.SetActive(done && !failed && !supWait && !sm.IsTrainingMode);
+            // Only while Alex's case is open: on Days 2-4 the "CALL ALEX" banner was stale.
+            bool alexStillOpen = MissionManager.Instance == null || MissionManager.Instance.CurrentState < MissionState.Sofia_Ready;
+            if (postAuditBanner != null) postAuditBanner.SetActive(done && !failed && !supWait && !sm.IsTrainingMode && alexStillOpen);
 
             if (viewMode == BrowserViewMode.ActiveAuditSite)
             {
