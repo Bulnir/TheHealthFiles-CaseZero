@@ -635,9 +635,10 @@ namespace HealthFiles
             }
             else if (completedDay == 2)
             {
-                mTags = new[] { "▲ 14K FORWARDS", "FAMILY CHATS", "AUDIO LEAK" };
-                comments = "<b><color=#631F2C>@nonna_rosa:</color></b>  \"My sister forwarded a voice note about the clinic...\"\n" +
-                           "<b><color=#1B6B4D>@health_watch:</color></b>  \"Unverified audio spreads 5x faster than corrections.\"";
+                // Day 2 evening: the San Rocco "approval" screenshot that becomes Daniel's case on Day 3.
+                mTags = new[] { "▲ 14K FORWARDS", "FAMILY CHATS", "SCREENSHOT" };
+                comments = "<b><color=#631F2C>@d_conti_math:</color></b>  \"Even San Rocco approves it! My cousin sent me the screenshot.\"\n" +
+                           "<b><color=#1B6B4D>@health_watch:</color></b>  \"A screenshot is not a source. Check the hospital's own website.\"";
             }
             else
             {

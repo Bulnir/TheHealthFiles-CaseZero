@@ -6,40 +6,40 @@ using UnityEngine.UI;
 namespace HealthFiles
 {
     /// <summary>
-    /// ~27 s voiced slide briefing shown once after "START INVESTIGATION".
-    /// Assets (optional): Resources/Intro/slide_1..5 (Texture2D) and Resources/Intro/narration_1..5 (AudioClip).
-    /// Missing assets fall back to typographic parchment cards, so the sequence never blocks the game.
+    /// Cold open shown once after "START INVESTIGATION" (~24 s, skippable with Space / Enter / Esc / SKIP).
+    /// Everything is drawn in code, with no generated images or voice-over:
+    ///   1. Medora at night: a city skyline, one window still lit on the 5th floor of the Health Authority.
+    ///   2. A phone on a desk: a VitaPulse ad, a panicked forwarded chain message, then a text from Director Ferretti.
+    ///   3. Title card: THE HEALTH FILES, then the CASE ZERO stamp.
+    /// Public API (Play / IsPlaying) is unchanged, so MainMenuOverlay and the HUD need no changes.
     /// </summary>
     public class IntroBriefingSequence : MonoBehaviour
     {
-        private struct Slide { public string Tag, Caption, Fallback; public float FocusFromTop; }
-
-        private static readonly Slide[] Slides =
-        {
-            new Slide{ Tag="CASE FILE #00  ·  MEDORA, 2026", Caption="Medora, 2026. Health advice now spreads faster than any virus.", Fallback="MEDORA · 2026", FocusFromTop=.56f },
-            new Slide{ Tag="TRENDING  ·  VITAPULSE", Caption="A new app called VitaPulse promises perfect health, and a million people are about to trust it.", Fallback="VitaPulse", FocusFromTop=.46f },
-            new Slide{ Tag="MEDORA DIGITAL HEALTH AUTHORITY", Caption="You've just joined the Digital Health Investigation Office. Room 504.", Fallback="ROOM 504", FocusFromTop=.55f },
-            new Slide{ Tag="SOURCE  ·  EVIDENCE  ·  CONTEXT", Caption="Your job: check the source, weigh the evidence and read the context. Then stamp it: Verified, Misleading or Unverified.", Fallback="VERIFIED · MISLEADING · UNVERIFIED", FocusFromTop=.60f },
-            new Slide{ Tag="DIRECTOR ELENA FERRETTI", Caption="Director Ferretti is waiting. Your first case starts now.", Fallback="CASE ZERO", FocusFromTop=.50f },
-        };
-
-        private const float MinSlideSeconds = 4.5f;
-        private const float NarrationTail = 0.35f;
-        private const float CrossFade = 0.6f;
         private static readonly Color Burgundy = new Color(0.388f, 0.122f, 0.173f, 1f);
         private static readonly Color Cream = new Color(0.95f, 0.92f, 0.86f, 1f);
+        private static readonly Color Gold = new Color(0.91f, 0.79f, 0.52f, 1f);
+        private static readonly Color WindowLit = new Color(1f, 0.82f, 0.45f, 1f);
 
         public static bool IsPlaying { get; private set; }
 
         private Action onFinished;
         private bool skipRequested, finished;
-        private RawImage imageA, imageB;
-        private Text tagText, captionText, fallbackA, fallbackB;
-        private Image progressFill;
         private CanvasGroup rootGroup;
-        private AudioSource voice;
-        private Texture2D[] textures;
-        private AudioClip[] clips;
+        private Font serif, mono, body;
+
+        // Shot groups
+        private CanvasGroup cityGroup, phoneGroup, titleGroup;
+        private Text cityCaption, cityClock;
+        private Image focusWindow;
+        private Image[] cityWindows;
+        private RectTransform phoneRect, chatContent;
+        private Text phoneClock;
+        private Text titleMain, titleSub;
+        private RectTransform stampRect;
+        private Image progressFill;
+
+        private const float TotalSeconds = 24f;
+        private float elapsed;
 
         public static void Play(Action finishedCallback)
         {
@@ -51,19 +51,11 @@ namespace HealthFiles
         private void Awake()
         {
             IsPlaying = true;
-            textures = new Texture2D[Slides.Length];
-            clips = new AudioClip[Slides.Length];
-            for (int i = 0; i < Slides.Length; i++)
-            {
-                textures[i] = Resources.Load<Texture2D>("Intro/slide_" + (i + 1));
-                clips[i] = Resources.Load<AudioClip>("Intro/narration_" + (i + 1));
-            }
-            voice = gameObject.AddComponent<AudioSource>();
-            voice.playOnAwake = false;
-            voice.spatialBlend = 0f;
             BuildUi();
             StartCoroutine(RunSequence());
         }
+
+        // ------------------------------------------------------------------ UI
 
         private void BuildUi()
         {
@@ -78,152 +70,353 @@ namespace HealthFiles
             rootGroup = gameObject.AddComponent<CanvasGroup>();
             rootGroup.alpha = 0f;
 
-            Font serif = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Cambria", "Times New Roman" }, 40) ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            Font mono = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Courier New" }, 20) ?? serif;
-            Font body = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Calibri", "Arial" }, 20) ?? serif;
+            serif = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Cambria", "Times New Roman" }, 40) ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            mono = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Courier New" }, 20) ?? serif;
+            body = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Calibri", "Arial" }, 20) ?? serif;
 
-            var bg = NewRect("Backdrop", transform); Stretch(bg); bg.gameObject.AddComponent<Image>().color = new Color(0.06f, 0.05f, 0.05f, 1f);
-            imageA = NewSlideImage("SlideA", out fallbackA, serif);
-            imageB = NewSlideImage("SlideB", out fallbackB, serif);
+            var bg = NewRect("Backdrop", transform); Stretch(bg);
+            bg.gameObject.AddComponent<Image>().color = new Color(0.02f, 0.025f, 0.045f, 1f);
 
-            var band = NewRect("CaptionBand", transform);
-            band.anchorMin = new Vector2(0f, 0f); band.anchorMax = new Vector2(1f, 0f); band.pivot = new Vector2(0.5f, 0f);
-            band.sizeDelta = new Vector2(0f, 360f);
-            var bandImg = band.gameObject.AddComponent<RawImage>();
-            bandImg.texture = VerticalGradient(); bandImg.color = Color.white;
+            BuildCity();
+            BuildPhone();
+            BuildTitle();
 
-            tagText = NewText("Tag", transform, mono, 22, new Color(0.91f, 0.79f, 0.52f, 1f), TextAnchor.LowerLeft);
-            Place(tagText.rectTransform, new Vector2(120f, 230f), new Vector2(1400f, 40f));
-            var rule = NewRect("Rule", transform); rule.anchorMin = rule.anchorMax = Vector2.zero; rule.pivot = Vector2.zero;
-            rule.anchoredPosition = new Vector2(120f, 218f); rule.sizeDelta = new Vector2(420f, 3f);
-            rule.gameObject.AddComponent<Image>().color = Burgundy;
-
-            captionText = NewText("Caption", transform, serif, 44, Cream, TextAnchor.UpperLeft);
-            Place(captionText.rectTransform, new Vector2(120f, 90f), new Vector2(1460f, 120f));
-            var shadow = captionText.gameObject.AddComponent<Shadow>(); shadow.effectColor = new Color(0f, 0f, 0f, 0.6f); shadow.effectDistance = new Vector2(2f, -2f);
-
+            // Progress line + skip button (bottom)
             var track = NewRect("ProgressTrack", transform); track.anchorMin = track.anchorMax = Vector2.zero; track.pivot = Vector2.zero;
-            track.anchoredPosition = new Vector2(120f, 56f); track.sizeDelta = new Vector2(420f, 4f);
-            track.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.18f);
+            track.anchoredPosition = new Vector2(120f, 56f); track.sizeDelta = new Vector2(420f, 3f);
+            track.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.14f);
             var fill = NewRect("Fill", track); Stretch(fill);
-            progressFill = fill.gameObject.AddComponent<Image>(); progressFill.color = new Color(0.91f, 0.79f, 0.52f, 1f);
-            progressFill.type = Image.Type.Filled; progressFill.fillMethod = Image.FillMethod.Horizontal; progressFill.fillAmount = 0f;
+            progressFill = fill.gameObject.AddComponent<Image>(); progressFill.color = Gold;
             progressFill.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), Vector2.zero);
+            progressFill.type = Image.Type.Filled; progressFill.fillMethod = Image.FillMethod.Horizontal; progressFill.fillAmount = 0f;
 
             var skip = NewRect("SkipButton", transform); skip.anchorMin = skip.anchorMax = new Vector2(1f, 0f); skip.pivot = new Vector2(1f, 0f);
-            skip.anchoredPosition = new Vector2(-90f, 44f); skip.sizeDelta = new Vector2(200f, 52f);
-            var skipImg = skip.gameObject.AddComponent<Image>(); skipImg.color = new Color(0.95f, 0.92f, 0.86f, 0.14f);
+            skip.anchoredPosition = new Vector2(-90f, 40f); skip.sizeDelta = new Vector2(200f, 52f);
+            var skipImg = skip.gameObject.AddComponent<Image>(); skipImg.color = new Color(0.95f, 0.92f, 0.86f, 0.12f);
             var btn = skip.gameObject.AddComponent<Button>(); btn.targetGraphic = skipImg; btn.onClick.AddListener(() => skipRequested = true);
             var skipTxt = NewText("Label", skip, body, 20, Cream, TextAnchor.MiddleCenter); Stretch(skipTxt.rectTransform);
             skipTxt.text = "SKIP  ▸";
         }
 
-        private RawImage NewSlideImage(string name, out Text fallback, Font serif)
+        private void BuildCity()
         {
-            var rt = NewRect(name, transform); Stretch(rt);
-            var img = rt.gameObject.AddComponent<RawImage>(); img.color = new Color(1f, 1f, 1f, 0f);
-            fallback = NewText("FallbackTitle", rt, serif, 96, new Color(0.388f, 0.122f, 0.173f, 0f), TextAnchor.MiddleCenter);
-            Stretch(fallback.rectTransform); fallback.rectTransform.offsetMin = new Vector2(80f, 260f); fallback.rectTransform.offsetMax = new Vector2(-80f, -80f);
-            fallback.fontStyle = FontStyle.Bold;
-            return img;
+            var root = NewRect("City", transform); Stretch(root);
+            cityGroup = root.gameObject.AddComponent<CanvasGroup>(); cityGroup.alpha = 0f;
+
+            // Sky gradient
+            var sky = NewRect("Sky", root); Stretch(sky);
+            var skyImg = sky.gameObject.AddComponent<RawImage>();
+            skyImg.texture = GradientTex(new Color(0.02f, 0.03f, 0.07f), new Color(0.10f, 0.08f, 0.16f));
+
+            // Moon
+            var moon = NewRect("Moon", root); moon.anchorMin = moon.anchorMax = new Vector2(0.82f, 0.82f); moon.sizeDelta = new Vector2(70f, 70f);
+            var moonImg = moon.gameObject.AddComponent<Image>(); moonImg.color = new Color(0.92f, 0.90f, 0.82f, 0.85f);
+            moonImg.sprite = CircleSprite();
+
+            var rnd = new System.Random(504);
+            var windows = new System.Collections.Generic.List<Image>();
+
+            // Back row (darker, smaller) and front row of buildings
+            for (int layer = 0; layer < 2; layer++)
+            {
+                float x = -40f;
+                Color wall = layer == 0 ? new Color(0.07f, 0.075f, 0.11f) : new Color(0.035f, 0.04f, 0.06f);
+                while (x < 1960f)
+                {
+                    float w = rnd.Next(110, 220);
+                    float h = layer == 0 ? rnd.Next(300, 620) : rnd.Next(200, 480);
+                    bool isAuthority = layer == 1 && x > 760f && focusWindow == null;
+                    if (isAuthority) { w = 260f; h = 560f; }
+
+                    var b = NewRect(isAuthority ? "HealthAuthority" : "Building", root);
+                    b.anchorMin = b.anchorMax = Vector2.zero; b.pivot = Vector2.zero;
+                    b.anchoredPosition = new Vector2(x, 0f); b.sizeDelta = new Vector2(w, h);
+                    b.gameObject.AddComponent<Image>().color = wall;
+
+                    // Windows grid
+                    float cols = Mathf.Floor((w - 20f) / 30f), rows = Mathf.Floor((h - 40f) / 44f);
+                    for (int r = 0; r < rows; r++)
+                        for (int c = 0; c < cols; c++)
+                        {
+                            bool lit = rnd.NextDouble() < (layer == 0 ? 0.10 : 0.16);
+                            if (isAuthority) lit = false;
+                            if (!lit && !(isAuthority && r == 4 && c == 2)) continue;
+                            var win = NewRect("Win", b); win.anchorMin = win.anchorMax = Vector2.zero; win.pivot = Vector2.zero;
+                            win.anchoredPosition = new Vector2(14f + c * 30f, 24f + r * 44f); win.sizeDelta = new Vector2(16f, 24f);
+                            var wi = win.gameObject.AddComponent<Image>();
+                            if (isAuthority) { wi.color = new Color(WindowLit.r, WindowLit.g, WindowLit.b, 0f); focusWindow = wi; }
+                            else { wi.color = new Color(WindowLit.r, WindowLit.g, WindowLit.b, layer == 0 ? 0.35f : 0.6f); windows.Add(wi); }
+                        }
+
+                    if (isAuthority)
+                    {
+                        var sign = NewText("Sign", b, mono, 15, new Color(0.75f, 0.80f, 0.85f, 0.55f), TextAnchor.MiddleCenter);
+                        var srt = sign.rectTransform; srt.anchorMin = new Vector2(0f, 1f); srt.anchorMax = new Vector2(1f, 1f); srt.pivot = new Vector2(0.5f, 1f);
+                        srt.anchoredPosition = new Vector2(0f, -8f); srt.sizeDelta = new Vector2(0f, 24f);
+                        sign.text = "M D H A";
+                    }
+                    x += w + rnd.Next(4, 26);
+                }
+            }
+            cityWindows = windows.ToArray();
+
+            // Caption
+            var band = NewRect("Band", root); band.anchorMin = Vector2.zero; band.anchorMax = new Vector2(1f, 0f); band.pivot = new Vector2(0.5f, 0f);
+            band.sizeDelta = new Vector2(0f, 300f);
+            band.gameObject.AddComponent<RawImage>().texture = GradientTex(new Color(0f, 0f, 0f, 0.85f), new Color(0f, 0f, 0f, 0f));
+
+            cityClock = NewText("Clock", root, mono, 24, Gold, TextAnchor.UpperLeft);
+            cityClock.rectTransform.anchorMin = cityClock.rectTransform.anchorMax = new Vector2(0f, 1f); cityClock.rectTransform.pivot = new Vector2(0f, 1f);
+            cityClock.rectTransform.anchoredPosition = new Vector2(120f, -90f); cityClock.rectTransform.sizeDelta = new Vector2(900f, 40f);
+            cityClock.text = "";
+
+            cityCaption = NewText("Caption", root, serif, 42, Cream, TextAnchor.UpperLeft);
+            Place(cityCaption.rectTransform, new Vector2(120f, 100f), new Vector2(1500f, 120f));
+            var sh = cityCaption.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.7f); sh.effectDistance = new Vector2(2f, -2f);
+            cityCaption.text = "";
         }
 
-        private void ShowSlide(RawImage img, Text fallback, int index)
+        private void BuildPhone()
         {
-            if (textures[index] != null)
-            {
-                img.texture = textures[index];
-                fallback.text = "";
-                float screenAspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f;
-                float texAspect = (float)textures[index].width / textures[index].height;
-                if (texAspect < screenAspect)
-                {
-                    float h = texAspect / screenAspect;
-                    float centre = 1f - Slides[index].FocusFromTop;
-                    img.uvRect = new Rect(0f, Mathf.Clamp(centre - h * 0.5f, 0f, 1f - h), 1f, h);
-                }
-                else
-                {
-                    float w = screenAspect / texAspect;
-                    img.uvRect = new Rect((1f - w) * 0.5f, 0f, w, 1f);
-                }
-            }
-            else
-            {
-                img.texture = ParchmentTexture();
-                img.uvRect = new Rect(0f, 0f, 1f, 1f);
-                fallback.text = Slides[index].Fallback;
-            }
-            img.rectTransform.localScale = Vector3.one;
+            var root = NewRect("PhoneShot", transform); Stretch(root);
+            phoneGroup = root.gameObject.AddComponent<CanvasGroup>(); phoneGroup.alpha = 0f;
+
+            // Dark desk surface with lamp light
+            var desk = NewRect("Desk", root); Stretch(desk);
+            desk.gameObject.AddComponent<RawImage>().texture = GradientTex(new Color(0.10f, 0.07f, 0.05f), new Color(0.03f, 0.025f, 0.03f));
+
+            phoneRect = NewRect("Phone", root);
+            phoneRect.anchorMin = phoneRect.anchorMax = new Vector2(0.5f, 0.5f);
+            phoneRect.sizeDelta = new Vector2(440f, 860f);
+            phoneRect.anchoredPosition = new Vector2(0f, -1100f);
+            phoneRect.localEulerAngles = new Vector3(0f, 0f, -4f);
+            var bodyImg = phoneRect.gameObject.AddComponent<Image>(); bodyImg.color = new Color(0.06f, 0.06f, 0.07f, 1f);
+            var ol = phoneRect.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(0.55f, 0.56f, 0.60f, 0.8f); ol.effectDistance = new Vector2(3f, -3f);
+
+            var screen = NewRect("Screen", phoneRect); Stretch(screen); screen.offsetMin = new Vector2(16f, 18f); screen.offsetMax = new Vector2(-16f, -18f);
+            screen.gameObject.AddComponent<Image>().color = new Color(0.09f, 0.10f, 0.13f, 1f);
+            screen.gameObject.AddComponent<RectMask2D>();
+
+            var notch = NewRect("Notch", screen); notch.anchorMin = notch.anchorMax = new Vector2(0.5f, 1f); notch.pivot = new Vector2(0.5f, 1f);
+            notch.sizeDelta = new Vector2(120f, 26f); notch.anchoredPosition = Vector2.zero;
+            notch.gameObject.AddComponent<Image>().color = new Color(0.03f, 0.03f, 0.035f, 1f);
+
+            phoneClock = NewText("LockClock", screen, body, 96, new Color(1f, 1f, 1f, 0.92f), TextAnchor.UpperCenter);
+            var pc = phoneClock.rectTransform; pc.anchorMin = new Vector2(0f, 1f); pc.anchorMax = new Vector2(1f, 1f); pc.pivot = new Vector2(0.5f, 1f);
+            pc.anchoredPosition = new Vector2(0f, -60f); pc.sizeDelta = new Vector2(0f, 120f);
+            phoneClock.text = "23:47";
+            var date = NewText("LockDate", screen, body, 22, new Color(1f, 1f, 1f, 0.7f), TextAnchor.UpperCenter);
+            var dr = date.rectTransform; dr.anchorMin = new Vector2(0f, 1f); dr.anchorMax = new Vector2(1f, 1f); dr.pivot = new Vector2(0.5f, 1f);
+            dr.anchoredPosition = new Vector2(0f, -180f); dr.sizeDelta = new Vector2(0f, 30f);
+            date.text = "Sunday night";
+
+            chatContent = NewRect("Notifications", screen);
+            chatContent.anchorMin = new Vector2(0f, 1f); chatContent.anchorMax = new Vector2(1f, 1f); chatContent.pivot = new Vector2(0.5f, 1f);
+            chatContent.anchoredPosition = new Vector2(0f, -232f); chatContent.sizeDelta = new Vector2(0f, 560f);
         }
+
+        private float nextNotificationY;
+
+        private CanvasGroup AddNotification(string app, string sender, string text, Color accent)
+        {
+            var card = NewRect("Notif", chatContent);
+            card.anchorMin = new Vector2(0f, 1f); card.anchorMax = new Vector2(1f, 1f); card.pivot = new Vector2(0.5f, 1f);
+            card.offsetMin = new Vector2(14f, 0f); card.offsetMax = new Vector2(-14f, 0f);
+            card.sizeDelta = new Vector2(-28f, 172f);
+            card.anchoredPosition = new Vector2(0f, -nextNotificationY);
+            nextNotificationY += 182f;
+            card.gameObject.AddComponent<Image>().color = new Color(0.20f, 0.21f, 0.25f, 0.96f);
+            var cg = card.gameObject.AddComponent<CanvasGroup>(); cg.alpha = 0f;
+
+            var stripe = NewRect("Accent", card); stripe.anchorMin = Vector2.zero; stripe.anchorMax = new Vector2(0f, 1f); stripe.pivot = new Vector2(0f, 0.5f);
+            stripe.sizeDelta = new Vector2(6f, 0f); stripe.anchoredPosition = Vector2.zero;
+            stripe.gameObject.AddComponent<Image>().color = accent;
+
+            var head = NewText("App", card, body, 16, new Color(1f, 1f, 1f, 0.6f), TextAnchor.UpperLeft);
+            var hr = head.rectTransform; hr.anchorMin = new Vector2(0f, 1f); hr.anchorMax = new Vector2(1f, 1f); hr.pivot = new Vector2(0f, 1f);
+            hr.offsetMin = new Vector2(22f, -34f); hr.offsetMax = new Vector2(-14f, -10f);
+            head.text = app.ToUpperInvariant() + "  ·  now";
+
+            var from = NewText("From", card, body, 20, Color.white, TextAnchor.UpperLeft);
+            var fr = from.rectTransform; fr.anchorMin = new Vector2(0f, 1f); fr.anchorMax = new Vector2(1f, 1f); fr.pivot = new Vector2(0f, 1f);
+            fr.offsetMin = new Vector2(22f, -64f); fr.offsetMax = new Vector2(-14f, -36f);
+            from.fontStyle = FontStyle.Bold; from.text = sender;
+
+            var msg = NewText("Msg", card, body, 18, new Color(1f, 1f, 1f, 0.88f), TextAnchor.UpperLeft);
+            var mr = msg.rectTransform; mr.anchorMin = Vector2.zero; mr.anchorMax = Vector2.one;
+            mr.offsetMin = new Vector2(22f, 10f); mr.offsetMax = new Vector2(-14f, -66f);
+            msg.text = text;
+            return cg;
+        }
+
+        private void BuildTitle()
+        {
+            var root = NewRect("Title", transform); Stretch(root);
+            titleGroup = root.gameObject.AddComponent<CanvasGroup>(); titleGroup.alpha = 0f;
+            root.gameObject.AddComponent<Image>().color = new Color(0.03f, 0.025f, 0.03f, 1f);
+
+            titleMain = NewText("Main", root, serif, 110, Cream, TextAnchor.MiddleCenter);
+            var tm = titleMain.rectTransform; tm.anchorMin = tm.anchorMax = new Vector2(0.5f, 0.5f); tm.sizeDelta = new Vector2(1700f, 160f); tm.anchoredPosition = new Vector2(0f, 70f);
+            titleMain.fontStyle = FontStyle.Bold; titleMain.text = "THE HEALTH FILES";
+
+            titleSub = NewText("Sub", root, mono, 24, Gold, TextAnchor.MiddleCenter);
+            var ts = titleSub.rectTransform; ts.anchorMin = ts.anchorMax = new Vector2(0.5f, 0.5f); ts.sizeDelta = new Vector2(1500f, 40f); ts.anchoredPosition = new Vector2(0f, -20f);
+            titleSub.text = "MEDORA DIGITAL HEALTH AUTHORITY  ·  INVESTIGATION OFFICE  ·  ROOM 504";
+
+            stampRect = NewRect("Stamp", root); stampRect.anchorMin = stampRect.anchorMax = new Vector2(0.5f, 0.5f);
+            stampRect.sizeDelta = new Vector2(460f, 110f); stampRect.anchoredPosition = new Vector2(0f, -150f);
+            stampRect.localEulerAngles = new Vector3(0f, 0f, -6f);
+            Color stampRed = new Color(0.80f, 0.20f, 0.24f, 1f);
+            for (int e = 0; e < 4; e++)
+            {
+                var edge = NewRect("Edge", stampRect);
+                bool horizontal = e < 2;
+                edge.anchorMin = horizontal ? new Vector2(0f, e == 0 ? 0f : 1f) : new Vector2(e == 2 ? 0f : 1f, 0f);
+                edge.anchorMax = horizontal ? new Vector2(1f, e == 0 ? 0f : 1f) : new Vector2(e == 2 ? 0f : 1f, 1f);
+                edge.pivot = new Vector2(0.5f, 0.5f);
+                edge.sizeDelta = horizontal ? new Vector2(0f, 6f) : new Vector2(6f, 0f);
+                edge.anchoredPosition = Vector2.zero;
+                edge.gameObject.AddComponent<Image>().color = stampRed;
+            }
+            var st = NewText("StampText", stampRect, serif, 70, stampRed, TextAnchor.MiddleCenter); Stretch(st.rectTransform);
+            st.fontStyle = FontStyle.Bold; st.text = "CASE ZERO";
+            stampRect.gameObject.SetActive(false);
+        }
+
+        // ------------------------------------------------------------ Sequence
 
         private IEnumerator RunSequence()
         {
-            for (float t = 0f; t < 0.5f; t += Time.unscaledDeltaTime) { rootGroup.alpha = t / 0.5f; yield return null; }
-            rootGroup.alpha = 1f;
+            yield return Fade(rootGroup, 0f, 1f, 0.4f);
 
-            float total = 0f;
-            float[] durations = new float[Slides.Length];
-            for (int i = 0; i < Slides.Length; i++)
+            // SHOT 1 — the city at night
+            yield return Fade(cityGroup, 0f, 1f, 1.2f);
+            yield return TypeLine(cityClock, "MEDORA  ·  SUNDAY  ·  23:47", 0.035f);
+            yield return TypeLine(cityCaption, "A new app promises perfect sleep. A million people in Medora have already downloaded it.", 0.028f);
+            yield return Hold(1.6f);
+            // The last light on the 5th floor of the Health Authority switches on.
+            if (!skipRequested && focusWindow != null) Case01AudioSynth.Instance?.PlayVerifyTick();
+            yield return TypeLine(cityCaption, "Tonight, the rumors started. Someone on the fifth floor is still awake.", 0.028f, true);
+            yield return Hold(2.2f);
+            yield return Fade(cityGroup, 1f, 0f, 0.8f);
+
+            // SHOT 2 — the phone
+            phoneGroup.alpha = 1f;
+            yield return Slide(phoneRect, new Vector2(0f, -1100f), new Vector2(0f, -20f), 0.9f);
+
+            var n1 = AddNotification("VitaPulse", "VitaPulse Band", "Sleep perfectly from tonight. Join 1,000,000 happy users. Code SAFE20 for 20% off!", new Color(0.30f, 0.75f, 0.60f, 1f));
+            yield return Notify(n1, 2.4f);
+            var n2 = AddNotification("Messages", "Family chat (Forwarded many times)", "URGENT!! VitaPulse SELLS your sleep data to insurers!!! Send to everyone you love", new Color(0.85f, 0.35f, 0.30f, 1f));
+            yield return Notify(n2, 2.6f);
+            var n3 = AddNotification("Messages", "E. Ferretti · MDHA", "Welcome to the team. Room 504, 9:00 tomorrow. Before you trust anything: check who said it, and what proof they have.", Gold);
+            yield return Notify(n3, 3.6f);
+            yield return Fade(phoneGroup, 1f, 0f, 0.7f);
+
+            // SHOT 3 — the title
+            yield return Fade(titleGroup, 0f, 1f, 0.9f);
+            yield return Hold(1.0f);
+            if (!skipRequested)
             {
-                durations[i] = Mathf.Max(MinSlideSeconds, clips[i] != null ? clips[i].length + NarrationTail : 0f);
-                total += durations[i];
-            }
-
-            float elapsedTotal = 0f;
-            RawImage current = imageA, next = imageB;
-            Text currentFallback = fallbackA, nextFallback = fallbackB;
-            for (int i = 0; i < Slides.Length && !skipRequested; i++)
-            {
-                ShowSlide(next, nextFallback, i);
-                tagText.text = Slides[i].Tag;
-                captionText.text = Slides[i].Caption;
-                if (clips[i] != null && (SoundManager.Instance == null || !SoundManager.Instance.IsMuted))
+                stampRect.gameObject.SetActive(true);
+                Case01AudioSynth.Instance?.PlayStampThud();
+                for (float t = 0f; t < 0.18f && !skipRequested; t += Time.unscaledDeltaTime)
                 {
-                    voice.volume = SoundManager.Instance != null ? SoundManager.Instance.SfxVolume : 1f;
-                    voice.clip = clips[i];
-                    voice.Play();
-                }
-
-                Vector2 panFrom = new Vector2(i % 2 == 0 ? -18f : 18f, -8f), panTo = -panFrom;
-                for (float t = 0f; t < durations[i] && !skipRequested; t += Time.unscaledDeltaTime)
-                {
-                    float fade = Mathf.Clamp01(t / CrossFade);
-                    next.color = new Color(1f, 1f, 1f, fade);
-                    nextFallback.color = new Color(Burgundy.r, Burgundy.g, Burgundy.b, fade);
-                    current.color = new Color(1f, 1f, 1f, 1f - fade);
-                    currentFallback.color = new Color(Burgundy.r, Burgundy.g, Burgundy.b, 1f - fade);
-                    float k = t / durations[i];
-                    next.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.04f, 1.11f, k);
-                    next.rectTransform.anchoredPosition = Vector2.Lerp(panFrom, panTo, k);
-                    captionText.color = new Color(Cream.r, Cream.g, Cream.b, Mathf.Clamp01((t - 0.25f) / 0.5f));
-                    progressFill.fillAmount = (elapsedTotal + t) / total;
-                    if (SkipPressed()) skipRequested = true;
+                    stampRect.localScale = Vector3.one * Mathf.Lerp(1.8f, 1f, t / 0.18f);
+                    Tick();
                     yield return null;
                 }
-                elapsedTotal += durations[i];
-                var swapImg = current; current = next; next = swapImg;
-                var swapTxt = currentFallback; currentFallback = nextFallback; nextFallback = swapTxt;
+                stampRect.localScale = Vector3.one;
             }
+            yield return Hold(2.0f);
 
-            // Fade to black (not to transparent): the Day Arrival screen takes over from a black frame,
-            // so the office/corridor is never visible in between.
-            var blackGo = new GameObject("FadeToBlack", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            // Fade to black (not to transparent): the Day Arrival screen takes over from a black frame.
+            var blackGo = new GameObject("FadeToBlack", typeof(RectTransform), typeof(Image));
             blackGo.transform.SetParent(transform, false);
-            var blackRt = (RectTransform)blackGo.transform;
-            blackRt.anchorMin = Vector2.zero; blackRt.anchorMax = Vector2.one;
-            blackRt.offsetMin = Vector2.zero; blackRt.offsetMax = Vector2.zero;
-            var blackImg = blackGo.GetComponent<UnityEngine.UI.Image>();
-            blackImg.color = new Color(0f, 0f, 0f, 0f);
-            blackImg.raycastTarget = false;
+            var blackRt = (RectTransform)blackGo.transform; Stretch(blackRt);
+            var blackImg = blackGo.GetComponent<Image>(); blackImg.raycastTarget = false;
             for (float t = 0f; t < 0.6f; t += Time.unscaledDeltaTime)
             {
                 blackImg.color = new Color(0f, 0f, 0f, t / 0.6f);
-                voice.volume = Mathf.Lerp(voice.volume, 0f, t / 0.6f);
                 yield return null;
             }
             blackImg.color = Color.black;
             Finish();
+        }
+
+        private void Tick()
+        {
+            if (SkipPressed()) skipRequested = true;
+            elapsed += Time.unscaledDeltaTime;
+            if (progressFill != null) progressFill.fillAmount = Mathf.Clamp01(elapsed / TotalSeconds);
+
+            // Gentle flicker of a few city windows
+            if (cityWindows != null && cityWindows.Length > 0 && UnityEngine.Random.value < 0.04f)
+            {
+                var w = cityWindows[UnityEngine.Random.Range(0, cityWindows.Length)];
+                var c = w.color; c.a = c.a > 0.2f ? 0.08f : 0.6f; w.color = c;
+            }
+        }
+
+        private IEnumerator Hold(float seconds)
+        {
+            for (float t = 0f; t < seconds && !skipRequested; t += Time.unscaledDeltaTime) { Tick(); yield return null; }
+        }
+
+        private IEnumerator Fade(CanvasGroup g, float from, float to, float seconds)
+        {
+            if (skipRequested) { g.alpha = to; yield break; }
+            for (float t = 0f; t < seconds && !skipRequested; t += Time.unscaledDeltaTime)
+            {
+                g.alpha = Mathf.Lerp(from, to, t / seconds);
+                Tick();
+                yield return null;
+            }
+            g.alpha = to;
+        }
+
+        private IEnumerator Slide(RectTransform rt, Vector2 from, Vector2 to, float seconds)
+        {
+            for (float t = 0f; t < seconds && !skipRequested; t += Time.unscaledDeltaTime)
+            {
+                float k = 1f - Mathf.Pow(1f - t / seconds, 3f);
+                rt.anchoredPosition = Vector2.LerpUnclamped(from, to, k);
+                Tick();
+                yield return null;
+            }
+            rt.anchoredPosition = to;
+        }
+
+        private IEnumerator TypeLine(Text target, string line, float perChar, bool lightWindow = false)
+        {
+            target.text = "";
+            for (int i = 1; i <= line.Length && !skipRequested; i++)
+            {
+                target.text = line.Substring(0, i);
+                if (lightWindow && focusWindow != null)
+                {
+                    var c = focusWindow.color; c.a = Mathf.Clamp01(i / 12f); focusWindow.color = c;
+                }
+                for (float t = 0f; t < perChar && !skipRequested; t += Time.unscaledDeltaTime) { Tick(); yield return null; }
+            }
+            target.text = line;
+        }
+
+        private IEnumerator Notify(CanvasGroup card, float holdSeconds)
+        {
+            if (skipRequested) yield break;
+            Case01AudioSynth.Instance?.PlayPopupSpawn();
+            var rt = (RectTransform)card.transform;
+            Vector2 end = rt.anchoredPosition, start = end + new Vector2(0f, 40f);
+            for (float t = 0f; t < 0.3f && !skipRequested; t += Time.unscaledDeltaTime)
+            {
+                float k = t / 0.3f;
+                card.alpha = k;
+                rt.anchoredPosition = Vector2.Lerp(start, end, k);
+                Tick();
+                yield return null;
+            }
+            card.alpha = 1f; rt.anchoredPosition = end;
+            yield return Hold(holdSeconds);
         }
 
         private static bool SkipPressed()
@@ -246,36 +439,40 @@ namespace HealthFiles
         private void OnDestroy()
         {
             IsPlaying = false;
-            if (gradientTex != null) Destroy(gradientTex);
-            if (parchmentTex != null) Destroy(parchmentTex);
+            foreach (var tex in createdTextures) if (tex != null) Destroy(tex);
             onFinished = null;
         }
 
-        private Texture2D gradientTex, parchmentTex;
-        private Texture2D VerticalGradient()
+        // ------------------------------------------------------------- Helpers
+
+        private readonly System.Collections.Generic.List<Texture2D> createdTextures = new System.Collections.Generic.List<Texture2D>();
+        private Sprite circleSprite;
+
+        private Texture2D GradientTex(Color bottom, Color top)
         {
-            if (gradientTex != null) return gradientTex;
-            gradientTex = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < 64; y++) gradientTex.SetPixel(0, y, new Color(0.03f, 0.02f, 0.02f, Mathf.Lerp(0.92f, 0f, Mathf.Pow(y / 63f, 1.4f))));
-            gradientTex.Apply();
-            return gradientTex;
+            var tex = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 64; y++) tex.SetPixel(0, y, Color.Lerp(bottom, top, y / 63f));
+            tex.Apply();
+            createdTextures.Add(tex);
+            return tex;
         }
-        private Texture2D ParchmentTexture()
+
+        private Sprite CircleSprite()
         {
-            if (parchmentTex != null) return parchmentTex;
-            const int n = 256;
-            parchmentTex = new Texture2D(n, n / 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var rnd = new System.Random(504);
-            for (int y = 0; y < n / 2; y++)
+            if (circleSprite != null) return circleSprite;
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
-                    float u = x / (float)n - 0.5f, v = y / (n / 2f) - 0.5f;
-                    float vignette = 1f - Mathf.Clamp01((u * u + v * v) * 1.6f) * 0.35f;
-                    float grain = 0.96f + 0.04f * (float)rnd.NextDouble();
-                    parchmentTex.SetPixel(x, y, new Color(0.875f, 0.835f, 0.765f) * vignette * grain);
+                    float dx = x - n / 2f + 0.5f, dy = y - n / 2f + 0.5f;
+                    float a = Mathf.Clamp01(n / 2f - Mathf.Sqrt(dx * dx + dy * dy));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
-            parchmentTex.Apply();
-            return parchmentTex;
+            tex.Apply();
+            createdTextures.Add(tex);
+            circleSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+            return circleSprite;
         }
 
         private static RectTransform NewRect(string name, Transform parent)

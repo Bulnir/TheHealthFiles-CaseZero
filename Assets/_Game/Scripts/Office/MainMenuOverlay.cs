@@ -519,6 +519,7 @@ namespace HealthFiles
             });
 
             CreateLabel(col.transform, "Footer", "Esc in game opens the pause menu  ·  POLIMI eHealth Lab", bodyFont, 11, InkMuted, FontStyle.Italic, 20f);
+            CreateLabel(col.transform, "Fiction", "A work of fiction: every person, app, company and website in this game is invented. Real institutions appear only in fictional roles.", bodyFont, 10, InkMuted, FontStyle.Italic, 30f);
 
             // === RIGHT PANEL 1: SETTINGS (AUDIO + GRAPHICS + FULLSCREEN) ===
             BuildSettingsCard(blocker.transform, headingFont, bodyFont, monoFont, rounded);

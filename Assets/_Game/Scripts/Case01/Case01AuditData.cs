@@ -191,16 +191,16 @@ namespace HealthFiles
             new AuditFileDef
             {
                 index = 1, wave = 1, code = "FILE 02",
-                siteHeader = "Dr. Marco's Privacy Alert",
-                domainDisplay = "drmarco-leaks.freehost.net",
+                siteHeader = "Dr. Mirko's Privacy Alert",
+                domainDisplay = "drmirko-leaks.freehost.net",
                 isSecureHttps = false,
                 categoryTag = "HEALTH BLOG",
-                engagementFooter = "Posted by DrMarcoLeaks  •  840 Shares  •  Community Health Desk",
+                engagementFooter = "Posted by DrMirkoLeaks  •  840 Shares  •  Community Health Desk",
                 correctVerdict = AuditVerdict.Unverified,
                 citationReason = "Anonymous author, a 6-day-old site, and an old 2022 policy. That's UNVERIFIED.",
                 spawnsPopups = false, popupRateMultiplier = 1f,
                 requiredDiscrepancyIds = new[] { 10, 11 },
-                searchQueryHint = "drmarco leaks vitapulse",
+                searchQueryHint = "drmirko leaks vitapulse",
                 webTemplate = "blog",
                 sslIssuer = "None (Unencrypted HTTP)",
                 sslIssuedTo = "Unverified Host",
@@ -211,11 +211,11 @@ namespace HealthFiles
                 clinicalTrialId = "",
                 heroHeadline = "EXPOSED: VitaPulse Locks Your Sleep Logs Forever!",
                 heroSubline = "Why nobody is reading the secret 2022 document I just dug up...",
-                authorDisplay = "DrMarcoLeaks (Independent Blogger)",
+                authorDisplay = "DrMirkoLeaks (Independent Blogger)",
                 disclosureBadge = "COMMUNITY POST",
                 fields = new[]
                 {
-                    new AuditField("AUTHOR", "By <b>DrMarcoLeaks</b>, no real name or clinic", 11, "Rule 1 is about who wrote it.", -1, "No real name: Rule 1 says that's UNVERIFIED."),
+                    new AuditField("AUTHOR", "By <b>DrMirkoLeaks</b>, no real name or clinic", 11, "Rule 1 is about who wrote it.", -1, "No real name: Rule 1 says that's UNVERIFIED."),
                     new AuditField("POLICY", "Quotes <b>Policy v1.0 from 2022</b> as the current rules", 10, "Which policy version is current?", -1, "Old 2022 policy. The current one is v4.2."),
                     new AuditField("CLAIM", "Says users can't delete their sleep logs", 12, "Check User Rights in the policy tab.", -1, "Wrong: the policy says users can delete their logs."),
                     new AuditField("DOMAIN", "Free anonymous web address (.freehost.net)", 13, "How old is this site? Check the site age records.", -1, "The site is only 6 days old.")
@@ -498,7 +498,7 @@ namespace HealthFiles
                 "VitaPulse S.r.l., Milan, 2021: <b>ACTIVE</b> wellness app. <b>Not banned</b>, and <b>not approved to cure</b> anything.",
                 new[] { 20, 23, 43 }, new[] { 101, 103, 105 }),
             new RefEntryDef(RefTab.Registry, 1, "SITE AGE",
-                "truth-health-watch.blog: <b>2 days</b>. vitalpulse-check.biz: <b>3 days</b>. drmarco-leaks: <b>6 days</b>.",
+                "truth-health-watch.blog: <b>2 days</b>. vitalpulse-check.biz: <b>3 days</b>. drmirko-leaks: <b>6 days</b>.",
                 new[] { 11, 13, 22, 41 }, Array.Empty<int>()),
             new RefEntryDef(RefTab.Registry, 2, "CERTIFICATES",
                 "Real sites have a valid certificate for their exact address. <b>vitalpulse-check.biz</b> has a fake, expired one.",

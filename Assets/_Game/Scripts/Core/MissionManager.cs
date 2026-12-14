@@ -571,7 +571,10 @@ namespace HealthFiles
             SoundManager.Instance?.Play("evidence_unlock", 0.85f);
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 15);
             SetState(MissionState.Alex_ObjectionCall);
-            NotifyStatus("All nine websites checked. Time to call Alex back.");
+            bool bannerFound = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("affiliate_link");
+            NotifyStatus(bannerFound
+                ? "All nine websites checked. Time to call Alex back."
+                : "All nine websites checked. Before you call Alex: who earns money from his blog? Look at its sponsored banner once more.");
         }
 
         /// <summary>

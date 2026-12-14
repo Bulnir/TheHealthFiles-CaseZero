@@ -3284,7 +3284,7 @@ namespace HealthFiles
             mrhLe.preferredHeight = 20f; mrhLe.minHeight = 18f; mrhLe.flexibleHeight = 0f;
 
             AddNewsSidebarLink(mostCard, "1.  VitaPulse hits 2.1M downloads — what Policy v4.2 actually says", () => RunSearch("vitapulse official faq"));
-            AddNewsSidebarLink(mostCard, "2.  Viral influencer claims & hidden promo codes under review", () => RunSearch("drmarco leaks vitapulse"));
+            AddNewsSidebarLink(mostCard, "2.  Viral influencer claims & hidden promo codes under review", () => RunSearch("drmirko leaks vitapulse"));
             AddNewsSidebarLink(mostCard, "3.  How to verify wellness apps in the EU Health Directory", () => RunSearch("health europa vitapulse directory"));
 
             // Card 2: DHIO Fact-Check Box

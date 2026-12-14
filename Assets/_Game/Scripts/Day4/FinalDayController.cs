@@ -953,7 +953,7 @@ namespace HealthFiles.Day4
                 : CitizenLine("Marta Bianchi", marta != "A", "teaches her family to check before they forward.", "deleted the message, but the family still believes it."));
             sb.AppendLine();
             sb.Append("<size=12>THE HEALTH FILES: CASE ZERO  ·  PoliMi eHealth Methods & Applications 2026/27  ·  Group 12\n" +
-                      "Persona lines generated offline with an LLM and reviewed by the team.  ·  \"Don't believe anything yet.\"</size>");
+                      "Persona lines generated offline with an LLM and reviewed by the team.  ·  All people, apps and websites are fictional.  ·  \"Don't believe anything yet.\"</size>");
             closedBody.text = sb.ToString();
 
             closedPanel.SetActive(true);

@@ -1623,6 +1623,28 @@ namespace HealthFiles
                             stickyNote = ""
                         }
                     };
+                    // Pages added during the week: the manual grows with the rules you learn.
+                    int manualDay = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 0;
+                    var manualSpreads = new System.Collections.Generic.List<BookSpread>(activeBookSpreads);
+                    if (manualDay >= 1)
+                        manualSpreads.Add(new BookSpread {
+                            leftPage = "<b>Rule 4: Is It the Real Address?</b>\n\nCheck the padlock and the certificate, and read the address letter by letter.\n\nLook-alike sites swap a letter (vitalpulse, v1tapulse) or use a cheap ending like .biz.\n\n<b>Rule 5: Where Is the Trial?</b>\nA real clinical study has a registry ID you can look up.",
+                            rightPage = "<b>Rule 6: Sharing Is Not Selling</b>\n\n\"We may share data with partners\" is a vague promise and a fair question to ask.\n\nIt is not proof that an app sells everyone's medical records. Keep what you know apart from what you suspect.",
+                            stickyNote = ""
+                        });
+                    if (manualDay >= 2)
+                        manualSpreads.Add(new BookSpread {
+                            leftPage = "<b>Rule 7: Popular Is Not Proven</b>\n\nMillions of views and likes can be bought, faked or simply wrong.\n\nCheck who is behind the numbers before you trust them.\n<size=11>(Source: Vosoughi et al., Science, 2018)</size>\n\n<b>Rule 10: Ads in Search Results</b>\nThe top results can be paid ads. Look for \"Sponsored\".",
+                            rightPage = "<b>Rule 8: Only What the App Needs</b>\n\nAn app must tell you what it collects and why.\n\nA sleep diary needs your sleep data, not your contacts, microphone or location. Allow only what is essential.\n<size=11>(Source: GDPR, Article 13)</size>",
+                            stickyNote = ""
+                        });
+                    if (manualDay >= 3)
+                        manualSpreads.Add(new BookSpread {
+                            leftPage = "<b>Rule 9: Start From the Official Directory</b>\n\nReach an official portal through the health authority's directory, not through a link someone sent you.\n\nA screenshot can be edited: compare it with the original page.",
+                            rightPage = "<b>Rule 11: Check Before You Forward</b>\n\nBefore passing a message on, look at who sent it first.\n\nFollow \"Forwarded from\" back to the start. If nobody can be found at the start, don't send it on.",
+                            stickyNote = ""
+                        });
+                    activeBookSpreads = manualSpreads.ToArray();
                     break;
 
                 case "myths":

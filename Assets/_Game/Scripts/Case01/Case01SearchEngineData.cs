@@ -32,7 +32,7 @@ namespace HealthFiles
         public static readonly string[] AutocompleteSuggestions =
         {
             "vitapulse official faq",
-            "drmarco leaks vitapulse",
+            "drmirko leaks vitapulse",
             "health europa vitapulse directory",
             "DrMiracleHealth vitapulse reel",
             "vitapulse download mirror check",
@@ -125,7 +125,7 @@ namespace HealthFiles
                 return fallbackIndex;
             }
             matchedExplicitQuery = true;
-            if (q.Contains("drmarco") || q.Contains("freehost") || q.Contains("file 02") || q.Contains("leaks")) return 1;
+            if (q.Contains("drmirko") || q.Contains("freehost") || q.Contains("file 02") || q.Contains("leaks")) return 1;
             if (q.Contains("europa") || q.Contains("directory") || q.Contains("registry") || q.Contains("file 03")) return 2;
             if (q.Contains("miracle") || q.Contains("reel") || q.Contains("vita20") || q.Contains("file 04")) return 3;
             if (q.Contains("mirror") || q.Contains("download") || q.Contains("check") || q.Contains("file 05") || q.Contains("vitalpulse")) return 4;
