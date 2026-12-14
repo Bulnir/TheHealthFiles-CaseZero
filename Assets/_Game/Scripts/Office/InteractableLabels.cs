@@ -27,6 +27,7 @@ namespace HealthFiles
                 case "cabinet_drawer_2": return lower.StartsWith("close") ? "Close Drawer B-02" : "Drawer B-02";
                 case "cabinet_drawer_3": return lower.StartsWith("close") ? "Close Drawer B-03" : "Drawer B-03";
                 case "cabinet_alex_letter": return "Envelope from A. Moretti";
+                case "cabinet_archive_letter_2024": return "2024 Archive Envelope (G. Vale)";
                 case "cabinet_letter_citizen_funny":
                 case "cabinet_letter_citizen_detox": return "Letter";
                 case "drawer_it_cheatcard": return "Marco's Note Card";

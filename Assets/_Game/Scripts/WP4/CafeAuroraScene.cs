@@ -71,14 +71,14 @@ namespace HealthFiles.WP4
         }
 
         /// <summary>Show a short leaving line over the café, fade back to the desk in Room 504, then run onBack.</summary>
-        public static void Exit(string leavingLine, Action onBack)
+        public static void Exit(string leavingLine, Action onBack, bool keepBlackForWalkIn = false)
         {
             if (Instance == null || !Instance.inside)
             {
                 onBack?.Invoke();
                 return;
             }
-            Instance.StartCoroutine(Instance.ExitRoutine(leavingLine, onBack));
+            Instance.StartCoroutine(Instance.ExitRoutine(leavingLine, onBack, keepBlackForWalkIn));
         }
 
         private static CafeAuroraScene Ensure()
@@ -134,7 +134,7 @@ namespace HealthFiles.WP4
             onArrived?.Invoke();
         }
 
-        private IEnumerator ExitRoutine(string leavingLine, Action onBack)
+        private IEnumerator ExitRoutine(string leavingLine, Action onBack, bool keepBlackForWalkIn)
         {
             if (busy) yield break;
             busy = true;
@@ -156,10 +156,29 @@ namespace HealthFiles.WP4
             if (cam != null)
             {
                 cam.ClearTemporaryOverridePose();
-                cam.IsCameraLockedByModal = false;
-                cam.JumpToViewpointImmediate("Desk");
+                if (!keepBlackForWalkIn)
+                {
+                    cam.IsCameraLockedByModal = false;
+                    cam.JumpToViewpointImmediate("Desk");
+                }
             }
             inside = false;
+
+            if (keepBlackForWalkIn)
+            {
+                // Hand off seamlessly while screen is black so DayTransitionController.PlayWalkIn takes over
+                // with zero flash of the office desk!
+                CampaignStateManager.Instance?.PopClockPause(PauseReason);
+                busy = false;
+                onBack?.Invoke();
+                yield return null;
+                if (fadeGroup != null)
+                {
+                    fadeGroup.alpha = 0f;
+                    fadeGroup.blocksRaycasts = false;
+                }
+                yield break;
+            }
 
             yield return Fade(1f, 0f);
             CampaignStateManager.Instance?.PopClockPause(PauseReason);
@@ -249,8 +268,7 @@ namespace HealthFiles.WP4
             for (int i = 0; i < 6; i++)
                 Box("Mullion", new Vector3(5.0f, 1.75f, -4.2f + i * 1.75f), new Vector3(0.08f, 1.7f, 0.08f), woodDark);
             Box("WindowSill", new Vector3(4.92f, 0.92f, 0.25f), new Vector3(0.2f, 0.05f, 9.5f), woodDark);
-            TextLabel("WindowLettering", new Vector3(4.98f, 2.35f, 1.2f), Quaternion.Euler(0f, 90f, 0f),
-                "CAFFÈ AURORA", 0.07f, brass);
+            BuildWindowLettering(new Vector3(4.96f, 2.34f, 1.2f), Quaternion.Euler(0f, 90f, 0f), brass);
 
             // Back bar: dark panelling, a big mirror and two shelves of bottles.
             Box("BackBarPanel", new Vector3(-2.2f, 1.33f, 4.38f), new Vector3(5.2f, 2.65f, 0.12f), woodDark);
@@ -303,19 +321,17 @@ namespace HealthFiles.WP4
             Box("TillScreen", new Vector3(-0.15f, 1.36f, 3.25f), new Vector3(0.35f, 0.12f, 0.08f), Hex("#3a3f44"), 0.5f);
             Box("Newspaper", new Vector3(-0.65f, 1.115f, 3.1f), new Vector3(0.26f, 0.01f, 0.4f), Hex("#efe9dc"));
 
-            // Price list on the back wall (right of the bar) and a notice board.
+            // Price list on the back wall (right of the bar) and a notice board — crisp World-Space Canvas (zero overflow!)
             Box("MenuBoardFrame", new Vector3(1.9f, 2.25f, 4.42f), new Vector3(1.6f, 1.1f, 0.04f), woodDark);
-            Box("MenuBoard", new Vector3(1.9f, 2.25f, 4.40f), new Vector3(1.48f, 0.98f, 0.02f), Hex("#1f2522"), 0.05f);
-            TextLabel("MenuTitle", new Vector3(1.9f, 2.6f, 4.38f), Quaternion.identity, "LISTINO", 0.04f, Hex("#f3ead6"));
-            TextLabel("MenuItems", new Vector3(1.9f, 2.17f, 4.38f), Quaternion.identity,
-                "Espresso    1.20\nCappuccino  1.60\nCornetto    1.30\nSpremuta    2.50", 0.028f, Hex("#f3ead6"));
+            Box("MenuBoard", new Vector3(1.9f, 2.25f, 4.40f), new Vector3(1.48f, 0.98f, 0.02f), Hex("#1d2421"), 0.05f);
+            BuildMenuBoardCanvas(new Vector3(1.9f, 2.25f, 4.385f));
             Box("NoticeBoard", new Vector3(3.9f, 2.0f, 4.42f), new Vector3(1.1f, 0.9f, 0.04f), Hex("#6b4a30"));
             for (int i = 0; i < 4; i++)
                 Box("Notice", new Vector3(3.62f + (i % 2) * 0.55f, 2.17f - (i / 2) * 0.38f, 4.395f), new Vector3(0.38f, 0.28f, 0.01f),
                     i == 1 ? Hex("#f2d675") : Hex("#f6f1e4"));
-            Box("SignBacking", new Vector3(-2.2f, 2.95f, 4.36f), new Vector3(2.6f, 0.42f, 0.04f), Hex("#5a1f1b"), 0.3f,
-                new Color(0.25f, 0.08f, 0.06f) * 0.4f);
-            TextLabel("Sign", new Vector3(-2.2f, 2.96f, 4.33f), Quaternion.identity, "Caffè Aurora", 0.06f, Hex("#ffd9a0"));
+            Box("SignBacking", new Vector3(-2.2f, 2.95f, 4.36f), new Vector3(2.6f, 0.46f, 0.04f), Hex("#5a1f1b"), 0.3f,
+                new Color(0.25f, 0.08f, 0.06f) * 0.35f);
+            BuildMainSignCanvas(new Vector3(-2.2f, 2.95f, 4.335f));
 
             // Marble bistro tables on dark iron feet: the player's (foreground), Luca's (next table), two empty ones.
             Table(new Vector3(-0.35f, 0f, -1.65f), iron, marble, iron);
@@ -519,22 +535,130 @@ namespace HealthFiles.WP4
             l.shadows = LightShadows.None;
         }
 
-        private void TextLabel(string name, Vector3 localPos, Quaternion rotation, string text, float charSize, Color color)
+        private Font LoadCafeFont(string[] names, int size)
+        {
+            try
+            {
+                Font f = Font.CreateDynamicFontFromOSFont(names, size);
+                if (f != null) return f;
+            }
+            catch { }
+            return WP4UI.UIFont;
+        }
+
+        private RectTransform CreateWorldSignCanvas(string name, Vector3 localPos, Quaternion rot, float widthMeters, float heightMeters, float pxWidth, float pxHeight)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(root, false);
             go.transform.localPosition = localPos;
-            go.transform.localRotation = rotation;
-            TextMesh tm = go.AddComponent<TextMesh>();
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            tm.font = font;
-            tm.text = text;
-            tm.fontSize = 64;
-            tm.characterSize = charSize;
-            tm.anchor = TextAnchor.MiddleCenter;
-            tm.alignment = TextAlignment.Center;
-            tm.color = color;
-            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            go.transform.localRotation = rot;
+            Canvas c = go.AddComponent<Canvas>();
+            c.renderMode = RenderMode.WorldSpace;
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(pxWidth, pxHeight);
+            rt.localScale = new Vector3(widthMeters / pxWidth, heightMeters / pxHeight, 1f);
+            return rt;
+        }
+
+        private static Text AddCanvasText(Transform parent, Font font, string text, int size, FontStyle style, Color col, TextAnchor align)
+        {
+            GameObject go = new GameObject("Txt", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Text t = go.AddComponent<Text>();
+            t.font = font;
+            t.text = text;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = col;
+            t.alignment = align;
+            t.supportRichText = true;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        /// <summary>Option A (Milanese Wine & Brass): main bar sign with double brass frame and zero overflow.</summary>
+        private void BuildMainSignCanvas(Vector3 localPos)
+        {
+            Font serif = LoadCafeFont(new[] { "Georgia", "Cambria", "Times New Roman" }, 56);
+            Font sans = LoadCafeFont(new[] { "Segoe UI", "Arial" }, 24);
+            Color gold = Hex("#c9a64a");
+            Color cream = Hex("#f7dfb3");
+
+            RectTransform rt = CreateWorldSignCanvas("MainSignCanvas", localPos, Quaternion.identity, 2.52f, 0.42f, 900f, 150f);
+            RectTransform bg = WP4UI.MakePanel(rt, "Bg", Hex("#5a1f1b"), false);
+            WP4UI.Fill(bg);
+            Outline o1 = bg.gameObject.AddComponent<Outline>();
+            o1.effectColor = gold; o1.effectDistance = new Vector2(4f, -4f);
+
+            RectTransform inner = WP4UI.MakePanel(bg, "Inner", Hex("#521b18"), false);
+            WP4UI.Fill(inner, 10f);
+            Outline o2 = inner.gameObject.AddComponent<Outline>();
+            o2.effectColor = new Color(gold.r, gold.g, gold.b, 0.55f); o2.effectDistance = new Vector2(2f, -2f);
+
+            Text title = AddCanvasText(inner, serif, "CAFFÈ AURORA", 62, FontStyle.Bold, cream, TextAnchor.MiddleCenter);
+            RectTransform tr = title.rectTransform;
+            tr.anchorMin = new Vector2(0f, 0.30f); tr.anchorMax = new Vector2(1f, 0.98f);
+            tr.offsetMin = tr.offsetMax = Vector2.zero;
+
+            Text sub = AddCanvasText(inner, sans, "MEDORA  ·  DAL 1968", 20, FontStyle.Bold, Hex("#d8b982"), TextAnchor.MiddleCenter);
+            RectTransform sr = sub.rectTransform;
+            sr.anchorMin = new Vector2(0f, 0.04f); sr.anchorMax = new Vector2(1f, 0.34f);
+            sr.offsetMin = sr.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>Option A (Milanese Chalkboard): crisp 2-column aligned price list with zero overflow.</summary>
+        private void BuildMenuBoardCanvas(Vector3 localPos)
+        {
+            Font serif = LoadCafeFont(new[] { "Georgia", "Cambria", "Times New Roman" }, 34);
+            Font mono = LoadCafeFont(new[] { "Consolas", "Segoe UI", "Arial" }, 30);
+            Color gold = Hex("#e6c77e");
+            Color chalk = Hex("#f3ead6");
+
+            RectTransform rt = CreateWorldSignCanvas("MenuBoardCanvas", localPos, Quaternion.identity, 1.44f, 0.94f, 620f, 405f);
+            RectTransform bg = WP4UI.MakePanel(rt, "ChalkBg", Hex("#1d2421"), false);
+            WP4UI.Fill(bg);
+            RectTransform inner = WP4UI.MakePanel(bg, "InnerFrame", Hex("#1a201d"), false);
+            WP4UI.Fill(inner, 14f);
+            Outline o = inner.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0.79f, 0.65f, 0.29f, 0.45f); o.effectDistance = new Vector2(2f, -2f);
+
+            Text hdr = AddCanvasText(inner, serif, "LISTINO PREZZI", 34, FontStyle.Bold, gold, TextAnchor.MiddleCenter);
+            RectTransform hr = hdr.rectTransform;
+            hr.anchorMin = new Vector2(0f, 0.78f); hr.anchorMax = new Vector2(1f, 0.97f);
+            hr.offsetMin = hr.offsetMax = Vector2.zero;
+
+            RectTransform rule = WP4UI.MakePanel(inner, "Rule", new Color(0.79f, 0.65f, 0.29f, 0.55f), false);
+            rule.anchorMin = new Vector2(0.08f, 0.76f); rule.anchorMax = new Vector2(0.92f, 0.76f);
+            rule.sizeDelta = new Vector2(0f, 2f); rule.anchoredPosition = Vector2.zero;
+
+            string[] items = { "Espresso", "Cappuccino", "Cornetto", "Spremuta", "Torta del Giorno" };
+            string[] prices = { "€ 1.20", "€ 1.60", "€ 1.30", "€ 2.50", "€ 3.20" };
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                float yTop = 0.72f - i * 0.132f;
+                float yBot = yTop - 0.125f;
+
+                Text left = AddCanvasText(inner, serif, items[i], 28, FontStyle.Normal, chalk, TextAnchor.MiddleLeft);
+                RectTransform lr = left.rectTransform;
+                lr.anchorMin = new Vector2(0.08f, yBot); lr.anchorMax = new Vector2(0.68f, yTop);
+                lr.offsetMin = lr.offsetMax = Vector2.zero;
+
+                Text right = AddCanvasText(inner, mono, prices[i], 27, FontStyle.Bold, gold, TextAnchor.MiddleRight);
+                RectTransform rr = right.rectTransform;
+                rr.anchorMin = new Vector2(0.68f, yBot); rr.anchorMax = new Vector2(0.92f, yTop);
+                rr.offsetMin = rr.offsetMax = Vector2.zero;
+            }
+        }
+
+        private void BuildWindowLettering(Vector3 localPos, Quaternion rot, Color brass)
+        {
+            Font serif = LoadCafeFont(new[] { "Georgia", "Cambria", "Times New Roman" }, 56);
+            RectTransform rt = CreateWorldSignCanvas("WindowLetteringCanvas", localPos, rot, 1.55f, 0.24f, 640f, 100f);
+            Text t = AddCanvasText(rt, serif, "CAFFÈ AURORA", 58, FontStyle.Bold, brass, TextAnchor.MiddleCenter);
+            WP4UI.Fill(t.rectTransform);
         }
 
         /// <summary>Plain grey hair: drop the rig's hair texture (material 7) and colour it.</summary>

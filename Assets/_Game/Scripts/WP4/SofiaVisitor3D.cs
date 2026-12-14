@@ -231,13 +231,19 @@ namespace HealthFiles.WP4
             Part(PrimitiveType.Cube, "PhoneScreen", phone, new Vector3(0f, 0f, 0.6f),
                  Quaternion.identity, new Vector3(0.85f, 0.9f, 0.4f), dark);
 
-            // Gym duffel bag hanging at her left hip, strap over the left shoulder.
-            Part(PrimitiveType.Capsule, "GymBag", rig.Hips, new Vector3(-0.255f, 0.06f, -0.01f),
-                 Quaternion.Euler(90f, 0f, 0f), new Vector3(0.17f, 0.21f, 0.17f), dark);
-            Part(PrimitiveType.Cube, "GymBagStripe", rig.Hips, new Vector3(-0.255f, 0.06f, -0.01f),
-                 Quaternion.identity, new Vector3(0.175f, 0.03f, 0.40f), pink);
-            Part(PrimitiveType.Cube, "GymBagStrap", rig.Arms[0], new Vector3(0f, -0.16f, -0.05f),
-                 Quaternion.identity, new Vector3(0.03f, 0.36f, 0.018f), pink);
+            // Gym backpack worn on her back (attached to Torso so it stays on her shoulders while walking).
+            Part(PrimitiveType.Cube, "GymBackpack", rig.Torso, new Vector3(0f, 0.25f, -0.165f),
+                 Quaternion.identity, new Vector3(0.24f, 0.34f, 0.13f), dark);
+            Part(PrimitiveType.Cube, "GymBackpackPocket", rig.Torso, new Vector3(0f, 0.18f, -0.235f),
+                 Quaternion.identity, new Vector3(0.19f, 0.15f, 0.03f), pink);
+            Part(PrimitiveType.Cube, "GymStrapTopL", rig.Torso, new Vector3(-0.115f, 0.435f, -0.02f),
+                 Quaternion.identity, new Vector3(0.034f, 0.025f, 0.22f), pink);
+            Part(PrimitiveType.Cube, "GymStrapTopR", rig.Torso, new Vector3(0.115f, 0.435f, -0.02f),
+                 Quaternion.identity, new Vector3(0.034f, 0.025f, 0.22f), pink);
+            Part(PrimitiveType.Cube, "GymStrapFrontL", rig.Torso, new Vector3(-0.115f, 0.27f, 0.088f),
+                 Quaternion.identity, new Vector3(0.034f, 0.32f, 0.018f), dark);
+            Part(PrimitiveType.Cube, "GymStrapFrontR", rig.Torso, new Vector3(0.115f, 0.27f, 0.088f),
+                 Quaternion.identity, new Vector3(0.034f, 0.32f, 0.018f), dark);
 
             rig.Visual.gameObject.SetActive(false);
         }

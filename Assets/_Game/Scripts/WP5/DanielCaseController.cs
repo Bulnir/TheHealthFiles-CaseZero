@@ -66,7 +66,7 @@ namespace HealthFiles.WP5
         private DanielScreenshotPanel screenshot;
         private MartaCafePanel martaPanel;
         private GameObject boardPanel;
-        private Text boardText;
+        private RectTransform boardListStack;
         private bool rumorCrisis;
         private int vitoRound;
         private int teachIndex;
@@ -161,6 +161,7 @@ namespace HealthFiles.WP5
             BuildBoardPanel();
 
             Shift.IsClockHeld = () => call.IsOpen || rulesPanel.activeSelf || printoutPanel.activeSelf ||
+                                      (CaseZeroHUD.Instance != null && CaseZeroHUD.Instance.HasAnyModalOpen) ||
                                       (screenshot != null && screenshot.IsOpen) ||
                                       (martaPanel != null && martaPanel.IsOpen) ||
                                       (boardPanel != null && boardPanel.activeSelf);
@@ -300,6 +301,12 @@ namespace HealthFiles.WP5
 
         private void ShowRules()
         {
+            if (CaseZeroHUD.Instance != null)
+            {
+                WP4Audio.Play("paper_rustle", 0.7f);
+                CaseZeroHUD.Instance.OpenBookReader("manual", 5, CloseRules, CurrentStep == Step.Rules ? "Got it" : "Close Book");
+                return;
+            }
             rulesPanel.SetActive(true);
             rulesPanel.transform.SetAsLastSibling();
             WP4Audio.Play("paper_rustle", 0.6f);
@@ -375,7 +382,7 @@ namespace HealthFiles.WP5
         private void StartShift()
         {
             Shift.Begin(); // 09:00 to 17:00 (Screenplay 3.3: "Clock starts")
-            shiftStrip.SetActive(true);
+            shiftStrip.SetActive(!hasOffice);
         }
 
         // ------------------------------------------------------------------ 3.4 the printer
@@ -407,6 +414,8 @@ namespace HealthFiles.WP5
 
         private void ShowPrintout()
         {
+            // Close any underlying HUD modal (like the Day 1 crumpled photocopy) so two printer modals never overlap!
+            CaseZeroHUD.Instance?.CloseAllModals();
             printoutPanel.SetActive(true);
             printoutPanel.transform.SetAsLastSibling();
             WP4Audio.Play("paper_rustle", 0.7f);
@@ -454,8 +463,14 @@ namespace HealthFiles.WP5
                   "Hi again! San Rocco LOVES VitaPulse! It's approved! You saw the picture!"
                 : "Okay, but doctors totally recommend us! Clinically! Probably!");
             call.SetFeedback("OBJECTION: present the evidence that answers Vito.", WP4UI.AccentOchre);
-            call.AddEvidenceChoices(PresentToVito);
+            call.AddEvidenceChoices(PresentToVito, Day3EvidenceIds);
         }
+
+        private static readonly System.Collections.Generic.HashSet<string> Day3EvidenceIds =
+            new System.Collections.Generic.HashSet<string>
+            {
+                "portal_verified", "clinical_guidance", "screenshot_altered", "marta_chain"
+            };
 
         private void PresentToVito(string evidenceId)
         {
@@ -476,12 +491,14 @@ namespace HealthFiles.WP5
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
             if (vitoRound == 0)
             {
+                CaseZeroHUD.Instance?.TriggerObjectionSplash("OBJECTION!");
                 call.Say("OBJECTION! That picture was edited. The date is gone and the approval was added.", null);
                 call.ClearChoices();
                 call.AddChoice("Next", () => { vitoRound = 1; VitoBanner(); });
                 return;
             }
 
+            CaseZeroHUD.Instance?.TriggerObjectionSplash("OBJECTION!");
             call.Say("OBJECTION! The hospital's own guidance: no approval, no proven clinical performance.\n\n" +
                      "VITO: ...That's not in my script. Bye!", null);
             call.ClearChoices();
@@ -592,7 +609,8 @@ namespace HealthFiles.WP5
         {
             if (CafeAuroraScene.IsInside)
             {
-                CafeAuroraScene.Exit("The barista hands you a takeaway cup. Back to Room 504.", OnLeaveCafe);
+                bool willWalkIn = hasOffice && DayTransitionController.Instance != null && !walkedBackFromCafe;
+                CafeAuroraScene.Exit("The barista hands you a takeaway cup. Back to Room 504.", OnLeaveCafe, keepBlackForWalkIn: willWalkIn);
                 return;
             }
             if (hasOffice && DayTransitionController.Instance != null && !walkedBackFromCafe)
@@ -602,7 +620,7 @@ namespace HealthFiles.WP5
                 return;
             }
             SetStep(Step.Board);
-            if (hasOffice) Toast("Back in Room 504. Pin today's evidence on the evidence board.");
+            if (hasOffice) Toast("Back in Room 504. Review today's connections on the Evidence Board to close Day 3.");
             else ShowBoard();
         }
 
@@ -610,19 +628,61 @@ namespace HealthFiles.WP5
 
         private void ShowBoard()
         {
+            WP4UI.Clear(boardListStack);
             EvidenceManager em = EvidenceManager.Instance;
-            string Pin(string id, string title) =>
-                (em == null || em.HasEvidence(id) ? "<color=#2B5E4C><b>✓ PINNED</b></color>   " : "<color=#7A2E2E><b>MISSING</b></color>   ") + title;
-            boardText.text =
-                "<b>EVIDENCE BOARD  ·  DAY 3  ·  CASE 03</b>\n\n" +
-                Pin("clinical_guidance", "Official Clinical Evidence Guidance  <size=12>(San Rocco: no approval)</size>") + "\n" +
-                Pin("screenshot_altered", "Altered Approval Screenshot  <size=12>(date removed, approval added, footer cropped)</size>") + "\n" +
-                Pin("forward_chain", "Marta's Forwarded Message: Chain Traced  <size=12>(VP Ambassador #114, Clickora Media)</size>") + "\n\n" +
-                "<size=13><i>Red string: the screenshot says APPROVED, the hospital says no. The chain started at a Clickora " +
-                "ambassador. Clickora again: Giulia's contract, the NovaSleep banner, Luca's search ads.</i></size>";
+
+            AddBoardEvidenceCard("01", "Official Clinical Evidence Guidance",
+                "San Rocco Hospital confirmed zero approval or endorsement for VitaPulse.",
+                em == null || em.HasEvidence("clinical_guidance"));
+            AddBoardEvidenceCard("02", "Altered Approval Screenshot",
+                "Date removed, fake \"APPROVED\" banner added, wellness disclaimer cropped off.",
+                em == null || em.HasEvidence("screenshot_altered"));
+            AddBoardEvidenceCard("03", "Marta's Forwarded Message: Chain Traced",
+                "Traced back through Famiglia & Medora Mums to VP Ambassador #114 (Clickora Media).",
+                em == null || em.HasEvidence("forward_chain"));
+
+            // Red-String Synthesis Box connecting Days 1-3 to Clickora Media
+            RectTransform redBox = WP4UI.MakePanel(boardListStack, "RedStringBox", new Color(0.980f, 0.945f, 0.949f, 1f), false);
+            WP4UI.SetLayout(redBox.gameObject, 88f);
+            RectTransform redStripe = WP4UI.MakePanel(redBox, "Stripe", new Color(0.620f, 0.145f, 0.188f, 1f), false);
+            redStripe.anchorMin = new Vector2(0f, 0f); redStripe.anchorMax = new Vector2(0f, 1f);
+            redStripe.pivot = new Vector2(0f, 0.5f); redStripe.sizeDelta = new Vector2(4f, 0f);
+
+            Text redTxt = WP4UI.MakeText(redBox,
+                "<size=11><color=#631F2C><b>THE RED STRING  ·  CROSS-CASE LINK</b></color></size>\n" +
+                "<size=13>The screenshot claims <b>APPROVED</b>, while San Rocco says <b>NO</b>. Tracing Marta's forward chain leads straight to a <b>Clickora Media</b> ambassador — the same network behind Giulia's contract, the NovaSleep banner, and Luca's search ads.</size>",
+                13, new Color(0.20f, 0.14f, 0.14f, 1f), TextAnchor.MiddleLeft);
+            redTxt.lineSpacing = 1.22f;
+            redTxt.rectTransform.anchorMin = Vector2.zero; redTxt.rectTransform.anchorMax = Vector2.one;
+            redTxt.rectTransform.offsetMin = new Vector2(16f, 8f); redTxt.rectTransform.offsetMax = new Vector2(-14f, -8f);
+
             boardPanel.SetActive(true);
             boardPanel.transform.SetAsLastSibling();
             WP4Audio.Play("paper_rustle", 0.7f);
+        }
+
+        private void AddBoardEvidenceCard(string num, string title, string detail, bool collected)
+        {
+            RectTransform outer = WP4UI.MakePanel(boardListStack, "BoardCard_" + num, new Color(0.831f, 0.780f, 0.698f, 1f), false);
+            WP4UI.SetLayout(outer.gameObject, 64f);
+
+            RectTransform inner = WP4UI.MakePanel(outer, "Bg", Color.white, false);
+            WP4UI.Fill(inner, 1.2f);
+
+            Color badgeBg = collected ? new Color(0.122f, 0.353f, 0.271f, 1f) : new Color(0.545f, 0.137f, 0.137f, 1f);
+            RectTransform badge = WP4UI.MakePanel(inner, "Badge", badgeBg, false);
+            badge.anchorMin = new Vector2(0f, 0.5f); badge.anchorMax = new Vector2(0f, 0.5f);
+            badge.pivot = new Vector2(0f, 0.5f); badge.anchoredPosition = new Vector2(14f, 0f);
+            badge.sizeDelta = new Vector2(36f, 36f);
+            Text bTxt = WP4UI.MakeText(badge, collected ? "<b>✓</b>" : "<b>!</b>", 18, Color.white, TextAnchor.MiddleCenter);
+            WP4UI.Fill(bTxt.rectTransform);
+
+            Text info = WP4UI.MakeText(inner,
+                $"<size=14><b>{title}</b></size>\n<size=12><color=#5A5248>{detail}</color></size>",
+                14, WP4UI.InkPrimary, TextAnchor.MiddleLeft);
+            info.lineSpacing = 1.2f;
+            info.rectTransform.anchorMin = Vector2.zero; info.rectTransform.anchorMax = Vector2.one;
+            info.rectTransform.offsetMin = new Vector2(64f, 6f); info.rectTransform.offsetMax = new Vector2(-14f, -6f);
         }
 
         private void CloseBoard()
@@ -811,7 +871,7 @@ namespace HealthFiles.WP5
                 case Step.Vito:       return string.Format(tag, 7) + "Vito's banner → answer with evidence";
                 case Step.TeachBack:  return string.Format(tag, 8) + "Desk Phone → teach Daniel the three checks";
                 case Step.Marta:      return string.Format(tag, 9) + "Office door → 15:00 coffee break at Caffè Aurora";
-                case Step.Board:      return string.Format(tag, 9) + "Evidence Board → pin today's evidence";
+                case Step.Board:      return string.Format(tag, 9) + "Evidence Board → review Case 03 connections";
                 default:              return "";
             }
         }
@@ -839,6 +899,11 @@ namespace HealthFiles.WP5
 
         private void Toast(string message)
         {
+            if (CaseZeroHUD.Instance != null)
+            {
+                CaseZeroHUD.Instance.ShowToast(message);
+                return;
+            }
             toastText.text = message;
             toastText.gameObject.SetActive(true);
             toastText.transform.SetAsLastSibling();
@@ -914,54 +979,175 @@ namespace HealthFiles.WP5
 
         private void BuildPrintoutPanel()
         {
-            RectTransform dim = WP4UI.MakePanel(canvas.transform, "DanielPrintout", new Color(0f, 0f, 0f, 0.55f));
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+            Font monoFont = null;
+            try { monoFont = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Courier New", "Segoe UI" }, 14); } catch { }
+            if (monoFont == null) monoFont = WP4UI.UIFont;
+
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "DanielPrintout", new Color(0.03f, 0.02f, 0.03f, 0.65f));
             WP4UI.Fill(dim);
             printoutPanel = dim.gameObject;
 
-            RectTransform paper = WP4UI.MakePanel(dim, "Paper", new Color(0.98f, 0.97f, 0.94f, 1f));
-            WP4UI.Center(paper, new Vector2(560f, 480f));
-            Text text = WP4UI.MakeText(paper,
-                "<size=12><color=#666666>PRINT JOB 0412  ·  D. CONTI  ·  printed 08:47</color></size>\n\n" +
-                "<b>San Rocco links (from a group chat and a search)</b>\n\n" +
-                "1.  <b>portal.sanrocco-hospital.it</b>\n" +
-                "2.  <b>sanrocco-portal-login.com</b>\n\n" +
-                "<i>Which one is the real hospital?? They both have the logo.\n- Daniel</i>\n\n" +
-                "<size=13><color=#7A2E2E>Two addresses for one hospital. Rule #9: start from the official directory. " +
-                "Rule #4: read the address, click the padlock.</color></size>",
-                16, WP4UI.InkPrimary);
-            RectTransform tr = text.rectTransform;
-            tr.anchorMin = Vector2.zero;
-            tr.anchorMax = Vector2.one;
-            tr.offsetMin = new Vector2(30f, 80f);
-            tr.offsetMax = new Vector2(-30f, -24f);
+            // Option C: Straight, crisp Printed Email Sheet (zero tilt, auto-fitted height, no dead void)
+            RectTransform paper = WP4UI.MakePanel(dim, "A4Sheet", Color.white);
+            WP4UI.Center(paper, new Vector2(540f, 430f));
+            paper.anchoredPosition = new Vector2(0f, 26f);
+            Outline pBorder = paper.gameObject.AddComponent<Outline>();
+            pBorder.effectColor = new Color(0.82f, 0.82f, 0.82f, 1f);
+            pBorder.effectDistance = new Vector2(1.5f, -1.5f);
+            Shadow pShadow = paper.gameObject.AddComponent<Shadow>();
+            pShadow.effectColor = new Color(0f, 0f, 0f, 0.50f);
+            pShadow.effectDistance = new Vector2(4f, -10f);
 
-            Button ok = WP4UI.MakeButton(paper, "Take the printout to the PC", WP4UI.AccentSage, Color.white, ClosePrintout, 42f);
+            VerticalLayoutGroup v = paper.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(34, 34, 26, 26);
+            v.spacing = 12;
+            v.childControlWidth = true; v.childForceExpandWidth = true;
+            v.childControlHeight = true; v.childForceExpandHeight = false;
+
+            ContentSizeFitter fitter = paper.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            // 1. Printer Spool Top Line (Medora Mail Printout)
+            RectTransform topRow = WP4UI.MakeEmpty(paper, "TopMeta");
+            WP4UI.SetLayout(topRow.gameObject, 20f);
+            Text leftMeta = WP4UI.MakeText(topRow, "Printout — Medora Mail  ·  LaserJet 4200N (Room 504)", 11, new Color(0.50f, 0.51f, 0.54f, 1f), TextAnchor.MiddleLeft);
+            leftMeta.font = monoFont;
+            WP4UI.Fill(leftMeta.rectTransform);
+            Text rightMeta = WP4UI.MakeText(topRow, "14 Dec 2026 · 08:47", 11, new Color(0.50f, 0.51f, 0.54f, 1f), TextAnchor.MiddleRight);
+            rightMeta.font = monoFont;
+            WP4UI.Fill(rightMeta.rectTransform);
+
+            AddPaperRule(paper, new Color(0.88f, 0.88f, 0.88f, 1f));
+
+            // 2. Email Headers (From / To / Subject)
+            Text mailHdr = WP4UI.MakeText(paper,
+                "<color=#666666><b>From:</b></color>  Daniel Conti  <color=#555555>(d.conti@medora.it)</color>\n" +
+                "<color=#666666><b>To:</b></color>  DHIO Desk — Room 504\n" +
+                "<color=#666666><b>Subject:</b></color>  <b>San Rocco Hospital — Links to Check</b>",
+                13, new Color(0.12f, 0.12f, 0.14f, 1f), TextAnchor.UpperLeft);
+            mailHdr.lineSpacing = 1.35f;
+            WP4UI.SetLayout(mailHdr.gameObject, 64f);
+
+            AddPaperRule(paper, new Color(0.88f, 0.88f, 0.88f, 1f));
+
+            // 3. Intro Sentence
+            Text intro = WP4UI.MakeText(paper,
+                "Copied these two links from a group chat & a web search:",
+                14, new Color(0.15f, 0.16f, 0.18f, 1f), TextAnchor.UpperLeft);
+            WP4UI.SetLayout(intro.gameObject, 22f);
+
+            // 4. Clean Left-Bordered Monospace Link Block
+            RectTransform urlBox = WP4UI.MakePanel(paper, "UrlBlock", new Color(0.965f, 0.973f, 0.984f, 1f), false);
+            WP4UI.SetLayout(urlBox.gameObject, 68f);
+            RectTransform urlAccent = WP4UI.MakePanel(urlBox, "Accent", new Color(0.110f, 0.333f, 0.533f, 1f), false);
+            urlAccent.anchorMin = new Vector2(0f, 0f); urlAccent.anchorMax = new Vector2(0f, 1f);
+            urlAccent.pivot = new Vector2(0f, 0.5f); urlAccent.sizeDelta = new Vector2(3.5f, 0f);
+
+            Text urls = WP4UI.MakeText(urlBox,
+                "•  <b>portal.sanrocco-hospital.it</b>\n•  <b>sanrocco-portal-login.com</b>",
+                15, new Color(0.078f, 0.153f, 0.231f, 1f), TextAnchor.MiddleLeft);
+            urls.font = monoFont;
+            urls.lineSpacing = 1.45f;
+            urls.rectTransform.anchorMin = Vector2.zero; urls.rectTransform.anchorMax = Vector2.one;
+            urls.rectTransform.offsetMin = new Vector2(18f, 8f); urls.rectTransform.offsetMax = new Vector2(-14f, -8f);
+
+            // 5. Daniel's Message Body (plain printed text — no oversized blue bubble!)
+            Text msg = WP4UI.MakeText(paper,
+                "Which one is the real hospital?? They both have the exact same logo.\n<color=#555555>— Daniel</color>",
+                14, new Color(0.14f, 0.15f, 0.17f, 1f), TextAnchor.UpperLeft);
+            msg.lineSpacing = 1.35f;
+            WP4UI.SetLayout(msg.gameObject, 46f);
+
+            AddPaperRule(paper, new Color(0.88f, 0.88f, 0.88f, 1f));
+
+            // 6. Clean Footer: Rules #4 & #9 + Verify on PC stamp
+            RectTransform foot = WP4UI.MakeEmpty(paper, "Footer");
+            WP4UI.SetLayout(foot.gameObject, 28f);
+            Text footRule = WP4UI.MakeText(foot,
+                "<b>RULES #4 & #9:</b> Directory + URL + Padlock",
+                12, new Color(0.388f, 0.122f, 0.173f, 1f), TextAnchor.MiddleLeft);
+            WP4UI.Fill(footRule.rectTransform);
+
+            RectTransform stampOuter = WP4UI.MakePanel(foot, "Stamp", new Color(0.388f, 0.122f, 0.173f, 1f), false);
+            stampOuter.anchorMin = new Vector2(1f, 0.5f); stampOuter.anchorMax = new Vector2(1f, 0.5f);
+            stampOuter.pivot = new Vector2(1f, 0.5f); stampOuter.anchoredPosition = Vector2.zero;
+            stampOuter.sizeDelta = new Vector2(114f, 24f);
+            RectTransform stampInner = WP4UI.MakePanel(stampOuter, "Bg", Color.white, false);
+            WP4UI.Fill(stampInner, 1.5f);
+            Text stampTxt = WP4UI.MakeText(stampInner, "<b>VERIFY ON PC</b>", 10, new Color(0.388f, 0.122f, 0.173f, 1f), TextAnchor.MiddleCenter);
+            WP4UI.Fill(stampTxt.rectTransform);
+
+            // Clean CTA Button below the printout
+            Button ok = WP4UI.MakeButton(dim, "Take the printout to the PC   →", WP4UI.AccentSage, Color.white, ClosePrintout, 44f, 15);
+            if (rounded != null) { Image oi = ok.GetComponent<Image>(); oi.sprite = rounded; oi.type = Image.Type.Sliced; }
+            ok.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            ok.gameObject.AddComponent<UIHoverFX>().Configure(1.03f);
             RectTransform okr = ok.GetComponent<RectTransform>();
             okr.anchorMin = okr.anchorMax = new Vector2(0.5f, 0f);
             okr.pivot = new Vector2(0.5f, 0f);
-            okr.sizeDelta = new Vector2(320f, 42f);
-            okr.anchoredPosition = new Vector2(0f, 22f);
+            okr.sizeDelta = new Vector2(330f, 44f);
+            okr.anchoredPosition = new Vector2(0f, 36f);
             printoutPanel.SetActive(false);
+        }
+
+        private static void AddPaperRule(RectTransform parent, Color color)
+        {
+            RectTransform sep = WP4UI.MakePanel(parent, "Rule", color, false);
+            WP4UI.SetLayout(sep.gameObject, 1.5f);
         }
 
         private void BuildBoardPanel()
         {
-            RectTransform dim = WP4UI.MakePanel(canvas.transform, "DanielBoard", new Color(0f, 0f, 0f, 0.55f));
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "DanielBoard", new Color(0.03f, 0.02f, 0.03f, 0.62f));
             WP4UI.Fill(dim);
             boardPanel = dim.gameObject;
-            RectTransform cork = WP4UI.MakePanel(dim, "Cork", new Color(0.72f, 0.56f, 0.38f, 1f));
-            WP4UI.Center(cork, new Vector2(820f, 470f));
-            RectTransform paper = WP4UI.MakePanel(cork, "Paper", new Color(0.98f, 0.96f, 0.90f, 1f), false);
-            paper.anchorMin = Vector2.zero; paper.anchorMax = Vector2.one;
-            paper.offsetMin = new Vector2(22f, 84f); paper.offsetMax = new Vector2(-22f, -22f);
-            boardText = WP4UI.MakeText(paper, "", 16, WP4UI.InkPrimary, TextAnchor.UpperLeft);
-            WP4UI.Fill(boardText.rectTransform, 18f);
-            Button ok = WP4UI.MakeButton(cork, "Done: go to the 17:00 report", WP4UI.AccentSage, Color.white, CloseBoard, 46f);
+
+            // Unified Wine/Gold/Parchment Evidence Synthesis Dossier (compact, zero dead void)
+            RectTransform card = WP4UI.MakePanel(dim, "BoardDossier", new Color(0.961f, 0.941f, 0.902f, 1f));
+            WP4UI.Center(card, new Vector2(780f, 476f));
+            if (rounded != null) { Image ci = card.GetComponent<Image>(); ci.sprite = rounded; ci.type = Image.Type.Sliced; }
+            Outline co = card.gameObject.AddComponent<Outline>();
+            co.effectColor = new Color(0.68f, 0.62f, 0.52f, 1f);
+            co.effectDistance = new Vector2(1.5f, -1.5f);
+            Shadow cs = card.gameObject.AddComponent<Shadow>();
+            cs.effectColor = new Color(0f, 0f, 0f, 0.50f);
+            cs.effectDistance = new Vector2(0f, -10f);
+
+            // Wine/Burgundy Header + Gold Hairline
+            RectTransform hdr = WP4UI.MakePanel(card, "Header", new Color(0.388f, 0.122f, 0.173f, 1f), false);
+            WP4UI.TopBand(hdr, 58f);
+            RectTransform gold = WP4UI.MakePanel(hdr, "GoldLine", new Color(0.761f, 0.600f, 0.278f, 1f), false);
+            gold.anchorMin = new Vector2(0f, 0f); gold.anchorMax = new Vector2(1f, 0f);
+            gold.pivot = new Vector2(0.5f, 0f); gold.sizeDelta = new Vector2(0f, 2f);
+
+            Text hTxt = WP4UI.MakeText(hdr,
+                "<b>CASE 03  ·  EVIDENCE SYNTHESIS BOARD</b>\n<size=12><color=#E6D4B8>Day 3 Summary  ·  Daniel Conti & Marta Bianchi</color></size>",
+                16, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            hTxt.rectTransform.anchorMin = Vector2.zero; hTxt.rectTransform.anchorMax = Vector2.one;
+            hTxt.rectTransform.offsetMin = new Vector2(20f, 4f); hTxt.rectTransform.offsetMax = new Vector2(-20f, -4f);
+
+            // Evidence Cards + Red String Stack
+            boardListStack = WP4UI.MakeEmpty(card, "EvidenceList");
+            boardListStack.anchorMin = Vector2.zero; boardListStack.anchorMax = Vector2.one;
+            boardListStack.offsetMin = new Vector2(22f, 78f); boardListStack.offsetMax = new Vector2(-22f, -72f);
+            VerticalLayoutGroup v = WP4UI.AddVertical(boardListStack.gameObject, 10, 0);
+            v.childAlignment = TextAnchor.UpperLeft;
+            v.childControlWidth = true; v.childForceExpandWidth = true;
+            v.childControlHeight = true; v.childForceExpandHeight = false;
+
+            // Clean CTA Button at bottom
+            Button ok = WP4UI.MakeButton(card, "File Case 03 & Go to 17:00 Report  →", new Color(0.122f, 0.353f, 0.271f, 1f), Color.white, CloseBoard, 44f, 15);
+            if (rounded != null) { Image oi = ok.GetComponent<Image>(); oi.sprite = rounded; oi.type = Image.Type.Sliced; }
+            ok.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            ok.gameObject.AddComponent<UIHoverFX>().Configure(1.02f);
             RectTransform okr = ok.GetComponent<RectTransform>();
             okr.anchorMin = okr.anchorMax = new Vector2(0.5f, 0f);
             okr.pivot = new Vector2(0.5f, 0f);
-            okr.sizeDelta = new Vector2(340f, 46f);
-            okr.anchoredPosition = new Vector2(0f, 20f);
+            okr.sizeDelta = new Vector2(360f, 44f);
+            okr.anchoredPosition = new Vector2(0f, 18f);
             boardPanel.SetActive(false);
         }
 

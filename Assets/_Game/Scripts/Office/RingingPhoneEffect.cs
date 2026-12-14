@@ -48,7 +48,7 @@ namespace HealthFiles
             {
                 Case01ShiftManager.Instance.OnShiftStateChanged += HandleShiftChanged;
             }
-            RefreshPhoneLcdDisplay();
+            RefreshPhoneLcdDisplay(false, true);
         }
 
         private void OnDestroy()
@@ -95,8 +95,6 @@ namespace HealthFiles
 
         private void Update()
         {
-            RefreshPhoneLcdDisplay();
-
             bool blocked = MainMenuOverlay.IsActive ||
                            (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone) ||
                            IsBeforeTodaysBrief();
@@ -121,6 +119,8 @@ namespace HealthFiles
                 blocked = MainMenuOverlay.IsActive ||
                           (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen);
             }
+
+            RefreshPhoneLcdDisplay(ringNow, blocked);
 
             if (!ringNow || blocked)
             {
@@ -187,13 +187,12 @@ namespace HealthFiles
             }
         }
 
-        private void RefreshPhoneLcdDisplay()
+        private void RefreshPhoneLcdDisplay(bool ringNow, bool blocked)
         {
             if (OfficeWorldEnricher.Instance == null) return;
 
             string clock = Case01ShiftManager.Instance != null ? Case01ShiftManager.Instance.ShiftClockFormatted : "09:00";
-            bool blocked = (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone) || IsBeforeTodaysBrief();
-            if (!shouldRing || blocked)
+            if (!ringNow || blocked)
             {
                 OfficeWorldEnricher.Instance.UpdatePhoneLcd(false, "DHIO · EXT. 504", clock, "LINE 1 · READY", clock);
                 return;

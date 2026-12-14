@@ -692,7 +692,8 @@ namespace HealthFiles.Day4
                 if (!vitoMissedThisRound) vitoFirstTry++;
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
                 CampaignStateManager.Instance?.AddRumor(-3f, "Vito answered");
-                ShowSplash("OBJECTION!", new Color(0.49f, 0.15f, 0.16f, 0.88f), 1.1f);
+                if (CaseZeroHUD.Instance != null) CaseZeroHUD.Instance.TriggerObjectionSplash("OBJECTION!");
+                else ShowSplash("OBJECTION!", new Color(0.49f, 0.15f, 0.16f, 0.88f), 1.1f);
                 SoundManager.Instance?.Play("objection_sting", 0.7f);
                 call.Say("<b>YOU:</b> " + r.Objection + "\n\n<b>VITO:</b> " + r.Reaction, "vito");
                 call.SetFeedback("", WP4UI.AccentSage);

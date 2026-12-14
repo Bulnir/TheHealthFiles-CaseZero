@@ -13,14 +13,15 @@ namespace HealthFiles.WP4
     /// </summary>
     public class PcScreenHost : MonoBehaviour
     {
-        private const float TitleBarHeight = 46f;
-        private const float FramePad = 8f;
-        private const float TaskbarLift = 37f;   // half of the HealthOS taskbar, so the window sits above it
-        private const float DesktopDim = 0.12f;
+        private const float TitleBarHeight = 38f;
+        private const float FramePad = 4f;
+        private const float TaskbarHeight = 44f;   // 64px HealthOS taskbar on 1080p = ~43px on 720p canvas
+        private const float DesktopDim = 0.0f;
 
         private RectTransform window;
         private RectTransform chrome;
         private Vector2 baseOffset;
+        private Vector2 baseSize;
         private Image dimImage;
         private Color dimColor;
         private bool counted;
@@ -43,7 +44,8 @@ namespace HealthFiles.WP4
             if (window == null) return;
 
             baseOffset = window.anchoredPosition;
-            Vector2 size = window.sizeDelta;
+            baseSize = window.sizeDelta;
+            Vector2 size = baseSize;
 
             chrome = WP4UI.MakePanel(transform, "HealthOSWindowFrame", Case01Palette.GlassDark, false);
             chrome.anchorMin = chrome.anchorMax = new Vector2(0.5f, 0.5f);
@@ -80,10 +82,30 @@ namespace HealthFiles.WP4
         {
             if (window == null || chrome == null) return;
             chrome.gameObject.SetActive(onDesktop);
-            float lift = onDesktop ? TaskbarLift : 0f;
-            float down = onDesktop ? TitleBarHeight * 0.5f : 0f;
-            chrome.anchoredPosition = baseOffset + new Vector2(0f, lift);
-            window.anchoredPosition = baseOffset + new Vector2(0f, lift - down);
+            chrome.localScale = Vector3.one;
+            window.localScale = Vector3.one;
+            if (onDesktop)
+            {
+                // Fullscreen maximized window inside HealthOS, sitting cleanly above the bottom taskbar (just like Day 1).
+                chrome.anchorMin = Vector2.zero;
+                chrome.anchorMax = Vector2.one;
+                chrome.pivot = new Vector2(0.5f, 0.5f);
+                chrome.offsetMin = new Vector2(0f, TaskbarHeight);
+                chrome.offsetMax = Vector2.zero;
+
+                window.anchorMin = Vector2.zero;
+                window.anchorMax = Vector2.one;
+                window.pivot = new Vector2(0.5f, 0.5f);
+                window.offsetMin = new Vector2(FramePad, TaskbarHeight + FramePad);
+                window.offsetMax = new Vector2(-FramePad, -(TitleBarHeight + FramePad));
+            }
+            else
+            {
+                window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
+                window.pivot = new Vector2(0.5f, 0.5f);
+                window.sizeDelta = baseSize;
+                window.anchoredPosition = baseOffset;
+            }
         }
 
         private void OnEnable()

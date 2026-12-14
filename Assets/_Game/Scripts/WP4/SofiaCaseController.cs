@@ -121,8 +121,12 @@ namespace HealthFiles.WP4
         private GameObject rulesPanel;
         private Text rulesButtonLabel;
         private GameObject linkPanel;
+        private RectTransform linkWindow;
         private RectTransform linkButtons;
+        private GameObject linkFeedbackObj;
         private Text linkFeedback;
+        private Image linkRightNodeImg;
+        private Text linkRightNodeText;
         private GameObject summaryPanel;
         private Text summaryText;
 
@@ -214,7 +218,8 @@ namespace HealthFiles.WP4
             BuildSplash();
 
             // The shift clock waits while someone is talking or a document is open (Gameplay Spec).
-            Shift.IsClockHeld = () => call.IsOpen || cafe.IsOpen || archivePanel.activeSelf || rulesPanel.activeSelf;
+            Shift.IsClockHeld = () => call.IsOpen || cafe.IsOpen || archivePanel.activeSelf || rulesPanel.activeSelf ||
+                                      (CaseZeroHUD.Instance != null && CaseZeroHUD.Instance.HasAnyModalOpen);
 
             actionBar.SetActive(false);
             shiftStrip.SetActive(false);
@@ -446,8 +451,21 @@ namespace HealthFiles.WP4
                 case "desk_phone": HandlePhone(); return true;
                 case "desk_computer": HandleComputer(); return true;
                 case "bookshelf_manual": HandleManual(); return true;
-                case "cabinet_drawer_3":                       // Drawer B-03: the archive
+                case "cabinet_drawer_3":                       // Drawer B-03: let 3D drawer slide open so player clicks the 2024 envelope inside!
                     if (CurrentStep != Step.ArchiveDrawer) return false;
+                    if (!archiveCallDone)
+                    {
+                        Toast("The desk phone is ringing first.");
+                        return true;
+                    }
+                    if (!hasOffice)
+                    {
+                        HandleDrawerC();
+                        return true;
+                    }
+                    Toast("Click the 2024 Archive Envelope inside Drawer B-03 to open it.");
+                    return false;
+                case "cabinet_archive_letter_2024":            // 3D archive envelope tucked inside Drawer B-03
                     HandleDrawerC();
                     return true;
                 case "office_door":                            // lunch at Caffè Aurora
@@ -609,6 +627,12 @@ namespace HealthFiles.WP4
 
         private void ShowRules(bool startOfCase)
         {
+            if (CaseZeroHUD.Instance != null)
+            {
+                WP4Audio.Play("paper_rustle", 0.7f);
+                CaseZeroHUD.Instance.OpenBookReader("manual", 4, CloseRules, startOfCase ? "Got it" : "Close Book");
+                return;
+            }
             rulesButtonLabel.text = startOfCase ? "Got it" : "Close";
             rulesPanel.SetActive(true);
             rulesPanel.transform.SetAsLastSibling();
@@ -666,7 +690,6 @@ namespace HealthFiles.WP4
                 "(The glass door swings open. Sofia rushes in, gym bag on her shoulder, phone in hand.)\n\n" +
                 SofiaLines.Get("intro", null, "I shared the VitaPulse video because I thought it was important for people to know about it.") +
                 "\n\nI've got ten minutes before spin class, I'll be back later. Tell me it's real, okay? Everyone loves it!");
-            call.SetFeedback("Sofia leaves before you can ask anything. She sent you the link to the reel.", WP4UI.AccentOchre);
             call.AddChoice("Open the reel she sent", () =>
             {
                 call.Hide();
@@ -682,7 +705,7 @@ namespace HealthFiles.WP4
         {
             SetStep(Step.InvestigateVideo);
             Shift.Begin();
-            shiftStrip.SetActive(true);
+            shiftStrip.SetActive(!hasOffice);
             spreadTimer.Begin(spreadSeconds, DhliDomain.Reliability,
                 remaining => social.SetTimerText("Spreading:  " + WP4UI.FormatTime(remaining)),
                 OnSpreadExpired);
@@ -744,18 +767,36 @@ namespace HealthFiles.WP4
 
         // ---------------------------------------------------drawer B-03--------------- drawer B-03 and Caffè Aurora
 
-        /// <summary>Drawer B-03 of the filing cabinet: the 2024 MDHA warning letter to Giulia Vale.</summary>
+        /// <summary>Drawer B-03 archive envelope: opens the 2024 MDHA warning letter in the exact kraft-envelope modal as Alex's letter.</summary>
         public void HandleDrawerC()
         {
             if (BlockingPanelOpen()) return;
             if (CurrentStep != Step.ArchiveDrawer)
             {
-                Toast("Old files. Nothing you need right now.");
+                Toast("Old 2024 archive file. Nothing you need right now.");
                 return;
             }
             if (!archiveCallDone)
             {
                 Toast("The desk phone is ringing first.");
+                return;
+            }
+            if (CaseZeroHUD.Instance != null)
+            {
+                CaseZeroHUD.Instance.OpenEnvelopeLetter(
+                    "<b>FROM:</b>  MDHA Consumer Protection Office  (2024 Archive)\n<b>TO:</b>  Giulia Vale  (@giulia.glows)  ·  Drawer B-03",
+                    "<b>ARCHIVE 2024</b>\n<size=9>WARNING LETTER</size>",
+                    "Dear Ms. Vale,\n\n" +
+                    "Our review found several of your posts promoting a detox tea that were paid for, " +
+                    "but shown to your followers as personal stories, with no <b>#ad</b> label.\n\n" +
+                    "The posts were arranged through your agency, <color=#8B1A1E><b>Clickora Media</b></color>.\n\n" +
+                    "Paid posts must be clearly labelled as advertising. This letter is a formal warning.\n\n" +
+                    "<b>— Consumer Protection Office, MDHA</b>",
+                    "<b>Archive Ref #2024-GV:</b>  Prior undisclosed paid promotion via Clickora Media.",
+                    "✓  Collect Letter as Evidence",
+                    CollectArchiveLetter,
+                    null,
+                    new Color(0.231f, 0.122f, 0.341f, 1f));
                 return;
             }
             archivePanel.SetActive(true);
@@ -766,6 +807,7 @@ namespace HealthFiles.WP4
         private void CollectArchiveLetter()
         {
             archivePanel.SetActive(false);
+            OfficeWorldEnricher.Instance?.MarkDrawerItemCollected("cabinet_archive_letter_2024");
             if (EvidenceManager.Instance != null) EvidenceManager.Instance.AddEvidence("archive_warning_2024");
             CampaignStateManager.Instance?.CompleteObjective("d2_archive");
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 8);
@@ -822,7 +864,8 @@ namespace HealthFiles.WP4
         {
             if (CafeAuroraScene.IsInside)
             {
-                CafeAuroraScene.Exit("The barista hands you a takeaway cup. Back to Room 504.", OnLeaveCafe);
+                bool willWalkIn = hasOffice && DayTransitionController.Instance != null && !walkedBackFromCafe;
+                CafeAuroraScene.Exit("The barista hands you a takeaway cup. Back to Room 504.", OnLeaveCafe, keepBlackForWalkIn: willWalkIn);
                 return;
             }
             if (hasOffice && DayTransitionController.Instance != null && !walkedBackFromCafe)
@@ -898,8 +941,14 @@ namespace HealthFiles.WP4
                     ShowRoundChoices();
                 });
             }
-            call.AddEvidenceChoices(PresentEvidence);
+            call.AddEvidenceChoices(PresentEvidence, Day2EvidenceIds);
         }
+
+        private static readonly System.Collections.Generic.HashSet<string> Day2EvidenceIds =
+            new System.Collections.Generic.HashSet<string>
+            {
+                "promo_agreement", "fake_engagement", "archive_warning_2024", "search_ads", "hospital_claim"
+            };
 
         private void PresentEvidence(string evidenceId)
         {
@@ -975,7 +1024,7 @@ namespace HealthFiles.WP4
                 call.SetFeedback("INTERROGATION  ·  ROUND 2/3  ·  VitaPulse's chatbot has joined in. OBJECTION?", WP4UI.AccentOchre);
                 roundGrace = ReadingGrace;
                 awaitingAnswer = true;
-                call.AddEvidenceChoices(PresentEvidence);
+                call.AddEvidenceChoices(PresentEvidence, Day2EvidenceIds);
             }));
         }
 
@@ -1109,9 +1158,11 @@ namespace HealthFiles.WP4
         {
             linkPanel.SetActive(true);
             linkPanel.transform.SetAsLastSibling();
-            linkFeedback.text = "";
+            SetLinkFeedback("", WP4UI.AccentSage);
+            ResetLinkRightNode();
             WP4UI.Clear(linkButtons);
 
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
             int options = 0;
             if (EvidenceManager.Instance != null)
             {
@@ -1120,18 +1171,27 @@ namespace HealthFiles.WP4
                     // Sofia's own cards are not an "earlier case" answer
                     if (item.caseOwner == "sofia") continue;
                     string id = item.id;
-                    WP4UI.MakeButton(linkButtons, item.title, WP4UI.PaperBtn, WP4UI.InkPrimary, () => ChooseLink(id), 34f);
                     options++;
+                    string label = $"<color=#631F2C><b>{options:00}</b></color>   ·   {item.title}";
+                    Button b = WP4UI.MakeButton(linkButtons, label, WP4UI.PaperWhite, WP4UI.InkPrimary, () => ChooseLink(id), 38f, 14);
+                    if (rounded != null) { Image bi = b.GetComponent<Image>(); bi.sprite = rounded; bi.type = Image.Type.Sliced; }
+                    Outline bo = b.gameObject.AddComponent<Outline>();
+                    bo.effectColor = new Color(0.75f, 0.69f, 0.59f, 1f); bo.effectDistance = new Vector2(1f, -1f);
+                    Text bt = b.GetComponentInChildren<Text>();
+                    bt.alignment = TextAnchor.MiddleLeft;
+                    bt.rectTransform.offsetMin = new Vector2(16f, 0f);
+                    bt.rectTransform.offsetMax = new Vector2(-12f, 0f);
+                    b.gameObject.AddComponent<UIHoverFX>().Configure(1.015f);
                 }
             }
 
             if (options == 0)
             {
                 // Only happens when testing Sofia without Alex's evidence
-                linkFeedback.color = WP4UI.InkMuted;
-                linkFeedback.text = "No evidence from Alex's case in the inventory (test mode).";
-                WP4UI.MakeButton(linkButtons, "Continue", WP4UI.AccentSage, Color.white, FinishLink, 34f);
+                SetLinkFeedback("No evidence from Alex's case in the inventory (test mode).", WP4UI.InkMuted);
+                AddLinkContinueButton();
             }
+            RebuildLinkWindow();
         }
 
         private void ChooseLink(string evidenceId)
@@ -1141,12 +1201,15 @@ namespace HealthFiles.WP4
                 WP4Audio.Play("evidence_unlock", 0.7f);
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 8);
                 Shift.AddRumor(-5f);
-                linkFeedback.color = WP4UI.AccentSage;
-                linkFeedback.text = "Correct. Section 4.2 says some information may be shared with third-party partners. " +
-                                    "With \"Allow All\", that could have included contacts, location and audio. " +
-                                    "Fixing the permissions limits what can be collected in the first place.";
+                if (linkRightNodeImg != null) linkRightNodeImg.color = new Color(0.92f, 0.96f, 0.93f, 1f);
+                if (linkRightNodeText != null)
+                    linkRightNodeText.text = "<size=11><color=#2B5E4C><b>✓  DAY 1 · LINKED</b></color></size>\n<b>Privacy Policy, Section 4.2</b>";
+                SetLinkFeedback("<b>Connection confirmed:</b> Section 4.2 says some information may be shared with third-party partners. " +
+                                "With \"Allow All\", that could have included contacts, location and audio. " +
+                                "Fixing the permissions limits what can be collected in the first place.", WP4UI.AccentSage);
                 WP4UI.Clear(linkButtons);
-                WP4UI.MakeButton(linkButtons, "Continue", WP4UI.AccentSage, Color.white, FinishLink, 34f);
+                AddLinkContinueButton();
+                RebuildLinkWindow();
                 return;
             }
 
@@ -1155,10 +1218,46 @@ namespace HealthFiles.WP4
             Shift.RegisterMistake("Wrong connection to Alex's case.", 4f);
             bool guided = PersonalizationManager.Instance != null &&
                           PersonalizationManager.Instance.IsGuidedMode(DhliDomain.Privacy);
-            linkFeedback.color = WP4UI.AccentBurgundy;
-            linkFeedback.text = guided
+            SetLinkFeedback(guided
                 ? "Not quite. Which document from Alex's case talks about sharing data with other companies?"
-                : "That card doesn't explain what could happen to the data Sofia allowed.";
+                : "That card doesn't explain what could happen to the data Sofia allowed.", WP4UI.AccentBurgundy);
+            RebuildLinkWindow();
+        }
+
+        private void AddLinkContinueButton()
+        {
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+            Button cont = WP4UI.MakeButton(linkButtons, "Continue   →", WP4UI.AccentSage, Color.white, FinishLink, 42f, 15);
+            if (rounded != null) { Image ci = cont.GetComponent<Image>(); ci.sprite = rounded; ci.type = Image.Type.Sliced; }
+            cont.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            cont.gameObject.AddComponent<UIHoverFX>().Configure(1.02f);
+        }
+
+        private void ResetLinkRightNode()
+        {
+            if (linkRightNodeImg != null) linkRightNodeImg.color = new Color(0.94f, 0.91f, 0.85f, 1f);
+            if (linkRightNodeText != null)
+                linkRightNodeText.text = "<size=11><color=#631F2C><b>DAY 1 · ALEX</b></color></size>\n<i><color=#665D54>Select matching evidence...</color></i>";
+        }
+
+        private void SetLinkFeedback(string msg, Color color)
+        {
+            bool has = !string.IsNullOrEmpty(msg);
+            if (linkFeedbackObj != null) linkFeedbackObj.SetActive(has);
+            if (has && linkFeedback != null)
+            {
+                linkFeedback.color = color;
+                linkFeedback.text = msg;
+            }
+        }
+
+        private void RebuildLinkWindow()
+        {
+            if (linkWindow != null && linkPanel != null && linkPanel.activeInHierarchy)
+            {
+                Canvas.ForceUpdateCanvases();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(linkWindow);
+            }
         }
 
         private void FinishLink()
@@ -1445,6 +1544,11 @@ namespace HealthFiles.WP4
 
         private void Toast(string message)
         {
+            if (CaseZeroHUD.Instance != null)
+            {
+                CaseZeroHUD.Instance.ShowToast(message);
+                return;
+            }
             toastText.text = message;
             toastText.gameObject.SetActive(true);
             toastText.transform.SetAsLastSibling();
@@ -1453,6 +1557,11 @@ namespace HealthFiles.WP4
 
         private void ShowSplash(string text)
         {
+            if (CaseZeroHUD.Instance != null)
+            {
+                CaseZeroHUD.Instance.TriggerObjectionSplash(text);
+                return;
+            }
             splash.GetComponentInChildren<Text>().text = text;
             splash.SetActive(true);
             splash.transform.SetAsLastSibling();
@@ -1582,40 +1691,70 @@ namespace HealthFiles.WP4
             splash.SetActive(false);
         }
 
-        /// <summary>The two new MDHA pages of the Investigation Manual (fictional rules based on real EU rules).</summary>
+        /// <summary>Archive warning letter — styled identically to Alex's citizen letters (CaseZeroHUD.BuildDocModal).</summary>
         private void BuildArchivePanel()
         {
-            RectTransform dim = WP4UI.MakePanel(canvas.transform, "ArchivePanel", new Color(0f, 0f, 0f, 0.6f));
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+            Color paperBorder = new Color(0.68f, 0.62f, 0.52f, 1f);
+
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "ArchivePanel", new Color(0.03f, 0.02f, 0.03f, 0.62f));
             WP4UI.Fill(dim);
             archivePanel = dim.gameObject;
 
-            RectTransform window = WP4UI.MakePanel(dim, "Letter", WP4UI.PaperWhite);
-            WP4UI.Center(window, new Vector2(700f, 560f));
-            RectTransform header = WP4UI.MakePanel(window, "Header", new Color(0.36f, 0.30f, 0.22f, 1f), false);
-            WP4UI.TopBand(header, 40f);
-            Text h = WP4UI.MakeText(header, "<b>ARCHIVE  ·  DRAWER B-03  ·  2024</b>", 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
-            WP4UI.Fill(h.rectTransform, 12f);
+            RectTransform window = WP4UI.MakePanel(dim, "Letter", WP4UI.PaperBase);
+            WP4UI.Center(window, new Vector2(740f, 520f));
+            if (rounded != null) { Image wi = window.GetComponent<Image>(); wi.sprite = rounded; wi.type = Image.Type.Sliced; }
+            Outline wOut = window.gameObject.AddComponent<Outline>();
+            wOut.effectColor = paperBorder; wOut.effectDistance = new Vector2(1.5f, -1.5f);
+            Shadow wSh = window.gameObject.AddComponent<Shadow>();
+            wSh.effectColor = new Color(0f, 0f, 0f, 0.45f); wSh.effectDistance = new Vector2(0f, -8f);
 
-            Text body = WP4UI.MakeText(window,
-                "<b>MEDORA DIGITAL HEALTH AUTHORITY</b>\nConsumer Protection Office\n\n" +
-                "To: Giulia Vale (@giulia.glows)\n" +
-                "Re: <b>Warning, undisclosed paid promotion (2024)</b>\n\n" +
+            VerticalLayoutGroup lay = window.gameObject.AddComponent<VerticalLayoutGroup>();
+            lay.padding = new RectOffset(28, 28, 22, 20);
+            lay.spacing = 12;
+            lay.childControlWidth = true; lay.childForceExpandWidth = true;
+            lay.childControlHeight = true; lay.childForceExpandHeight = false;
+
+            // Burgundy Document Title (matches CaseZeroHUD BuildDocModal)
+            Text title = WP4UI.MakeText(window, "ARCHIVE LETTER  ·  DRAWER B-03 (2024)", 19, WP4UI.AccentBurgundy, TextAnchor.MiddleLeft, FontStyle.Bold);
+            LayoutElement titleLe = title.gameObject.AddComponent<LayoutElement>();
+            titleLe.minHeight = 32f; titleLe.preferredHeight = 32f;
+
+            // Crisp Divider Line
+            RectTransform divider = WP4UI.MakePanel(window, "Divider", paperBorder, false);
+            LayoutElement divLe = divider.gameObject.AddComponent<LayoutElement>();
+            divLe.minHeight = 2f; divLe.preferredHeight = 2f;
+
+            // Inner Parchment Letter Sheet (matches CaseZeroHUD DocScrollBox)
+            RectTransform sheet = WP4UI.MakePanel(window, "LetterSheet", WP4UI.PaperWhite, false);
+            if (rounded != null) { Image si = sheet.GetComponent<Image>(); si.sprite = rounded; si.type = Image.Type.Sliced; }
+            Outline sOut = sheet.gameObject.AddComponent<Outline>();
+            sOut.effectColor = new Color(0.76f, 0.69f, 0.59f, 0.85f); sOut.effectDistance = new Vector2(1f, -1f);
+            LayoutElement sheetLe = sheet.gameObject.AddComponent<LayoutElement>();
+            sheetLe.minHeight = 260f; sheetLe.flexibleHeight = 1f;
+
+            Text body = WP4UI.MakeText(sheet,
+                "<color=#631F2C><b>MEDORA DIGITAL HEALTH AUTHORITY</b></color>\n<size=13><color=#5B5248>Consumer Protection Office  ·  Official Archive Copy</color></size>\n\n" +
+                "<b>To:</b> Giulia Vale (@giulia.glows)\n" +
+                "<b>Re:</b> Warning — undisclosed paid promotion (2024)\n\n" +
                 "Our review found several of your posts promoting a detox tea that were paid for, but shown to your followers as " +
                 "personal stories, with no #ad label. The posts were arranged through your agency, <b>Clickora Media</b>.\n\n" +
                 "Paid posts must be clearly labelled as advertising. This letter is a formal warning.",
                 15, WP4UI.InkPrimary);
+            body.lineSpacing = 1.32f;
             RectTransform br = body.rectTransform;
             br.anchorMin = Vector2.zero;
             br.anchorMax = Vector2.one;
-            br.offsetMin = new Vector2(30f, 84f);
-            br.offsetMax = new Vector2(-30f, -60f);
+            br.offsetMin = new Vector2(24f, 20f);
+            br.offsetMax = new Vector2(-24f, -20f);
 
+            // Footer Action Button
             Button collect = WP4UI.MakeButton(window, "Collect the letter as evidence", WP4UI.AccentSage, Color.white, CollectArchiveLetter, 44f);
-            RectTransform cr = collect.GetComponent<RectTransform>();
-            cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 0f);
-            cr.pivot = new Vector2(0.5f, 0f);
-            cr.sizeDelta = new Vector2(320f, 44f);
-            cr.anchoredPosition = new Vector2(0f, 22f);
+            if (rounded != null) { Image ci = collect.GetComponent<Image>(); ci.sprite = rounded; ci.type = Image.Type.Sliced; }
+            collect.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            collect.gameObject.AddComponent<UIHoverFX>().Configure(1.02f);
+            LayoutElement cLe = collect.GetComponent<LayoutElement>() ?? collect.gameObject.AddComponent<LayoutElement>();
+            cLe.minHeight = 44f; cLe.preferredHeight = 44f;
 
             archivePanel.SetActive(false);
         }
@@ -1665,24 +1804,115 @@ namespace HealthFiles.WP4
 
         private void BuildLinkPanel()
         {
-            RectTransform dim = WP4UI.MakePanel(canvas.transform, "LinkPanel", new Color(0f, 0f, 0f, 0.55f));
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+            Color wine = new Color(0.388f, 0.122f, 0.173f, 1f);
+            Color gold = new Color(0.761f, 0.600f, 0.278f, 1f);
+            Color paperBorder = new Color(0.68f, 0.62f, 0.52f, 1f);
+
+            RectTransform dim = WP4UI.MakePanel(canvas.transform, "LinkPanel", new Color(0.03f, 0.02f, 0.03f, 0.60f));
             WP4UI.Fill(dim);
             linkPanel = dim.gameObject;
 
-            RectTransform window = WP4UI.MakeCard(dim, WP4UI.PaperBase, 10, 22);
-            WP4UI.Center(window, new Vector2(720f, 480f));
+            RectTransform window = WP4UI.MakePanel(dim, "Window", new Color(0.961f, 0.941f, 0.902f, 1f));
+            window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
+            window.pivot = new Vector2(0.5f, 0.5f);
+            window.sizeDelta = new Vector2(760f, 440f);
+            window.anchoredPosition = Vector2.zero;
+            if (rounded != null) { Image wi = window.GetComponent<Image>(); wi.sprite = rounded; wi.type = Image.Type.Sliced; }
+            Outline wOut = window.gameObject.AddComponent<Outline>();
+            wOut.effectColor = paperBorder; wOut.effectDistance = new Vector2(1.5f, -1.5f);
+            Shadow wSh = window.gameObject.AddComponent<Shadow>();
+            wSh.effectColor = new Color(0f, 0f, 0f, 0.48f); wSh.effectDistance = new Vector2(0f, -10f);
+            linkWindow = window;
 
-            Text q = WP4UI.MakeText(window,
-                "<b>CONNECT THE EVIDENCE</b>\n\nSofia pressed \"Allow All\" on VitaPulse. Which evidence from Alex's case makes that choice more worrying?",
-                16, WP4UI.InkPrimary);
-            WP4UI.SetLayout(q.gameObject, 100f);
+            VerticalLayoutGroup winLay = window.gameObject.AddComponent<VerticalLayoutGroup>();
+            winLay.padding = new RectOffset(0, 0, 0, 0);
+            winLay.spacing = 0;
+            winLay.childControlWidth = true; winLay.childForceExpandWidth = true;
+            winLay.childControlHeight = true; winLay.childForceExpandHeight = false;
 
-            linkButtons = WP4UI.MakeEmpty(window, "Options");
-            WP4UI.AddVertical(linkButtons.gameObject, 6, 0);
-            WP4UI.SetLayout(linkButtons.gameObject, 210f);
+            ContentSizeFitter csf = window.gameObject.AddComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            linkFeedback = WP4UI.MakeText(window, "", 14, WP4UI.AccentSage);
-            WP4UI.SetLayout(linkFeedback.gameObject, 100f);
+            // Wine/Gold Header Band
+            RectTransform hdr = WP4UI.MakePanel(window, "Header", wine, false);
+            WP4UI.SetLayout(hdr.gameObject, 50f);
+            RectTransform goldRule = WP4UI.MakePanel(hdr, "GoldRule", gold, false);
+            goldRule.anchorMin = new Vector2(0f, 0f); goldRule.anchorMax = new Vector2(1f, 0f); goldRule.pivot = new Vector2(0.5f, 0f);
+            goldRule.sizeDelta = new Vector2(0f, 2f); goldRule.anchoredPosition = Vector2.zero;
+
+            Text hdrL = WP4UI.MakeText(hdr, "<b>CONNECT THE EVIDENCE</b>", 16, Color.white, TextAnchor.MiddleLeft);
+            RectTransform hlRt = hdrL.rectTransform;
+            hlRt.anchorMin = Vector2.zero; hlRt.anchorMax = new Vector2(0.65f, 1f);
+            hlRt.offsetMin = new Vector2(22f, 2f); hlRt.offsetMax = Vector2.zero;
+
+            Text hdrR = WP4UI.MakeText(hdr, "CASE 02  →  CASE 01", 12, new Color(0.90f, 0.83f, 0.72f, 1f), TextAnchor.MiddleRight, FontStyle.Bold);
+            RectTransform hrRt = hdrR.rectTransform;
+            hrRt.anchorMin = new Vector2(0.65f, 0f); hrRt.anchorMax = Vector2.one;
+            hrRt.offsetMin = Vector2.zero; hrRt.offsetMax = new Vector2(-22f, 2f);
+
+            // Inner Body Container
+            RectTransform body = WP4UI.MakeEmpty(window, "Body");
+            VerticalLayoutGroup bLay = body.gameObject.AddComponent<VerticalLayoutGroup>();
+            bLay.padding = new RectOffset(24, 24, 18, 20);
+            bLay.spacing = 12;
+            bLay.childControlWidth = true; bLay.childForceExpandWidth = true;
+            bLay.childControlHeight = true; bLay.childForceExpandHeight = false;
+
+            // Red-Thread Two-Node Connection Row (Day 2 Sofia —●— Day 1 Alex)
+            RectTransform nodesRow = WP4UI.MakeEmpty(body, "NodesRow");
+            HorizontalLayoutGroup nLay = WP4UI.AddHorizontal(nodesRow.gameObject, 8);
+            nLay.childForceExpandWidth = false;
+            nLay.childAlignment = TextAnchor.MiddleCenter;
+            WP4UI.SetLayout(nodesRow.gameObject, 66f);
+
+            RectTransform leftNode = WP4UI.MakePanel(nodesRow, "LeftNode", WP4UI.PaperWhite, false);
+            if (rounded != null) { Image lni = leftNode.GetComponent<Image>(); lni.sprite = rounded; lni.type = Image.Type.Sliced; }
+            Outline lnOut = leftNode.gameObject.AddComponent<Outline>();
+            lnOut.effectColor = paperBorder; lnOut.effectDistance = new Vector2(1f, -1f);
+            leftNode.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            Text leftNodeTxt = WP4UI.MakeText(leftNode,
+                "<size=11><color=#631F2C><b>DAY 2 · SOFIA</b></color></size>\nPressed <b>\"Allow All\"</b> on VitaPulse",
+                13, WP4UI.InkPrimary, TextAnchor.MiddleLeft);
+            leftNodeTxt.lineSpacing = 1.2f;
+            WP4UI.Fill(leftNodeTxt.rectTransform, 12f);
+
+            Text thread = WP4UI.MakeText(nodesRow, "<b>—●—</b>", 16, new Color(0.62f, 0.11f, 0.14f, 1f), TextAnchor.MiddleCenter);
+            LayoutElement thLe = thread.gameObject.AddComponent<LayoutElement>();
+            thLe.minWidth = 54f; thLe.preferredWidth = 54f; thLe.flexibleWidth = 0f;
+
+            RectTransform rightNode = WP4UI.MakePanel(nodesRow, "RightNode", new Color(0.94f, 0.91f, 0.85f, 1f), false);
+            if (rounded != null) { Image rni = rightNode.GetComponent<Image>(); rni.sprite = rounded; rni.type = Image.Type.Sliced; }
+            Outline rnOut = rightNode.gameObject.AddComponent<Outline>();
+            rnOut.effectColor = new Color(0.62f, 0.11f, 0.14f, 0.65f); rnOut.effectDistance = new Vector2(1.2f, -1.2f);
+            rightNode.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            linkRightNodeImg = rightNode.GetComponent<Image>();
+            linkRightNodeText = WP4UI.MakeText(rightNode, "", 13, WP4UI.InkPrimary, TextAnchor.MiddleLeft);
+            linkRightNodeText.lineSpacing = 1.2f;
+            WP4UI.Fill(linkRightNodeText.rectTransform, 12f);
+            ResetLinkRightNode();
+
+            // Prompt Line
+            Text prompt = WP4UI.MakeText(body, "<b>WHICH EVIDENCE FROM ALEX'S CASE MAKES THAT CHOICE MORE WORRYING?</b>", 12, new Color(0.37f, 0.33f, 0.29f, 1f));
+            WP4UI.SetLayout(prompt.gameObject, 18f);
+
+            // Feedback Card (collapsed when empty so zero dead void!)
+            RectTransform fbCard = WP4UI.MakeCard(body, new Color(0.93f, 0.96f, 0.94f, 1f), 4, 12);
+            if (rounded != null) { Image fbi = fbCard.GetComponent<Image>(); fbi.sprite = rounded; fbi.type = Image.Type.Sliced; }
+            Outline fbOut = fbCard.gameObject.AddComponent<Outline>();
+            fbOut.effectColor = paperBorder; fbOut.effectDistance = new Vector2(1f, -1f);
+            linkFeedback = WP4UI.MakeText(fbCard, "", 13, WP4UI.AccentSage);
+            linkFeedback.lineSpacing = 1.25f;
+            linkFeedbackObj = fbCard.gameObject;
+            linkFeedbackObj.SetActive(false);
+
+            // Options / Continue Container (auto-sizes cleanly!)
+            linkButtons = WP4UI.MakeEmpty(body, "Options");
+            VerticalLayoutGroup oLay = linkButtons.gameObject.AddComponent<VerticalLayoutGroup>();
+            oLay.spacing = 7;
+            oLay.childControlWidth = true; oLay.childForceExpandWidth = true;
+            oLay.childControlHeight = true; oLay.childForceExpandHeight = false;
 
             linkPanel.SetActive(false);
         }

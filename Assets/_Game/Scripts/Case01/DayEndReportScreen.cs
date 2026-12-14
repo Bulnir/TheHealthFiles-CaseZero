@@ -603,16 +603,16 @@ namespace HealthFiles
                 GameObject tom = new GameObject("Tomorrow");
                 tom.transform.SetParent(tvRect, false);
                 RectTransform tRt = tom.AddComponent<RectTransform>();
-                tom.AddComponent<LayoutElement>().preferredHeight = 92f;
+                tom.AddComponent<LayoutElement>().preferredHeight = 68f;
                 Image tImg = tom.AddComponent<Image>();
                 if (rounded != null) { tImg.sprite = rounded; tImg.type = Image.Type.Sliced; }
                 tImg.color = new Color(0.86f, 0.70f, 0.36f, 0.95f);
-                Text tl = MakeText(tRt, uiFont, 12, FontStyle.Bold, new Color(0.30f, 0.18f, 0.06f, 1f), TextAnchor.UpperLeft);
+                Text tl = MakeText(tRt, uiFont, 11, FontStyle.Bold, new Color(0.30f, 0.18f, 0.06f, 1f), TextAnchor.UpperLeft);
                 tl.text = "TOMORROW";
-                Place(tl.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 8f), new Vector2(-12f, -10f));
-                Text tt = MakeText(tRt, headingFont, 17, FontStyle.Bold, new Color(0.18f, 0.10f, 0.04f, 1f), TextAnchor.LowerLeft);
+                Place(tl.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 8f), new Vector2(-12f, -11f));
+                Text tt = MakeText(tRt, headingFont, 17, FontStyle.Bold, new Color(0.18f, 0.10f, 0.04f, 1f), TextAnchor.MiddleLeft);
                 tt.text = d.tomorrow;
-                Place(tt.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 12f), new Vector2(-12f, -30f));
+                Place(tt.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 10f), new Vector2(-12f, -26f));
             }
         }
 

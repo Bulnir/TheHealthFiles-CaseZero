@@ -25,7 +25,7 @@ namespace HealthFiles.WP4
         // ---------- Social app palette (HealthGram, a fictional social network) ----------
         public static readonly Color SocialBg       = new Color(0.97f, 0.97f, 0.98f, 1f);
         public static readonly Color SocialCard     = Color.white;
-        public static readonly Color SocialViolet   = new Color(0.45f, 0.27f, 0.75f, 1f);
+        public static readonly Color SocialViolet   = new Color(0.231f, 0.122f, 0.341f, 1f);
         public static readonly Color SocialCoral    = new Color(0.93f, 0.40f, 0.38f, 1f);
         public static readonly Color SocialInk      = new Color(0.13f, 0.13f, 0.17f, 1f);
         public static readonly Color SocialMuted    = new Color(0.45f, 0.45f, 0.52f, 1f);

@@ -23,6 +23,7 @@ namespace HealthFiles
         private GameObject cheatCardObj;
         private GameObject espressoPodObj;
         private GameObject prevNoteObj;
+        private GameObject archiveEnvelopeObj;
         private GameObject coffeeLiquidGroup;
         private Text phoneLcdTopLeft;
         private Text phoneLcdTopRight;
@@ -130,6 +131,7 @@ namespace HealthFiles
             if (itemId == "drawer_it_cheatcard" && cheatCardObj != null) cheatCardObj.SetActive(false);
             else if (itemId == "drawer_espresso_pod" && espressoPodObj != null) espressoPodObj.SetActive(false);
             else if (itemId == "drawer_prev_note" && prevNoteObj != null) prevNoteObj.SetActive(false);
+            else if (itemId == "cabinet_archive_letter_2024" && archiveEnvelopeObj != null) archiveEnvelopeObj.SetActive(false);
         }
 
         public void ResetDrawerItemsForShiftRestart()
@@ -140,6 +142,8 @@ namespace HealthFiles
                 espressoPodObj.SetActive(true);
             if (prevNoteObj != null)
                 prevNoteObj.SetActive(true);
+            if (archiveEnvelopeObj != null)
+                archiveEnvelopeObj.SetActive(true);
 
             foreach (SlidingDrawer sd in FindObjectsByType<SlidingDrawer>(FindObjectsSortMode.None))
             {
@@ -289,7 +293,7 @@ namespace HealthFiles
 
         private void BuildDrawer3PersonalStash(GameObject drawer)
         {
-            ClearChildrenByPrefixes(drawer.transform, "Folder_3_", "FolderTab_3_", "D3_", "Drawer_SpareEspressoPod", "Drawer_PrevSpecialistNote");
+            ClearChildrenByPrefixes(drawer.transform, "Folder_3_", "FolderTab_3_", "D3_", "Drawer_SpareEspressoPod", "Drawer_PrevSpecialistNote", "Drawer_ArchiveEnvelope2024");
 
             SlidingDrawer sd = drawer.GetComponent<SlidingDrawer>();
             if (sd != null)
@@ -359,6 +363,21 @@ namespace HealthFiles
                 new Vector2(0.15f, 0.08f), "<b>CONFIDENTIAL\nREAD ME</b>", 22, new Color(0.42f, 0.12f, 0.12f));
             AddInnerInteractable(prevNoteObj, "drawer_prev_note", "Previous Specialist's Folded Note (Read)",
                 new Vector3(0.15f, 0.05f, 0.19f), Vector3.zero);
+
+            // 2024 MDHA Archive Envelope (matching warm kraft envelope with wine seal tucked inside Drawer B-03)
+            archiveEnvelopeObj = new GameObject("Drawer_ArchiveEnvelope2024");
+            archiveEnvelopeObj.transform.SetParent(drawer.transform, false);
+            archiveEnvelopeObj.transform.localPosition = new Vector3(-0.01f, -0.124f, -0.02f);
+            archiveEnvelopeObj.transform.localRotation = Quaternion.Euler(0f, -6f, 0f);
+            Color kraft = new Color(0.79f, 0.67f, 0.46f);
+            Color waxWine = new Color(0.49f, 0.14f, 0.17f);
+            CreateBox(archiveEnvelopeObj.transform, "EnvBody", Vector3.zero, new Vector3(0.145f, 0.010f, 0.205f), kraft);
+            CreateBox(archiveEnvelopeObj.transform, "EnvFlapTrim", new Vector3(0f, 0.0055f, 0.045f), new Vector3(0.142f, 0.002f, 0.006f), new Color(0.60f, 0.49f, 0.31f));
+            CreateBox(archiveEnvelopeObj.transform, "EnvSeal", new Vector3(0f, 0.0065f, 0.045f), new Vector3(0.026f, 0.003f, 0.026f), waxWine);
+            AddWorldLabel(archiveEnvelopeObj.transform, "EnvLbl", new Vector3(0f, 0.007f, -0.032f), Quaternion.Euler(90f, -90f, 0f),
+                new Vector2(0.135f, 0.105f), "<color=#4A181D><b>ARCHIVE 2024</b></color>\n<size=14>G. Vale — MDHA</size>", 18, new Color(0.22f, 0.16f, 0.11f));
+            AddInnerInteractable(archiveEnvelopeObj, "cabinet_archive_letter_2024", "2024 Archive Envelope — G. Vale (Click to Open)",
+                new Vector3(0.16f, 0.05f, 0.22f), Vector3.zero);
 
             sd?.RefreshInnerColliders();
         }

@@ -42,8 +42,9 @@ namespace HealthFiles
 
         private Canvas canvas;
         private RectTransform page;
+        private RectTransform paper;
         private Text dayText, noteText, goalsText, newTodayText, footerText;
-        private GameObject newTodayObj;
+        private GameObject newTodayObj, newTodayGap;
         private Font uiFont, headingFont, handFont;
         private InteractableObject cachedClipboard;
         private float pulseTimer;
@@ -171,10 +172,13 @@ namespace HealthFiles
                 }
             }
             goalsText.text = sb.ToString().TrimEnd();
-            newTodayObj.SetActive(!string.IsNullOrEmpty(newToday));
+            bool hasNewToday = !string.IsNullOrEmpty(newToday);
+            if (newTodayGap != null) newTodayGap.SetActive(hasNewToday);
+            newTodayObj.SetActive(hasNewToday);
             newTodayText.text = "<b>NEW TODAY</b>\n" + newToday;
             footerText.text = day == 1 ? "Shift 09:00 – 17:00   ·   Three wrong stamps and the shift fails"
                 : (day == 4 ? "Medora Live goes on air at 12:00" : "Shift 09:00 – 17:00");
+            if (paper != null) LayoutRebuilder.ForceRebuildLayoutImmediate(paper);
         }
 
         private IEnumerator LiftIn()
@@ -209,6 +213,7 @@ namespace HealthFiles
             cGo.transform.SetParent(transform, false);
             canvas = cGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = true;
             canvas.sortingOrder = 28;
             CanvasScaler scaler = cGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -229,7 +234,7 @@ namespace HealthFiles
             boardGo.transform.SetParent(root, false);
             page = boardGo.AddComponent<RectTransform>();
             page.anchorMin = page.anchorMax = new Vector2(0.5f, 0.5f);
-            page.sizeDelta = new Vector2(820f, 870f);
+            page.sizeDelta = new Vector2(840f, 920f);
             Image bImg = boardGo.AddComponent<Image>();
             if (rounded != null) { bImg.sprite = rounded; bImg.type = Image.Type.Sliced; }
             bImg.color = Board;
@@ -239,12 +244,12 @@ namespace HealthFiles
             // Paper
             GameObject paperGo = new GameObject("Paper");
             paperGo.transform.SetParent(page, false);
-            RectTransform paper = paperGo.AddComponent<RectTransform>();
+            paper = paperGo.AddComponent<RectTransform>();
             Place(paper, Vector2.zero, Vector2.one, new Vector2(34f, 30f), new Vector2(-34f, -70f));
             Image pImg = paperGo.AddComponent<Image>();
             pImg.color = Parchment;
             VerticalLayoutGroup v = paperGo.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(48, 48, 46, 30); v.spacing = 12;
+            v.padding = new RectOffset(48, 48, 42, 26); v.spacing = 10;
             v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
 
             // Metal clip
@@ -267,21 +272,33 @@ namespace HealthFiles
             Divider(paper);
 
             Label(paper, "FROM THE DIRECTOR");
-            noteText = MakeText(paper, handFont, 21, FontStyle.Normal, Ink, TextAnchor.UpperLeft);
-            noteText.lineSpacing = 1.1f;
-            noteText.gameObject.AddComponent<LayoutElement>().preferredHeight = 170f;
+            noteText = MakeText(paper, handFont, 20, FontStyle.Normal, Ink, TextAnchor.UpperLeft);
+            noteText.lineSpacing = 1.08f;
+            LayoutElement noteLe = noteText.gameObject.AddComponent<LayoutElement>();
+            noteLe.minHeight = 110f;
             Divider(paper);
 
             Label(paper, "TODAY");
-            goalsText = MakeText(paper, uiFont, 19, FontStyle.Normal, Ink, TextAnchor.UpperLeft);
-            goalsText.lineSpacing = 1.35f;
-            goalsText.gameObject.AddComponent<LayoutElement>().preferredHeight = 230f;
+            goalsText = MakeText(paper, uiFont, 18, FontStyle.Normal, Ink, TextAnchor.UpperLeft);
+            goalsText.lineSpacing = 1.26f;
+            LayoutElement goalsLe = goalsText.gameObject.AddComponent<LayoutElement>();
+            goalsLe.minHeight = 140f;
+
+            // Breathing room between checklist and yellow sticky note
+            newTodayGap = new GameObject("NewTodayGap");
+            newTodayGap.transform.SetParent(paper, false);
+            newTodayGap.AddComponent<RectTransform>();
+            LayoutElement gapLe = newTodayGap.AddComponent<LayoutElement>();
+            gapLe.minHeight = 10f;
+            gapLe.preferredHeight = 10f;
 
             // New today sticky note
             newTodayObj = new GameObject("NewToday");
             newTodayObj.transform.SetParent(paper, false);
             RectTransform nRt = newTodayObj.AddComponent<RectTransform>();
-            newTodayObj.AddComponent<LayoutElement>().preferredHeight = 92f;
+            LayoutElement newTodayLe = newTodayObj.AddComponent<LayoutElement>();
+            newTodayLe.minHeight = 76f;
+            newTodayLe.preferredHeight = 82f;
             Image nImg = newTodayObj.AddComponent<Image>();
             nImg.color = new Color(0.99f, 0.90f, 0.52f, 1f);
             Shadow nsh = newTodayObj.AddComponent<Shadow>();

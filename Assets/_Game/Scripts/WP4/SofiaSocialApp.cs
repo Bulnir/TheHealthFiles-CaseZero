@@ -219,53 +219,99 @@ namespace HealthFiles.WP4
 
         // ------------------------------------------------------------------ building
 
+        private static readonly Color SocialPlum  = new Color(0.231f, 0.122f, 0.341f, 1f);
+        private static readonly Color WineHeader  = new Color(0.388f, 0.122f, 0.173f, 1f);
+        private static readonly Color GoldAccent  = new Color(0.761f, 0.600f, 0.278f, 1f);
+        private static readonly Color ParchmentBg = new Color(0.961f, 0.941f, 0.902f, 1f);
+        private static readonly Color PaperBorder = new Color(0.75f, 0.68f, 0.58f, 1f);
+
         private void Build(RectTransform root)
         {
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
             RectTransform window = WP4UI.MakePanel(root, "Window", WP4UI.SocialBg);
             WP4UI.Center(window, new Vector2(980f, 640f));
 
-            // Top bar: app name, live view counter, soft timer, close button
-            RectTransform bar = WP4UI.MakePanel(window, "TopBar", WP4UI.SocialViolet, false);
-            WP4UI.TopBand(bar, 52f);
+            // Top bar: Alex-aligned matte dark-plum Social Reel bar + gold hairline
+            RectTransform bar = WP4UI.MakePanel(window, "TopBar", SocialPlum, false);
+            WP4UI.TopBand(bar, 50f);
+            RectTransform barGold = WP4UI.MakePanel(bar, "GoldLine", GoldAccent, false);
+            barGold.anchorMin = new Vector2(0f, 0f);
+            barGold.anchorMax = new Vector2(1f, 0f);
+            barGold.pivot = new Vector2(0.5f, 0f);
+            barGold.sizeDelta = new Vector2(0f, 2f);
+            barGold.anchoredPosition = Vector2.zero;
 
-            Text logo = WP4UI.MakeText(bar, "<b>HealthGram</b>", 22, Color.white, TextAnchor.MiddleLeft);
+            Text logo = WP4UI.MakeText(bar, "<b>HealthGram</b>   <size=11><color=#D9CBE8>SOCIAL REEL</color></size>", 20, Color.white, TextAnchor.MiddleLeft);
             logo.rectTransform.anchorMin = new Vector2(0f, 0f);
-            logo.rectTransform.anchorMax = new Vector2(0.25f, 1f);
+            logo.rectTransform.anchorMax = new Vector2(0.32f, 1f);
             logo.rectTransform.offsetMin = new Vector2(16f, 0f);
             logo.rectTransform.offsetMax = Vector2.zero;
 
-            topBarViews = WP4UI.MakeText(bar, "", 14, Color.white, TextAnchor.MiddleCenter);
-            topBarViews.rectTransform.anchorMin = new Vector2(0.25f, 0f);
-            topBarViews.rectTransform.anchorMax = new Vector2(0.6f, 1f);
+            topBarViews = WP4UI.MakeText(bar, "", 14, new Color(0.96f, 0.94f, 0.89f, 1f), TextAnchor.MiddleCenter);
+            topBarViews.rectTransform.anchorMin = new Vector2(0.32f, 0f);
+            topBarViews.rectTransform.anchorMax = new Vector2(0.62f, 1f);
             topBarViews.rectTransform.offsetMin = topBarViews.rectTransform.offsetMax = Vector2.zero;
 
-            topBarTimer = WP4UI.MakeText(bar, "", 14, new Color(1f, 0.85f, 0.6f, 1f), TextAnchor.MiddleCenter);
-            topBarTimer.rectTransform.anchorMin = new Vector2(0.6f, 0f);
+            topBarTimer = WP4UI.MakeText(bar, "", 14, new Color(0.99f, 0.92f, 0.76f, 1f), TextAnchor.MiddleCenter);
+            topBarTimer.rectTransform.anchorMin = new Vector2(0.62f, 0f);
             topBarTimer.rectTransform.anchorMax = new Vector2(0.86f, 1f);
             topBarTimer.rectTransform.offsetMin = topBarTimer.rectTransform.offsetMax = Vector2.zero;
 
-            Button close = WP4UI.MakeButton(bar, "Close", WP4UI.SocialCoral, Color.white, Close, 34f);
+            Button close = WP4UI.MakeButton(bar, "✕  Close", WineHeader, Color.white, Close, 32f);
+            if (rounded != null) { Image ci = close.GetComponent<Image>(); ci.sprite = rounded; ci.type = Image.Type.Sliced; }
+            close.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            close.gameObject.AddComponent<UIHoverFX>().Configure(1.03f);
             RectTransform cr = close.GetComponent<RectTransform>();
             cr.anchorMin = cr.anchorMax = new Vector2(1f, 0.5f);
             cr.pivot = new Vector2(1f, 0.5f);
-            cr.sizeDelta = new Vector2(110f, 34f);
-            cr.anchoredPosition = new Vector2(-12f, 0f);
+            cr.sizeDelta = new Vector2(108f, 32f);
+            cr.anchoredPosition = new Vector2(-12f, 1f);
 
+            const float NotesWidth = 290f;
             contentArea = WP4UI.MakeEmpty(window, "ContentArea");
             contentArea.anchorMin = Vector2.zero;
             contentArea.anchorMax = Vector2.one;
             contentArea.offsetMin = new Vector2(0f, 0f);
-            contentArea.offsetMax = new Vector2(-270f, -52f);
+            contentArea.offsetMax = new Vector2(-NotesWidth, -50f);
 
-            RectTransform notes = WP4UI.MakePanel(window, "InvestigationNotes", WP4UI.PaperBase);
+            // Right Dossier Panel — matches Alex's DHIO AUDIT DOSSIER (Wine/Gold header + Parchment)
+            RectTransform notes = WP4UI.MakePanel(window, "InvestigationNotes", ParchmentBg);
             notes.anchorMin = new Vector2(1f, 0f);
             notes.anchorMax = new Vector2(1f, 1f);
             notes.pivot = new Vector2(1f, 0.5f);
-            notes.sizeDelta = new Vector2(270f, -52f);
-            notes.anchoredPosition = new Vector2(0f, -26f);
+            notes.sizeDelta = new Vector2(NotesWidth, -50f);
+            notes.anchoredPosition = new Vector2(0f, -25f);
+
+            RectTransform leftDiv = WP4UI.MakePanel(notes, "LeftDivider", PaperBorder, false);
+            leftDiv.anchorMin = new Vector2(0f, 0f);
+            leftDiv.anchorMax = new Vector2(0f, 1f);
+            leftDiv.pivot = new Vector2(0f, 0.5f);
+            leftDiv.sizeDelta = new Vector2(1.5f, 0f);
+            leftDiv.anchoredPosition = Vector2.zero;
+
+            RectTransform notesHdr = WP4UI.MakePanel(notes, "DossierHeader", WineHeader, false);
+            WP4UI.TopBand(notesHdr, 56f);
+            RectTransform hdrGold = WP4UI.MakePanel(notesHdr, "GoldRule", GoldAccent, false);
+            hdrGold.anchorMin = new Vector2(0f, 0f);
+            hdrGold.anchorMax = new Vector2(1f, 0f);
+            hdrGold.pivot = new Vector2(0.5f, 0f);
+            hdrGold.sizeDelta = new Vector2(0f, 2f);
+            hdrGold.anchoredPosition = Vector2.zero;
+            Text notesHdrTxt = WP4UI.MakeText(notesHdr,
+                "<b>DHIO INVESTIGATION NOTES</b>\n<size=11><color=#E6D4B8>Case 02  ·  Sofia Romano</color></size>",
+                13, new Color(0.98f, 0.96f, 0.92f, 1f), TextAnchor.MiddleLeft);
+            notesHdrTxt.lineSpacing = 1.15f;
+            WP4UI.Fill(notesHdrTxt.rectTransform, 14f);
+
             notesText = WP4UI.MakeText(notes, "", 14, WP4UI.InkPrimary);
-            WP4UI.Fill(notesText.rectTransform, 16f);
-            scrollContent = WP4UI.MakeScrollArea(contentArea, WP4UI.SocialBg, 10, 18);
+            notesText.lineSpacing = 1.32f;
+            RectTransform ntRt = notesText.rectTransform;
+            ntRt.anchorMin = Vector2.zero;
+            ntRt.anchorMax = Vector2.one;
+            ntRt.offsetMin = new Vector2(16f, 16f);
+            ntRt.offsetMax = new Vector2(-16f, -68f);
+
+            scrollContent = WP4UI.MakeScrollArea(contentArea, WP4UI.SocialBg, 8, 16);
 
             // Pop-ups float above the feed
             popupLayer = WP4UI.MakeEmpty(window, "PopupLayer");
@@ -294,7 +340,7 @@ namespace HealthFiles.WP4
             card.pivot = new Vector2(1f, 0f);
             card.sizeDelta = new Vector2(330f, 150f);
             card.anchoredPosition = new Vector2(-290f - slot * 26f, 20f + slot * 70f);
-            card.gameObject.AddComponent<Outline>().effectColor = new Color(0.45f, 0.27f, 0.75f, 0.9f);
+            card.gameObject.AddComponent<Outline>().effectColor = new Color(0.231f, 0.122f, 0.341f, 0.85f);
 
             Text t = WP4UI.MakeText(card, $"<b>{def.Title}</b>\n{def.Body}", 14, WP4UI.SocialInk);
             RectTransform tr = t.rectTransform;
@@ -319,7 +365,7 @@ namespace HealthFiles.WP4
             xr.anchoredPosition = new Vector2(-8f, -8f);
 
             string reason = def.TrapReason;
-            Button trap = WP4UI.MakeButton(card, def.TrapLabel, WP4UI.SocialViolet, Color.white, () =>
+            Button trap = WP4UI.MakeButton(card, def.TrapLabel, SocialPlum, Color.white, () =>
             {
                 cardGo.SetActive(false);
                 Destroy(cardGo);
@@ -368,7 +414,7 @@ namespace HealthFiles.WP4
             bool promo = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("promo_agreement");
             bool hospital = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("hospital_claim");
 
-            string title = "<b>INVESTIGATION NOTES</b>\n<size=12>Case 02 · Sofia Romano</size>\n\n";
+            string title = "<size=11><b><color=#631F2C>ACTIVE CHECKLIST</color></b></size>\n\n";
             string body;
             string hint = "";
 
@@ -667,10 +713,11 @@ namespace HealthFiles.WP4
             return t;
         }
 
-        private RectTransform AddRow(Transform parent, float height)
+        private RectTransform AddRow(Transform parent, float height, bool forceExpandWidth = true)
         {
             RectTransform row = WP4UI.MakeEmpty(parent, "Row");
-            WP4UI.AddHorizontal(row.gameObject, 10);
+            HorizontalLayoutGroup h = WP4UI.AddHorizontal(row.gameObject, 10);
+            h.childForceExpandWidth = forceExpandWidth;
             WP4UI.SetLayout(row.gameObject, height);
             return row;
         }
@@ -687,11 +734,11 @@ namespace HealthFiles.WP4
                         14, WP4UI.AccentOchre, 22f);
             }
 
-            // Video frame: the generated reel clip (16:9 fills the frame width), or the caption reel if it is missing
+            // Video frame: balanced height so title, caption and action buttons never clip at bottom
             VideoClip clip = Resources.Load<VideoClip>(mode == AppMode.SecondLook ? SecondLookClipPath : ReelClipPath);
             usingVideo = clip != null;
             RectTransform frame = WP4UI.MakePanel(scrollContent, "VideoFrame", ReelColors[0]);
-            WP4UI.SetLayout(frame.gameObject, usingVideo ? 380f : 250f);
+            WP4UI.SetLayout(frame.gameObject, usingVideo ? 305f : 225f);
             BuildReel(frame, clip);
 
             if (mode == AppMode.SecondLook && usingVideo)
@@ -712,17 +759,27 @@ namespace HealthFiles.WP4
                 reelLogo.SetActive(false);
             }
 
-            AddText(scrollContent, $"<b>{VideoTitle}</b>", 20, WP4UI.SocialInk, 28f);
-            AddText(scrollContent, $"{Handle}  ·  1.8M followers  ·  posted today", 14, WP4UI.SocialMuted, 20f);
-            videoViewsText = AddText(scrollContent, "", 14, WP4UI.SocialViolet, 20f);
+            AddText(scrollContent, $"<b>{VideoTitle}</b>", 19, WP4UI.SocialInk, 26f);
+            AddText(scrollContent, $"{Handle}  ·  1.8M followers  ·  posted today", 13, WP4UI.SocialMuted, 18f);
+            videoViewsText = AddText(scrollContent, "", 13, SocialPlum, 18f);
 
-            RectTransform desc = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard);
+            RectTransform desc = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 4, 12);
+            desc.gameObject.AddComponent<Outline>().effectColor = new Color(0.86f, 0.83f, 0.90f, 1f);
             AddText(desc, "Doctors told me I was fine. VitaPulse told me to get checked. Not sponsored, just my story! " +
-                          "Download link in bio. #health #wellness #lifesaver", 15, WP4UI.SocialInk);
+                          "Download link in bio. #health #wellness #lifesaver", 14, WP4UI.SocialInk);
 
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
             RectTransform row = AddRow(scrollContent, 38f);
-            WP4UI.MakeButton(row, $"Open {Handle} profile", WP4UI.SocialViolet, Color.white, ShowProfile, 38f);
-            WP4UI.MakeButton(row, "Share", WP4UI.PaperCard, WP4UI.SocialInk, ShareUncheckedVideo, 38f);
+            Button profBtn = WP4UI.MakeButton(row, $"Open {Handle} profile", SocialPlum, Color.white, ShowProfile, 38f);
+            Button shareBtn = WP4UI.MakeButton(row, "Share", WP4UI.PaperCard, WP4UI.SocialInk, ShareUncheckedVideo, 38f);
+            if (rounded != null)
+            {
+                Image pi = profBtn.GetComponent<Image>(); pi.sprite = rounded; pi.type = Image.Type.Sliced;
+                Image si = shareBtn.GetComponent<Image>(); si.sprite = rounded; si.type = Image.Type.Sliced;
+            }
+            profBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+            profBtn.gameObject.AddComponent<UIHoverFX>().Configure(1.02f);
+            shareBtn.gameObject.AddComponent<UIHoverFX>().Configure(1.02f);
 
             AddText(scrollContent, "<b>Top comments</b>", 15, WP4UI.SocialInk, 22f);
             AddComment("@marta_runs", "OMG downloading right now");
@@ -758,143 +815,331 @@ namespace HealthFiles.WP4
             AddText(c, $"<b>{user}</b>  {text}", 14, WP4UI.SocialInk);
         }
 
+        private static readonly Color CardBorder = new Color(0.84f, 0.81f, 0.89f, 1f);
+        private static readonly Color SoftPlumBg = new Color(0.93f, 0.91f, 0.96f, 1f);
+
+        private static void StyleCard(RectTransform card, Color? border = null)
+        {
+            if (card == null) return;
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+            Image img = card.GetComponent<Image>();
+            if (img != null && rounded != null) { img.sprite = rounded; img.type = Image.Type.Sliced; }
+            Outline o = card.GetComponent<Outline>() ?? card.gameObject.AddComponent<Outline>();
+            o.effectColor = border ?? CardBorder;
+            o.effectDistance = new Vector2(1f, -1f);
+        }
+
+        private static void StyleBtn(Button b, bool bold = false)
+        {
+            if (b == null) return;
+            Sprite rounded = Case01IconLibrary.CrispCardSprite;
+            Image img = b.GetComponent<Image>();
+            if (img != null && rounded != null) { img.sprite = rounded; img.type = Image.Type.Sliced; }
+            Text t = b.GetComponentInChildren<Text>();
+            if (t != null && bold) t.fontStyle = FontStyle.Bold;
+            if (b.GetComponent<UIHoverFX>() == null) b.gameObject.AddComponent<UIHoverFX>().Configure(1.02f);
+        }
+
         private void ShowProfile()
         {
             ResetScroll();
             openedProfile = true;
             RefreshNotes();
 
-            RectTransform top = AddRow(scrollContent, 34f);
-            WP4UI.MakeButton(top, "< Back to video", WP4UI.PaperCard, WP4UI.SocialInk, ShowVideo, 34f);
-            WP4UI.MakeEmpty(top, "Spacer");
+            RectTransform top = AddRow(scrollContent, 34f, false);
+            Button backBtn = WP4UI.MakeButton(top, "‹  Back to video", WP4UI.PaperCard, WP4UI.SocialInk, ShowVideo, 34f);
+            StyleBtn(backBtn, true);
+            LayoutElement backLe = backBtn.GetComponent<LayoutElement>() ?? backBtn.gameObject.AddComponent<LayoutElement>();
+            backLe.minWidth = 156f; backLe.preferredWidth = 164f; backLe.flexibleWidth = 0f;
 
-            RectTransform head = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 4, 14);
-            AddText(head, $"<b>Giulia Vale</b>   <color=#73737F>{Handle}</color>", 20, WP4UI.SocialInk);
-            AddText(head, "1.8M followers  ·  312 posts", 14, WP4UI.SocialMuted);
-            AddText(head, "Wellness  |  real talk  |  no filters  |  not an ad account", 14, WP4UI.SocialInk);
+            Text urlBadge = WP4UI.MakeText(top, $"healthgram.app/{Handle}", 12, WP4UI.SocialMuted, TextAnchor.MiddleRight);
+            urlBadge.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            AddText(scrollContent, "<b>Posts</b>  <color=#73737F>(newest first, scroll down for older posts)</color>",
+            // Real Social Profile Header Card (Crisp 60x60 Avatar + Name + Stats + Bio)
+            RectTransform head = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 8, 16);
+            StyleCard(head);
+            RectTransform headRow = AddRow(head, 66f, false);
+
+            RectTransform avatar = WP4UI.MakePanel(headRow, "Avatar", SocialPlum, false);
+            StyleCard(avatar, GoldAccent);
+            LayoutElement avLe = avatar.gameObject.AddComponent<LayoutElement>();
+            avLe.minWidth = 62f; avLe.preferredWidth = 62f; avLe.minHeight = 62f; avLe.preferredHeight = 62f; avLe.flexibleWidth = 0f;
+            Text avTxt = WP4UI.MakeText(avatar, "<b>GV</b>", 20, Color.white, TextAnchor.MiddleCenter);
+            WP4UI.Fill(avTxt.rectTransform);
+
+            RectTransform infoCol = WP4UI.MakeEmpty(headRow, "ProfileInfo");
+            infoCol.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            WP4UI.AddVertical(infoCol.gameObject, 3, 2);
+            AddText(infoCol, $"<b>Giulia Vale</b>   <color=#6E667A>{Handle}</color>", 19, WP4UI.SocialInk);
+            AddText(infoCol, "<b>1.8M</b> followers   ·   <b>312</b> posts   ·   <b>418</b> following", 13, WP4UI.SocialMuted);
+            AddText(infoCol, "Wellness  |  real talk  |  no filters  |  not an ad account", 13, WP4UI.SocialInk);
+
+            AddText(scrollContent, "<b>Posts</b>   <size=12><color=#6E667A>(newest first — scroll down for older posts)</color></size>",
                     15, WP4UI.SocialInk, 22f);
 
-            AddPost("Today", $"VIDEO: {VideoTitle}", "Watch", ShowVideo);
-            AddPost("3 days ago", "My 6am smoothie routine. Spinach, mango and a lot of optimism.", null, null);
-            AddPost("2 weeks ago", "Big things coming... can't tell you yet!", null, null);
+            AddPost("Today", $"VIDEO: {VideoTitle}", "▶  Watch Reel", ShowVideo, "1.2M views  ·  214K shares");
+            AddPost("3 days ago", "My 6am smoothie routine. Spinach, mango and a lot of optimism.", null, null, "48.2K likes  ·  612 comments");
+            AddPost("2 weeks ago", "Big things coming... can't tell you yet!", null, null, "63.9K likes  ·  1,405 comments");
             AddOldPartnerPost();
-            AddPost("6 weeks ago", "Leg day. Send help.", null, null);
-            AddPost("2 months ago", "Reading labels at the supermarket like it's a thriller novel.", null, null);
+            AddPost("6 weeks ago", "Leg day. Send help.", null, null, "39.4K likes  ·  428 comments");
+            AddPost("2 months ago", "Reading labels at the supermarket like it's a thriller novel.", null, null, "51.0K likes  ·  789 comments");
         }
 
-        private void AddPost(string when, string caption, string buttonLabel, Action buttonAction)
+        private void AddPost(string when, string caption, string buttonLabel, Action buttonAction, string stats = null)
         {
-            RectTransform card = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 6, 12);
-            AddText(card, when, 12, WP4UI.SocialMuted);
+            RectTransform card = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 6, 14);
+            StyleCard(card);
+            AddText(card, $"<b>{Handle}</b>   <color=#73737F>·  {when}</color>", 12, WP4UI.SocialInk);
             AddText(card, caption, 15, WP4UI.SocialInk);
             if (buttonLabel != null)
             {
-                Button b = WP4UI.MakeButton(card, buttonLabel, WP4UI.SocialViolet, Color.white, buttonAction, 32f);
-                WP4UI.SetLayout(b.gameObject, 32f);
+                Button b = WP4UI.MakeButton(card, buttonLabel, SocialPlum, Color.white, buttonAction, 34f);
+                StyleBtn(b, true);
+                WP4UI.SetLayout(b.gameObject, 34f);
+            }
+            if (!string.IsNullOrEmpty(stats))
+            {
+                AddText(card, stats, 11, WP4UI.SocialMuted);
             }
         }
 
         /// <summary>The older post that hides "#ad" behind "see more" and links to the campaign.</summary>
         private void AddOldPartnerPost()
         {
-            RectTransform card = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 6, 12);
-            AddText(card, "5 weeks ago", 12, WP4UI.SocialMuted);
+            RectTransform card = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 6, 14);
+            StyleCard(card);
+            AddText(card, $"<b>{Handle}</b>   <color=#73737F>·  5 weeks ago</color>", 12, WP4UI.SocialInk);
 
             if (!oldPostExpanded)
             {
                 AddText(card, "So excited to start working with an amazing health-tech team! They really care about...", 15, WP4UI.SocialInk);
-                WP4UI.MakeButton(card, "see more", WP4UI.PaperCard, WP4UI.SocialViolet, () =>
+                Button more = WP4UI.MakeButton(card, "see more  ▾", SoftPlumBg, SocialPlum, () =>
                 {
                     oldPostExpanded = true;
                     RefreshNotes();
                     WP4Audio.Play("ui_click", 0.5f);
                     ShowProfile();
-                }, 30f);
+                }, 32f);
+                StyleBtn(more, true);
+                AddText(card, "74.5K likes  ·  1,820 comments", 11, WP4UI.SocialMuted);
                 return;
             }
 
             AddText(card, "So excited to start working with an amazing health-tech team! They really care about " +
                           "your health and about creators like me. More soon!", 15, WP4UI.SocialInk);
             AddText(card, "#wellness #health #selfcare #morningroutine #glow #techlife #motivation #VitaPulsePartner <b>#ad</b>",
-                    14, WP4UI.SocialViolet);
-            WP4UI.MakeButton(card, "Campaign link:  vitapulse.med/partners/giulia", WP4UI.SocialViolet, Color.white, ShowAgreement, 32f);
+                    13, SocialPlum);
+            Button linkBtn = WP4UI.MakeButton(card, "Campaign link:  vitapulse.med/partners/giulia", SocialPlum, Color.white, ShowAgreement, 34f);
+            StyleBtn(linkBtn, true);
+            AddText(card, "74.5K likes  ·  1,820 comments", 11, WP4UI.SocialMuted);
         }
+
+        private static readonly Color VitaGreen   = new Color(0.110f, 0.369f, 0.290f, 1f);
+        private static readonly Color ContractBg  = new Color(0.984f, 0.976f, 0.957f, 1f);
+        private static readonly Color MetaBoxBg   = new Color(0.953f, 0.933f, 0.890f, 1f);
+        private static readonly Color NoteCardBg  = new Color(0.969f, 0.945f, 0.882f, 1f);
 
         private void ShowAgreement()
         {
             ResetScroll();
-            RectTransform top = AddRow(scrollContent, 34f);
-            WP4UI.MakeButton(top, "< Back to profile", WP4UI.PaperCard, WP4UI.SocialInk, ShowProfile, 34f);
-            WP4UI.MakeEmpty(top, "Spacer");
+            RectTransform top = AddRow(scrollContent, 34f, false);
+            Button backBtn = WP4UI.MakeButton(top, "‹  Back to profile", WP4UI.PaperCard, WP4UI.SocialInk, ShowProfile, 34f);
+            StyleBtn(backBtn, true);
+            LayoutElement backLe = backBtn.GetComponent<LayoutElement>() ?? backBtn.gameObject.AddComponent<LayoutElement>();
+            backLe.minWidth = 156f; backLe.preferredWidth = 164f; backLe.flexibleWidth = 0f;
 
-            AddText(scrollContent, "vitapulse.med/partners/giulia", 13, WP4UI.SocialMuted, 18f);
+            Text urlBadge = WP4UI.MakeText(top, "https://vitapulse.med/partners/giulia", 12, WP4UI.SocialMuted, TextAnchor.MiddleRight);
+            urlBadge.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            RectTransform doc = WP4UI.MakeCard(scrollContent, WP4UI.PaperWhite, 8, 22);
-            AddText(doc, "<b>VITAPULSE CREATOR PARTNERSHIP AGREEMENT</b>", 18, WP4UI.InkPrimary);
-            AddText(doc, "<b>Partner:</b> Giulia Vale (@giulia.glows)\n" +
-                         "<b>Term:</b> 3 months\n" +
-                         "<b>Deliverables:</b> 3 short videos about the creator's personal experience with VitaPulse; app link in bio.\n" +
-                         "<b>Payment:</b> EUR 12,000, plus EUR 500 for every 100,000 views.\n" +
-                         "<b>Messaging:</b> videos should present VitaPulse as a personal story.\n"+
-                         "<b>Signed:</b> Clickora Media, on behalf of VitaPulse S.r.l.",
+            // Official Contract Document Container
+            RectTransform doc = WP4UI.MakeCard(scrollContent, ContractBg, 0, 0);
+            StyleCard(doc, PaperBorder);
 
-                    15, WP4UI.InkPrimary);
+            // VitaPulse Corporate Letterhead (Forest Green + Gold rule)
+            RectTransform letterhead = WP4UI.MakePanel(doc, "Letterhead", VitaGreen, false);
+            WP4UI.SetLayout(letterhead.gameObject, 64f);
+            RectTransform lhGold = WP4UI.MakePanel(letterhead, "GoldRule", GoldAccent, false);
+            lhGold.anchorMin = new Vector2(0f, 0f); lhGold.anchorMax = new Vector2(1f, 0f); lhGold.pivot = new Vector2(0.5f, 0f);
+            lhGold.sizeDelta = new Vector2(0f, 2f); lhGold.anchoredPosition = Vector2.zero;
 
-            AddText(scrollContent, "<i>Investigator note: a paid partnership matters when you judge how independent the video is. " +
-                                   "It does not prove that every claim in the video is false.</i>", 14, WP4UI.AccentOchre);
+            Text lhLeft = WP4UI.MakeText(letterhead,
+                "<size=11><color=#D8E9DF>VITAPULSE S.r.l.  ·  PARTNER PORTAL</color></size>\n<b>CREATOR PARTNERSHIP AGREEMENT</b>",
+                16, Color.white, TextAnchor.MiddleLeft);
+            lhLeft.lineSpacing = 1.15f;
+            RectTransform lhlRt = lhLeft.rectTransform;
+            lhlRt.anchorMin = Vector2.zero; lhlRt.anchorMax = new Vector2(0.72f, 1f);
+            lhlRt.offsetMin = new Vector2(18f, 4f); lhlRt.offsetMax = new Vector2(-8f, -2f);
+
+            Text lhRight = WP4UI.MakeText(letterhead,
+                "REF: VP-2026-GV\nSTATUS: ACTIVE",
+                11, new Color(0.91f, 0.87f, 0.76f, 1f), TextAnchor.MiddleRight, FontStyle.Bold);
+            lhRight.lineSpacing = 1.2f;
+            RectTransform lhrRt = lhRight.rectTransform;
+            lhrRt.anchorMin = new Vector2(0.72f, 0f); lhrRt.anchorMax = Vector2.one;
+            lhrRt.offsetMin = new Vector2(8f, 4f); lhrRt.offsetMax = new Vector2(-18f, -2f);
+
+            // Inner Contract Body
+            RectTransform bodyPad = WP4UI.MakeEmpty(doc, "ContractBody");
+            WP4UI.AddVertical(bodyPad.gameObject, 12, 18);
+
+            // 2-Column Metadata Grid (Partner + Term)
+            RectTransform metaRow = AddRow(bodyPad, 56f);
+            RectTransform partnerBox = WP4UI.MakeCard(metaRow, MetaBoxBg, 2, 10);
+            StyleCard(partnerBox, PaperBorder);
+            AddText(partnerBox, "<size=10><color=#631F2C><b>PARTNER / CREATOR</b></color></size>", 10, WineHeader);
+            AddText(partnerBox, "<b>Giulia Vale</b>  <color=#665E54>(@giulia.glows)</color>", 14, WP4UI.InkPrimary);
+
+            RectTransform termBox = WP4UI.MakeCard(metaRow, MetaBoxBg, 2, 10);
+            StyleCard(termBox, PaperBorder);
+            AddText(termBox, "<size=10><color=#631F2C><b>AGREEMENT TERM</b></color></size>", 10, WineHeader);
+            AddText(termBox, "<b>3 months</b>  <color=#665E54>·  Sponsored Campaign</color>", 14, WP4UI.InkPrimary);
+
+            // Numbered Clauses
+            Text clauses = AddText(bodyPad,
+                "<color=#1C5E4A><b>1. Deliverables:</b></color>  3 short videos about the creator's personal experience with VitaPulse; app link in bio.\n\n" +
+                "<color=#1C5E4A><b>2. Payment:</b></color>  <b>EUR 12,000</b> flat fee, plus <b>EUR 500</b> for every 100,000 views.\n\n" +
+                "<color=#1C5E4A><b>3. Messaging:</b></color>  Videos should present VitaPulse as a <i>personal story</i>.",
+                14, WP4UI.InkPrimary);
+            clauses.lineSpacing = 1.25f;
+
+            // Subtle divider above signature
+            RectTransform sigDiv = WP4UI.MakePanel(bodyPad, "SigDivider", PaperBorder, false);
+            WP4UI.SetLayout(sigDiv.gameObject, 1.5f);
+
+            // Official Signature Row
+            RectTransform sigRow = AddRow(bodyPad, 46f);
+            Text sigLeft = WP4UI.MakeText(sigRow,
+                "<size=10><color=#7A6F62>AUTHORIZED REPRESENTATIVE</color></size>\n<i>Clickora Media</i>  <size=12><color=#5C5349>— Signed on behalf of <b>VitaPulse S.r.l.</b></color></size>",
+                14, WP4UI.InkPrimary, TextAnchor.MiddleLeft);
+            sigLeft.lineSpacing = 1.15f;
+            sigLeft.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            RectTransform seal = WP4UI.MakePanel(sigRow, "Seal", new Color(0.110f, 0.369f, 0.290f, 0.12f), false);
+            StyleCard(seal, new Color(0.110f, 0.369f, 0.290f, 0.55f));
+            LayoutElement sealLe = seal.gameObject.AddComponent<LayoutElement>();
+            sealLe.minWidth = 190f; sealLe.preferredWidth = 196f; sealLe.flexibleWidth = 0f;
+            Text sealTxt = WP4UI.MakeText(seal, "<b>DIGITAL RECORD · EXECUTED</b>", 10, VitaGreen, TextAnchor.MiddleCenter);
+            WP4UI.Fill(sealTxt.rectTransform, 6f);
+
+            // Investigator Note Card
+            RectTransform noteCard = WP4UI.MakeCard(scrollContent, NoteCardBg, 4, 12);
+            StyleCard(noteCard, GoldAccent);
+            AddText(noteCard,
+                "<color=#631F2C><b>Investigator note:</b></color>  <i>A paid partnership matters when you judge how independent the video is. " +
+                "It does not prove that every claim in the video is false.</i>",
+                13, new Color(0.29f, 0.23f, 0.13f, 1f));
 
             bool collected = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("promo_agreement");
             if (mode == AppMode.Investigate && !collected)
             {
-                Button b = WP4UI.MakeButton(scrollContent, "Collect evidence:  VitaPulse Promotional Agreement",
+                Button b = WP4UI.MakeButton(scrollContent, "✓   Collect evidence:  VitaPulse Promotional Agreement",
                                             WP4UI.AccentSage, Color.white, () =>
                                             {
                                                 onPromoCollected?.Invoke();
                                                 ShowAgreement();
                                                 RefreshNotes();
-                                            }, 40f);
-                WP4UI.SetLayout(b.gameObject, 40f);
+                                            }, 42f);
+                StyleBtn(b, true);
+                WP4UI.SetLayout(b.gameObject, 42f);
             }
             else if (collected)
             {
-                AddText(scrollContent, "<b>In your evidence inventory.</b>", 14, WP4UI.AccentSage, 22f);
+                AddText(scrollContent, "<b>✓  In your evidence inventory.</b>", 14, WP4UI.AccentSage, 24f);
             }
         }
 
         private void ShowHospitalDetail()
         {
             ResetScroll();
-            RectTransform top = AddRow(scrollContent, 34f);
-            WP4UI.MakeButton(top, "< Back to video", WP4UI.PaperCard, WP4UI.SocialInk, ShowVideo, 34f);
-            WP4UI.MakeEmpty(top, "Spacer");
+            RectTransform top = AddRow(scrollContent, 34f, false);
+            Button backBtn = WP4UI.MakeButton(top, "‹  Back to video", WP4UI.PaperCard, WP4UI.SocialInk, ShowVideo, 34f);
+            StyleBtn(backBtn, true);
+            LayoutElement backLe = backBtn.GetComponent<LayoutElement>() ?? backBtn.gameObject.AddComponent<LayoutElement>();
+            backLe.minWidth = 156f; backLe.preferredWidth = 164f; backLe.flexibleWidth = 0f;
 
-            RectTransform zoom = WP4UI.MakeCard(scrollContent, WP4UI.SocialCard, 8, 18);
-            AddText(zoom, "<b>Zoom: top-right corner of the video</b>", 17, WP4UI.SocialInk);
-            AddText(zoom, "A small logo: \"San Rocco Hospital  ·  ENDORSED\".\n" +
-                          "No link. No statement from the hospital. No date. Nothing in the caption mentions the hospital.",
-                    15, WP4UI.SocialInk);
+            Text metaRight = WP4UI.MakeText(top, "FRAME CAPTURE  ·  00:07.2 / 00:18.0", 12, WP4UI.SocialMuted, TextAnchor.MiddleRight);
+            metaRight.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            AddText(scrollContent, "<i>Investigator note: a logo and the word \"endorsed\" are not proof that the hospital was involved. " +
-                                   "The claim has to be checked against official sources.</i>", 14, WP4UI.AccentOchre);
+            // Forensic Frame Capture Container (Option A)
+            RectTransform zoom = WP4UI.MakeCard(scrollContent, WP4UI.SocialBg, 0, 0);
+            StyleCard(zoom, CardBorder);
+
+            // Dark Slate Forensic Header + Gold Rule
+            RectTransform fHdr = WP4UI.MakePanel(zoom, "ForensicHeader", new Color(0.10f, 0.13f, 0.19f, 1f), false);
+            WP4UI.SetLayout(fHdr.gameObject, 42f);
+            RectTransform fGold = WP4UI.MakePanel(fHdr, "GoldRule", GoldAccent, false);
+            fGold.anchorMin = new Vector2(0f, 0f); fGold.anchorMax = new Vector2(1f, 0f); fGold.pivot = new Vector2(0.5f, 0f);
+            fGold.sizeDelta = new Vector2(0f, 2f); fGold.anchoredPosition = Vector2.zero;
+            Text fhTxt = WP4UI.MakeText(fHdr,
+                "<color=#E6C77E><b>FRAME ZOOM  ·  TOP-RIGHT CORNER</b></color>    <size=11><color=#94A3B8>2.0s overlaid graphic</color></size>",
+                13, Color.white, TextAnchor.MiddleLeft);
+            WP4UI.Fill(fhTxt.rectTransform, 14f);
+
+            // Zoomed Dark Video Crop with Red Target Frame around the Hospital Badge
+            RectTransform crop = WP4UI.MakePanel(zoom, "VideoCrop", new Color(0.07f, 0.08f, 0.11f, 1f), false);
+            WP4UI.SetLayout(crop.gameObject, 156f);
+
+            RectTransform targetBox = WP4UI.MakePanel(crop, "TargetBox", new Color(0.11f, 0.14f, 0.19f, 0.92f), false);
+            StyleCard(targetBox, new Color(0.85f, 0.32f, 0.31f, 1f));
+            targetBox.anchorMin = targetBox.anchorMax = new Vector2(0.5f, 0.56f);
+            targetBox.pivot = new Vector2(0.5f, 0.5f);
+            targetBox.sizeDelta = new Vector2(390f, 66f);
+            targetBox.anchoredPosition = Vector2.zero;
+
+            RectTransform badge = WP4UI.MakePanel(targetBox, "HospitalBadge", Color.white, false);
+            StyleCard(badge, new Color(0.10f, 0.27f, 0.40f, 0.35f));
+            WP4UI.Fill(badge, 12f);
+            Text badgeTxt = WP4UI.MakeText(badge,
+                "<color=#1A4566><b>[+]   San Rocco Hospital  ·  ENDORSED</b></color>",
+                16, new Color(0.10f, 0.27f, 0.40f, 1f), TextAnchor.MiddleCenter);
+            WP4UI.Fill(badgeTxt.rectTransform, 8f);
+
+            Text cropSub = WP4UI.MakeText(crop, "VISIBLE FOR 2.0s  ·  UNVERIFIED OVERLAY GRAPHIC", 11, new Color(0.58f, 0.64f, 0.72f, 1f), TextAnchor.LowerCenter);
+            RectTransform csRt = cropSub.rectTransform;
+            csRt.anchorMin = Vector2.zero; csRt.anchorMax = Vector2.one;
+            csRt.offsetMin = new Vector2(10f, 12f); csRt.offsetMax = new Vector2(-10f, -10f);
+
+            // 3 Side-by-Side Verification Fact Boxes
+            RectTransform factsPad = WP4UI.MakeEmpty(zoom, "FactsPad");
+            WP4UI.AddVertical(factsPad.gameObject, 10, 14);
+            RectTransform factsRow = AddRow(factsPad, 58f, true);
+            AddFactBox(factsRow, "OFFICIAL LINK", "None");
+            AddFactBox(factsRow, "HOSPITAL STATEMENT", "Missing");
+            AddFactBox(factsRow, "DATE / CAPTION REF", "Not mentioned");
+
+            // Investigator Note Card
+            RectTransform noteCard = WP4UI.MakeCard(scrollContent, NoteCardBg, 4, 12);
+            StyleCard(noteCard, GoldAccent);
+            AddText(noteCard,
+                "<color=#631F2C><b>Investigator note:</b></color>  <i>A logo and the word \"endorsed\" are not proof that the hospital was involved. " +
+                "The claim has to be checked against official sources.</i>",
+                13, new Color(0.29f, 0.23f, 0.13f, 1f));
 
             bool collected = EvidenceManager.Instance != null && EvidenceManager.Instance.HasEvidence("hospital_claim");
             if (mode == AppMode.SecondLook && !collected)
             {
-                Button b = WP4UI.MakeButton(scrollContent, "Collect evidence:  Viral Video - Hospital Endorsement Claim",
+                Button b = WP4UI.MakeButton(scrollContent, "✓   Collect evidence:  Viral Video - Hospital Endorsement Claim",
                                             WP4UI.AccentSage, Color.white, () =>
                                             {
                                                 onHospitalCollected?.Invoke();
                                                 ShowHospitalDetail();
                                                 RefreshNotes();
-                                            }, 40f);
-                WP4UI.SetLayout(b.gameObject, 40f);
+                                            }, 42f);
+                StyleBtn(b, true);
+                WP4UI.SetLayout(b.gameObject, 42f);
             }
             else if (collected)
             {
-                AddText(scrollContent, "<b>In your evidence inventory.</b>", 14, WP4UI.AccentSage, 22f);
+                AddText(scrollContent, "<b>✓  In your evidence inventory.</b>", 14, WP4UI.AccentSage, 24f);
             }
+        }
+
+        private void AddFactBox(RectTransform parent, string label, string value)
+        {
+            RectTransform box = WP4UI.MakeCard(parent, Color.white, 2, 8);
+            StyleCard(box, CardBorder);
+            AddText(box, $"<size=10><color=#6E667A><b>{label}</b></color></size>", 10, WP4UI.SocialMuted).alignment = TextAnchor.MiddleCenter;
+            AddText(box, $"<b>{value}</b>", 14, WineHeader).alignment = TextAnchor.MiddleCenter;
         }
 
         private void Toast(string message)

@@ -230,12 +230,21 @@ namespace HealthFiles
         private GameObject clipboardModalPanel;
         private GameObject deskClipboard3D;
         private GameObject alexLetterModalPanel;
+        private RawImage letterEnvelopeBackImg;
+        private Image letterEnvelopePocketImg;
+        private Image letterKeepBtnImg;
+        private Texture2D kraftEnvelopeTex;
+        private Texture2D tintedEnvelopeTex;
+        private Color lastTintedEnvelopeColor;
+        private Action onLetterKeepCallback;
         private readonly HashSet<string> bonusBooksRead = new HashSet<string>();
 
-        // OBJECTION! Splash
+        // OBJECTION! Splash (unified across Days 1-4 on top-most overlay canvas)
         private GameObject objectionSplashPanel;
         private RectTransform objectionSplashRect;
+        private CanvasGroup objectionSplashGroup;
         private Text objectionSplashText;
+        private Coroutine objectionSplashRoutine;
 
         private struct BookSpread
         {
@@ -610,7 +619,7 @@ namespace HealthFiles
             RefreshTurnArrows();
         }
 
-        private void CloseAllModals()
+        public void CloseAllModals()
         {
             bool wasBookOpen = bookModalPanel != null && bookModalPanel.activeSelf;
             interrogationActive = false;
@@ -1100,7 +1109,7 @@ namespace HealthFiles
             }
         }
 
-        private void ShowToast(string msg)
+        public void ShowToast(string msg)
         {
             if (string.IsNullOrEmpty(msg) || toastBanner == null) return;
             toastText.text = msg;
@@ -1562,25 +1571,43 @@ namespace HealthFiles
             SyncModalLock();
         }
 
-        private void TriggerObjectionSplash(string bannerText) => StartCoroutine(ObjectionSplashRoutine(bannerText));
+        public void TriggerObjectionSplash(string bannerText)
+        {
+            if (objectionSplashPanel == null) return;
+            if (objectionSplashRoutine != null) StopCoroutine(objectionSplashRoutine);
+            objectionSplashRoutine = StartCoroutine(ObjectionSplashRoutine(string.IsNullOrEmpty(bannerText) ? "OBJECTION!" : bannerText));
+        }
 
         private IEnumerator ObjectionSplashRoutine(string bannerText)
         {
             objectionSplashText.text = bannerText;
             objectionSplashPanel.SetActive(true);
+            objectionSplashRect.localRotation = Quaternion.Euler(0f, 0f, -3f);
+            if (objectionSplashGroup != null) objectionSplashGroup.alpha = 1f;
+
             float elapsed = 0f;
-            while (elapsed < 1.05f)
+            const float total = 1.15f;
+            while (elapsed < total)
             {
-                elapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(elapsed / 0.16f);
-                float scale = Mathf.Lerp(2.1f, 1.0f, t);
+                elapsed += Time.unscaledDeltaTime;
+                float slamT = Mathf.Clamp01(elapsed / 0.14f);
+                float ease = 1f - Mathf.Pow(1f - slamT, 3f);
+                float scale = Mathf.Lerp(1.85f, 1.0f, ease);
                 objectionSplashRect.localScale = new Vector3(scale, scale, 1f);
-                objectionSplashRect.anchoredPosition = elapsed < 0.3f
-                    ? new Vector2(UnityEngine.Random.Range(-8f, 8f), UnityEngine.Random.Range(-5f, 5f))
+
+                objectionSplashRect.anchoredPosition = (elapsed >= 0.12f && elapsed < 0.28f)
+                    ? new Vector2(UnityEngine.Random.Range(-6f, 6f), UnityEngine.Random.Range(-4f, 4f))
                     : Vector2.zero;
+
+                if (objectionSplashGroup != null && elapsed > 0.85f)
+                {
+                    objectionSplashGroup.alpha = Mathf.Clamp01(1f - (elapsed - 0.85f) / 0.30f);
+                }
                 yield return null;
             }
+
             objectionSplashPanel.SetActive(false);
+            objectionSplashRoutine = null;
         }
 
         // === INTERACTIVE TWO-PAGE OPEN BOOK READER (WP2) ===
@@ -1625,6 +1652,8 @@ namespace HealthFiles
                     };
                     // Pages added during the week: the manual grows with the rules you learn.
                     int manualDay = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 0;
+                    int minDayForSpread = startSpread >= 5 ? 3 : (startSpread >= 4 ? 2 : (startSpread >= 3 ? 1 : 0));
+                    if (manualDay < minDayForSpread) manualDay = minDayForSpread;
                     var manualSpreads = new System.Collections.Generic.List<BookSpread>(activeBookSpreads);
                     if (manualDay >= 1)
                         manualSpreads.Add(new BookSpread {
@@ -1634,15 +1663,15 @@ namespace HealthFiles
                         });
                     if (manualDay >= 2)
                         manualSpreads.Add(new BookSpread {
-                            leftPage = "<b>Rule 7: Popular Is Not Proven</b>\n\nMillions of views and likes can be bought, faked or simply wrong.\n\nCheck who is behind the numbers before you trust them.\n<size=11>(Source: Vosoughi et al., Science, 2018)</size>\n\n<b>Rule 10: Ads in Search Results</b>\nThe top results can be paid ads. Look for \"Sponsored\".",
-                            rightPage = "<b>Rule 8: Only What the App Needs</b>\n\nAn app must tell you what it collects and why.\n\nA sleep diary needs your sleep data, not your contacts, microphone or location. Allow only what is essential.\n<size=11>(Source: GDPR, Article 13)</size>",
-                            stickyNote = ""
+                            leftPage = "<b>Rule 7: Popularity Is Not Proof</b>\n\nViews, likes and shares measure attention, not medical evidence. Engagement can be bought: check for new accounts, missing profile photos and copy-paste comments.\n<size=11><i>EU consumer-protection rules; Vosoughi et al., Science, 2018</i></size>\n\n<b>Rule 10: Ads in Search Results</b>\nThe top results can be paid ads. Look for \"Sponsored\".",
+                            rightPage = "<b>Rule 8: Only the Permissions a Feature Needs</b>\n\nAn app may only ask for the data its stated feature really needs.\n\nA personal health diary needs the health records you choose to add — not your contacts, location all day, or microphone.\n<size=11><i>GDPR Article 5 (data minimisation) & Article 13</i></size>",
+                            stickyNote = "Reminder · Rule #3:\nA paid post that isn't disclosed is a hidden advertisement."
                         });
                     if (manualDay >= 3)
                         manualSpreads.Add(new BookSpread {
-                            leftPage = "<b>Rule 9: Start From the Official Directory</b>\n\nReach an official portal through the health authority's directory, not through a link someone sent you.\n\nA screenshot can be edited: compare it with the original page.",
+                            leftPage = "<b>Rule 9: The Official Directory & Medical Claims</b>\n\nReach an official portal through the MDHA Official Directory, not through a link someone sent you.\n\nAn app claiming to detect disease is a medical device and needs a conformity assessment and CE mark.\n<size=11><i>EU MDR 2017/745; Wineburg & McGrew, 2019</i></size>",
                             rightPage = "<b>Rule 11: Check Before You Forward</b>\n\nBefore passing a message on, look at who sent it first.\n\nFollow \"Forwarded from\" back to the start. If nobody can be found at the start, don't send it on.",
-                            stickyNote = ""
+                            stickyNote = "Reminder · Rule #4:\nRead the address letter by letter and click the padlock."
                         });
                     activeBookSpreads = manualSpreads.ToArray();
                     break;
@@ -2137,7 +2166,8 @@ namespace HealthFiles
                 Renderer rend = paperMesh.GetComponent<Renderer>();
                 if (rend != null)
                 {
-                    rend.material.color = new Color(0.965f, 0.915f, 0.675f, 1f);
+                    // Warm cream parchment matching DailyBriefClipboard
+                    rend.material.color = new Color(0.965f, 0.940f, 0.880f, 1f);
                 }
             }
 
@@ -2149,40 +2179,55 @@ namespace HealthFiles
                 Destroy(worldCanvasTf.GetChild(i).gameObject);
             }
 
-            GameObject padBg = new GameObject("DeskLegalPadBg");
+            // Clean parchment Daily Brief sheet on the 3D desk clipboard (matches DailyBriefClipboard modal)
+            GameObject padBg = new GameObject("DeskDailyBriefBg");
             padBg.transform.SetParent(worldCanvasTf, false);
             SetFill(padBg.AddComponent<RectTransform>(), 0f, 0f);
-            RawImage raw = padBg.AddComponent<RawImage>();
-            raw.texture = CreateLinedLegalPadTexture();
-            raw.raycastTarget = false;
+            Image bgImg = padBg.AddComponent<Image>();
+            bgImg.color = new Color(0.965f, 0.940f, 0.880f, 1f);
+            bgImg.raycastTarget = false;
 
-            Text hdr = CreateText(padBg.transform, "DeskPadHdr", "Daily Mailroom Register — Room 504", 36, new Color(0.14f, 0.20f, 0.36f), TextAnchor.MiddleLeft, false);
-            if (handwritingFont != null) hdr.font = handwritingFont;
+            Text hdr = CreateText(padBg.transform, "DeskBriefHdr", "DAILY BRIEF", 46, new Color(0.14f, 0.10f, 0.10f), TextAnchor.MiddleLeft, false);
+            if (headingFont != null) hdr.font = headingFont;
             hdr.fontStyle = FontStyle.Bold;
             RectTransform hRt = hdr.GetComponent<RectTransform>();
             hRt.anchorMin = new Vector2(0f, 1f); hRt.anchorMax = new Vector2(1f, 1f); hRt.pivot = new Vector2(0.5f, 1f);
-            hRt.offsetMin = new Vector2(96f, -108f); hRt.offsetMax = new Vector2(-24f, -12f);
+            hRt.offsetMin = new Vector2(56f, -118f); hRt.offsetMax = new Vector2(-48f, -44f);
 
-            Text body = CreateText(padBg.transform, "DeskPadBody",
-                "Filing Cabinet (left wall):\n\n" +
-                "•  Drawer B-01 (Top) — IT & Archive\n" +
-                "    2023–25 audit binders & spares\n\n" +
-                "<color=#961C1C>★  Drawer B-02 (Middle) — Citizen Mail (3)</color>\n" +
-                "    1. G. Bianchi (Milan) — Public Inquiry\n" +
-                "<color=#961C1C>    2. A. Moretti — App Privacy Tip ★</color>\n" +
-                "    3. C. Bellini (Bergamo) — Wellness Tip\n\n" +
-                "•  Drawer B-03 (Bottom) — Desk Supplies\n" +
-                "    stationery, notes & snacks",
-                31, new Color(0.13f, 0.19f, 0.34f), TextAnchor.UpperLeft, false);
-            if (handwritingFont != null) body.font = handwritingFont;
-            body.lineSpacing = 1.15f;
+            RectTransform ruleTop = CreatePanel(padBg.transform, "RuleTop", new Color(0.72f, 0.62f, 0.48f, 1f), false, false);
+            ruleTop.anchorMin = new Vector2(0f, 1f); ruleTop.anchorMax = new Vector2(1f, 1f); ruleTop.pivot = new Vector2(0.5f, 1f);
+            ruleTop.offsetMin = new Vector2(56f, -130f); ruleTop.offsetMax = new Vector2(-48f, -124f);
+
+            Text body = CreateText(padBg.transform, "DeskBriefBody",
+                "<color=#631F2C><b>FROM THE DIRECTOR</b></color>\n" +
+                "<i>\"Check the claims, verify the source, and keep facts separate from rumors.\"</i>\n" +
+                "<color=#631F2C>— E. Ferretti</color>\n\n" +
+                "<color=#631F2C><b>TODAY</b></color>\n" +
+                "☐  Review today's case files\n" +
+                "☐  Verify claims & evidence\n" +
+                "☐  Advise citizens with proof\n" +
+                "☐  Update the case board",
+                31, new Color(0.16f, 0.12f, 0.11f), TextAnchor.UpperLeft, false);
+            if (uiFont != null) body.font = uiFont;
+            body.lineSpacing = 1.24f;
             RectTransform bRt = body.GetComponent<RectTransform>();
             bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one;
-            bRt.offsetMin = new Vector2(96f, 24f); bRt.offsetMax = new Vector2(-24f, -122f);
+            bRt.offsetMin = new Vector2(56f, 126f); bRt.offsetMax = new Vector2(-48f, -148f);
+
+            RectTransform sticky = CreatePanel(padBg.transform, "DeskBriefSticky", new Color(0.99f, 0.90f, 0.52f, 1f), false, false);
+            sticky.anchorMin = new Vector2(0f, 0f); sticky.anchorMax = new Vector2(1f, 0f); sticky.pivot = new Vector2(0.5f, 0f);
+            sticky.offsetMin = new Vector2(56f, 36f); sticky.offsetMax = new Vector2(-48f, 108f);
+            Text stTxt = CreateText(sticky, "StickyLbl", "<b>NEW TODAY</b>  ·  Click clipboard to read", 24, new Color(0.28f, 0.20f, 0.06f), TextAnchor.MiddleLeft, false);
+            SetFill(stTxt.GetComponent<RectTransform>(), 18f, 6f);
         }
 
         private void OpenMailLogModal()
         {
+            if (OfficeAtmosphereController.Instance != null && !OfficeAtmosphereController.Instance.IsOfficeCeilingLightOn)
+            {
+                MissionManager.Instance?.NotifyStatus("The office is dark: switch on the ceiling lights first (turn left, next to the door).");
+                return;
+            }
             if (DailyBriefClipboard.HasBrief)
             {
                 CloseAllModals();
@@ -2316,11 +2361,59 @@ namespace HealthFiles
             }
         }
 
-        /// <summary>One letter format for every envelope in Drawer B-02 (Alex's and the other citizens').</summary>
-        private void OpenLetterModal(string postmark, string stamp, string body, string ps, string keepLabel)
+        /// <summary>Public entry point to open any letter in the exact same open-envelope modal as Alex's letter.</summary>
+        public void OpenEnvelopeLetter(string postmark, string stamp, string body, string ps, string keepLabel, Action onKeep = null, Color? envelopeTint = null, Color? buttonColor = null)
         {
+            onLetterKeepCallback = onKeep;
+            OpenLetterModal(postmark, stamp, body, ps, keepLabel, preserveKeepCallback: true, envelopeTint: envelopeTint, buttonColor: buttonColor);
+        }
+
+        /// <summary>One letter format for every envelope in Drawer B-02 / B-03 (Alex's, citizens', and archive letters).</summary>
+        private void OpenLetterModal(string postmark, string stamp, string body, string ps, string keepLabel, bool preserveKeepCallback = false, Color? envelopeTint = null, Color? buttonColor = null)
+        {
+            Action savedCb = preserveKeepCallback ? onLetterKeepCallback : null;
+            onLetterKeepCallback = null;
             CloseAllModals();
+            onLetterKeepCallback = savedCb;
             if (alexLetterModalPanel == null) return;
+            if (letterKeepBtnImg != null)
+            {
+                letterKeepBtnImg.color = buttonColor ?? new Color(0.290f, 0.188f, 0.125f, 1f);
+            }
+            if (letterEnvelopeBackImg != null)
+            {
+                if (envelopeTint.HasValue)
+                {
+                    if (tintedEnvelopeTex == null || lastTintedEnvelopeColor != envelopeTint.Value)
+                    {
+                        lastTintedEnvelopeColor = envelopeTint.Value;
+                        tintedEnvelopeTex = CreateOpenEnvelopeTexture(envelopeTint.Value);
+                    }
+                    letterEnvelopeBackImg.texture = tintedEnvelopeTex;
+                    letterEnvelopeBackImg.color = Color.white;
+                }
+                else
+                {
+                    letterEnvelopeBackImg.texture = kraftEnvelopeTex;
+                    letterEnvelopeBackImg.color = Color.white;
+                }
+            }
+            if (letterEnvelopePocketImg != null)
+            {
+                Color baseKraft = new Color(0.79f, 0.67f, 0.46f, 1f);
+                if (envelopeTint.HasValue)
+                {
+                    Color c = envelopeTint.Value;
+                    letterEnvelopePocketImg.color = new Color(
+                        Mathf.Clamp01(c.r + 0.05f),
+                        Mathf.Clamp01(c.g + 0.05f),
+                        Mathf.Clamp01(c.b + 0.05f), 1f);
+                }
+                else
+                {
+                    letterEnvelopePocketImg.color = baseKraft;
+                }
+            }
             if (letterPostmarkText != null) letterPostmarkText.text = postmark;
             if (letterStampText != null) letterStampText.text = stamp;
             if (letterBodyText != null) letterBodyText.text = body;
@@ -2946,8 +3039,10 @@ namespace HealthFiles
             envBackRt.anchorMin = new Vector2(0.02f, 0.00f); envBackRt.anchorMax = new Vector2(0.98f, 0.99f);
             envBackRt.offsetMin = Vector2.zero; envBackRt.offsetMax = Vector2.zero;
             RawImage envBackImg = envBackGo.AddComponent<RawImage>();
-            envBackImg.texture = CreateOpenEnvelopeTexture();
+            kraftEnvelopeTex = CreateOpenEnvelopeTexture(new Color(0.78f, 0.65f, 0.43f, 1f));
+            envBackImg.texture = kraftEnvelopeTex;
             envBackImg.raycastTarget = false;
+            letterEnvelopeBackImg = envBackImg;
             Shadow envShadow = envBackGo.AddComponent<Shadow>();
             envShadow.effectColor = new Color(0f, 0f, 0f, 0.48f);
             envShadow.effectDistance = new Vector2(0f, -8f);
@@ -3036,6 +3131,7 @@ namespace HealthFiles
 
             // 3. FRONT KRAFT ENVELOPE POCKET LIP CRADLING THE BOTTOM OF THE LETTER!
             RectTransform pocket = CreatePanel(stage, "EnvelopeFrontPocket", new Color(0.79f, 0.67f, 0.46f, 1f), raycast: true, rounded: false);
+            letterEnvelopePocketImg = pocket.GetComponent<Image>();
             pocket.anchorMin = new Vector2(0.02f, 0.00f); pocket.anchorMax = new Vector2(0.98f, 0.16f);
             pocket.offsetMin = Vector2.zero; pocket.offsetMax = Vector2.zero;
             Outline pocketBorder = pocket.gameObject.AddComponent<Outline>();
@@ -3052,9 +3148,13 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("paper_rustle", 0.65f);
                 alexLetterModalPanel.SetActive(false);
                 SyncModalLock();
+                Action cb = onLetterKeepCallback;
+                onLetterKeepCallback = null;
+                cb?.Invoke();
             }, PaperWhite);
             Outline kbOl = keepBtn.gameObject.AddComponent<Outline>();
             kbOl.effectColor = new Color(0.76f, 0.60f, 0.28f, 0.65f); kbOl.effectDistance = new Vector2(1.2f, -1.2f);
+            letterKeepBtnImg = keepBtn.GetComponent<Image>();
             keepBtn.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
             letterKeepLabel = keepBtn.GetComponentInChildren<Text>();
             RectTransform kbRt = keepBtn.GetComponent<RectTransform>();
@@ -3065,7 +3165,7 @@ namespace HealthFiles
             alexLetterModalPanel.SetActive(false);
         }
 
-        private static Texture2D CreateOpenEnvelopeTexture()
+        private static Texture2D CreateOpenEnvelopeTexture(Color baseColor)
         {
             const int w = 256, h = 220;
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
@@ -3084,14 +3184,15 @@ namespace HealthFiles
                         tex.SetPixel(x, y, Color.clear);
                         continue;
                     }
-                    float grain = (Mathf.PerlinNoise(x * 0.18f, y * 0.18f) - 0.5f) * 0.07f;
-                    bool isFlap = ny > 0.78f;
-                    float edgeDark = (nx < 0.03f || nx > 0.97f || ny < 0.03f) ? -0.07f : 0f;
-                    float seamShadow = Mathf.Abs(ny - 0.78f) < 0.014f ? -0.09f : 0f;
-                    float baseR = (isFlap ? 0.73f : 0.78f) + grain + edgeDark + seamShadow;
-                    float baseG = (isFlap ? 0.60f : 0.65f) + grain * 0.9f + edgeDark + seamShadow;
-                    float baseB = (isFlap ? 0.39f : 0.43f) + grain * 0.7f + edgeDark + seamShadow;
-                    tex.SetPixel(x, y, new Color(Mathf.Clamp01(baseR), Mathf.Clamp01(baseG), Mathf.Clamp01(baseB), 1f));
+                    float grain = (Mathf.PerlinNoise(x * 0.18f, y * 0.18f) - 0.5f) * 0.055f;
+                    float flapDark = ny > 0.78f ? -0.055f : 0f;
+                    float edgeDark = (nx < 0.03f || nx > 0.97f || ny < 0.03f) ? -0.06f : 0f;
+                    float seamShadow = Mathf.Abs(ny - 0.78f) < 0.014f ? -0.08f : 0f;
+                    float delta = grain + flapDark + edgeDark + seamShadow;
+                    tex.SetPixel(x, y, new Color(
+                        Mathf.Clamp01(baseColor.r + delta),
+                        Mathf.Clamp01(baseColor.g + delta),
+                        Mathf.Clamp01(baseColor.b + delta), 1f));
                 }
             }
             tex.Apply();
@@ -4286,16 +4387,55 @@ namespace HealthFiles
 
         private void BuildObjectionSplash(Transform parent)
         {
-            RectTransform overlay = CreatePanel(parent, "ObjectionSplash", new Color(0.72f, 0.12f, 0.12f, 0.94f), raycast: false);
-            overlay.anchorMin = new Vector2(0.18f, 0.36f); overlay.anchorMax = new Vector2(0.82f, 0.64f);
-            overlay.offsetMin = Vector2.zero; overlay.offsetMax = Vector2.zero;
+            // Dedicated top-most canvas (sortingOrder 95) so the unified stamp renders cleanly above Day 1-4 modals
+            GameObject cGo = new GameObject("ObjectionSplashCanvas");
+            cGo.transform.SetParent(transform, false);
+            Canvas c = cGo.AddComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.pixelPerfect = true;
+            c.sortingOrder = 95;
+            CanvasScaler cs = cGo.AddComponent<CanvasScaler>();
+            cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            cs.referenceResolution = new Vector2(1920f, 1080f);
+            cs.matchWidthOrHeight = 0.5f;
 
-            objectionSplashText = CreateText(overlay, "Splash", "OBJECTION!", 64, new Color(1f, 0.92f, 0.30f), TextAnchor.MiddleCenter, false);
-            objectionSplashText.fontStyle = FontStyle.Bold;
-            SetFill(objectionSplashText.GetComponent<RectTransform>(), 0, 0);
+            Color wineBg = new Color(0.388f, 0.122f, 0.173f, 0.96f);
+            Color goldCol = new Color(0.761f, 0.600f, 0.278f, 1f);
 
-            objectionSplashRect = overlay;
-            objectionSplashPanel = overlay.gameObject;
+            RectTransform stamp = CreatePanel(cGo.transform, "ObjectionStampCard", wineBg, raycast: false);
+            stamp.anchorMin = stamp.anchorMax = new Vector2(0.5f, 0.5f);
+            stamp.pivot = new Vector2(0.5f, 0.5f);
+            stamp.sizeDelta = new Vector2(960f, 236f);
+            stamp.anchoredPosition = Vector2.zero;
+            stamp.localRotation = Quaternion.Euler(0f, 0f, -3.5f);
+
+            Outline outerGold = stamp.gameObject.AddComponent<Outline>();
+            outerGold.effectColor = goldCol;
+            outerGold.effectDistance = new Vector2(3.5f, -3.5f);
+            Shadow drop = stamp.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0f, 0f, 0f, 0.72f);
+            drop.effectDistance = new Vector2(0f, -14f);
+
+            // Subtle inner gold stamp border (solid darker wine fill so UI Outline renders crisply)
+            RectTransform inner = CreatePanel(stamp, "InnerStampFrame", new Color(0.325f, 0.095f, 0.140f, 0.96f), raycast: false);
+            inner.anchorMin = Vector2.zero; inner.anchorMax = Vector2.one;
+            inner.offsetMin = new Vector2(16f, 16f); inner.offsetMax = new Vector2(-16f, -16f);
+            Outline innerGold = inner.gameObject.AddComponent<Outline>();
+            innerGold.effectColor = new Color(goldCol.r, goldCol.g, goldCol.b, 0.65f);
+            innerGold.effectDistance = new Vector2(1.8f, -1.8f);
+
+            // Large, commanding white bold-italic OBJECTION! only (no subtitle)
+            objectionSplashText = CreateText(inner, "Splash", "OBJECTION!", 106, Color.white, TextAnchor.MiddleCenter, false);
+            if (headingFont != null) objectionSplashText.font = headingFont;
+            objectionSplashText.fontStyle = FontStyle.BoldAndItalic;
+            Shadow txtShadow = objectionSplashText.gameObject.AddComponent<Shadow>();
+            txtShadow.effectColor = new Color(0.12f, 0.03f, 0.05f, 0.92f);
+            txtShadow.effectDistance = new Vector2(3f, -5f);
+            SetFill(objectionSplashText.GetComponent<RectTransform>(), 12f, 6f);
+
+            objectionSplashGroup = stamp.gameObject.AddComponent<CanvasGroup>();
+            objectionSplashRect = stamp;
+            objectionSplashPanel = stamp.gameObject;
             objectionSplashPanel.SetActive(false);
         }
 

@@ -87,10 +87,23 @@ namespace HealthFiles
         public void HandleInteractableClicked(string interactableId)
         {
             // The desk clipboard is the Daily Brief on Days 1-4 (works in every day's flow).
-            if (interactableId == "desk_mail_log" && DailyBriefClipboard.HasBrief)
+            if (interactableId == "desk_mail_log")
             {
-                DailyBriefClipboard.Instance.Open();
-                return;
+                if (OfficeAtmosphereController.Instance != null && !OfficeAtmosphereController.Instance.IsOfficeCeilingLightOn)
+                {
+                    NotifyStatus("The office is dark: switch on the ceiling lights first (turn left, next to the door).");
+                    return;
+                }
+                if (DailyBriefClipboard.HasBrief)
+                {
+                    DailyBriefClipboard.Instance.Open();
+                    return;
+                }
+                if (CampaignStateManager.Instance != null && CampaignStateManager.Instance.ActiveDay >= 1)
+                {
+                    NotifyStatus("Today's brief isn't ready on your desk yet.");
+                    return;
+                }
             }
             // Day 4 (Final Day): while the final day runs, the phone, board, computer and door open its steps.
             if (HealthFiles.Day4.FinalDayController.Instance != null &&
