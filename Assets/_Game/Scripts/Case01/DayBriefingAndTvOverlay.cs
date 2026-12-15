@@ -479,7 +479,7 @@ namespace HealthFiles
                 d.tvImage = Resources.Load<Texture2D>("Sites/site_f2");
                 d.cards.Add(Card("REEL", "Giulia's viral reel", Done("d2_reel"), "PAID AD", "Popular isn't proven"));
                 d.cards.Add(Card("LUNCH", "Luca's search results", Done("d2_cafe"), "ADS FOUND", "Caffè Aurora"));
-                d.cards.Add(Card("PHONE", "Sofia's app permissions", Done("d2_permissions"), "FIXED", "Only what's needed"));
+                d.cards.Add(Card("ACCOUNT", "Sofia's VitaPulse permissions", Done("d2_permissions"), "FIXED", "Only what's needed"));
                 AddSofiaShiftStats(d, doneCount, totalCount);
             }
             else

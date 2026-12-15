@@ -1574,6 +1574,8 @@ namespace HealthFiles
         public void TriggerObjectionSplash(string bannerText)
         {
             if (objectionSplashPanel == null) return;
+            // One OBJECTION! for the whole week: same stamp, same sound, same volume (Days 1-4).
+            SoundManager.Instance?.Play("objection_sting", 0.9f);
             if (objectionSplashRoutine != null) StopCoroutine(objectionSplashRoutine);
             objectionSplashRoutine = StartCoroutine(ObjectionSplashRoutine(string.IsNullOrEmpty(bannerText) ? "OBJECTION!" : bannerText));
         }

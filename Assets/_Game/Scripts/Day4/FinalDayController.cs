@@ -48,6 +48,7 @@ namespace HealthFiles.Day4
             Publish,
             Ending,
             Epilogue,
+            Leaving,   // evening: Ferretti said goodbye, the player walks out through the office door
             Complete
         }
 
@@ -447,6 +448,20 @@ namespace HealthFiles.Day4
                 return true;
             }
             if (!IsRunning) return false;
+            if (CurrentStep == Step.Leaving)
+            {
+                if (interactableId == "office_door")
+                {
+                    WalkOutAndShowFinalReport();
+                    return true;
+                }
+                if (interactableId == "desk_phone" || interactableId == "evidence_board" || interactableId == "desk_computer")
+                {
+                    Toast("Friday is over. Your coat is by the door: click the office door to go home.");
+                    return true;
+                }
+                return false;
+            }
             switch (interactableId)
             {
                 case "desk_phone": HandlePhone(); return true;
@@ -715,11 +730,12 @@ namespace HealthFiles.Day4
 
         private IEnumerator VitoEntrance()
         {
-            // Real CRT screen flicker effect (no stage-direction text banner)
-            SoundManager.Instance?.Play("wrong_buzz", 0.38f);
-            yield return StartCoroutine(PlayScreenFlicker());
+            // Vito takes over the PC: the monitor opens (HealthOS), then the screen flickers as he hijacks it.
             call.Show("Vito  ·  VitaPulse assistant  (wearing a tiny tie)", "Avatars/vito",
                 FinalDayData.VitoIntro + "\n\n<b>Claim 1 of 3:</b> " + FinalDayData.VitoRounds[0].Claim);
+            yield return new WaitForSecondsRealtime(0.45f);
+            SoundManager.Instance?.Play("wrong_buzz", 0.38f);
+            yield return StartCoroutine(PlayScreenFlicker());
             BeginVitoRound();
         }
 
@@ -815,9 +831,12 @@ namespace HealthFiles.Day4
                 if (!vitoMissedThisRound) vitoFirstTry++;
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
                 CampaignStateManager.Instance?.AddRumor(-3f, "Vito answered");
-                if (CaseZeroHUD.Instance != null) CaseZeroHUD.Instance.TriggerObjectionSplash("OBJECTION!");
-                else ShowSplash("OBJECTION!", new Color(0.49f, 0.15f, 0.16f, 0.88f), 1.1f);
-                SoundManager.Instance?.Play("objection_sting", 0.7f);
+                if (CaseZeroHUD.Instance != null) CaseZeroHUD.Instance.TriggerObjectionSplash("OBJECTION!"); // stamp + sting
+                else
+                {
+                    ShowSplash("OBJECTION!", new Color(0.49f, 0.15f, 0.16f, 0.88f), 1.1f);
+                    SoundManager.Instance?.Play("objection_sting", 0.9f);
+                }
                 call.Say("<b>YOU:</b> " + r.Objection + "\n\n<b>VITO:</b> " + r.Reaction, "vito");
                 call.SetFeedback("", WP4UI.AccentSage);
                 call.ClearChoices();
@@ -1082,7 +1101,107 @@ namespace HealthFiles.Day4
                     ? "Half of Medora listened. That's more than on Monday."
                     : "The rumour's still running. We'll be back at it on Monday. That's the job.";
             call.Show("Director Elena Ferretti  ·  Room 504, evening", "supervisor", opener + "\n\n" + FinalDayData.FerrettiClosing);
-            call.AddChoice("Walk out through the door  →", () => { call.Hide(); ShowClosed(); }, WP4UI.AccentSage, Color.white);
+            call.AddChoice("Pack up and go home  →", () => { call.Hide(); BeginLeaving(); }, WP4UI.AccentSage, Color.white);
+        }
+
+        // ------------------------------------------------------------------ 4.8  walk out, final report, closing film
+
+        /// <summary>Ferretti said goodbye: the player gets up and leaves through the office door, like every evening.</summary>
+        private void BeginLeaving()
+        {
+            SetStep(Step.Leaving);
+            strip.SetActive(false);
+            if (CameraViewpointController.Instance != null) CameraViewpointController.Instance.IsCameraLockedByModal = false;
+            OfficeWorldEnricher.Instance?.SetDoorBeaconActive(true);
+            Toast("Case Zero is done. Click the office door to go home.", 6f);
+        }
+
+        private bool leavingStarted;
+
+        /// <summary>Door click: walk out into the corridor, then the closing film. The film ends on the final report.</summary>
+        private void WalkOutAndShowFinalReport()
+        {
+            if (leavingStarted) return;
+            leavingStarted = true;
+            OfficeWorldEnricher.Instance?.SetDoorBeaconActive(false);
+            SoundManager.Instance?.Play("ui_click", 0.6f);
+            DayTransitionController dt = DayTransitionController.Instance;
+            if (dt != null) dt.PlayWalkOutThen(PlayClosingFilm);
+            else PlayClosingFilm();
+        }
+
+        /// <summary>Case Zero is over: same bookkeeping as the old Case Closed panel, without showing the office.</summary>
+        private void MarkCaseClosed()
+        {
+            SetStep(Step.Complete);
+            MissionManager mm = MissionManager.Instance;
+            if (mm != null) mm.SetState(MissionState.CaseClosed);
+            OnCaseZeroClosed?.Invoke();
+        }
+
+        /// <summary>The week's final report, shown as the last screen of the closing film.</summary>
+        private FinalOutroSequence.Report BuildFinalReport()
+        {
+            CampaignStateManager cs = CampaignStateManager.Instance;
+            PersonalizationManager pm = PersonalizationManager.Instance;
+            int evCount = EvidenceManager.Instance != null ? EvidenceManager.Instance.CollectedEvidence.Count : 0;
+            var r = new FinalOutroSequence.Report
+            {
+                endingTitle = Ending == 'A' ? "Medora Calms Down" : (Ending == 'B' ? "Medora Half-Listens" : "The Rumour Goes On"),
+                grade = dayGrade,
+                totalScore = totalScore,
+                rank = pm != null ? pm.GetInvestigatorRank(evCount) : "Digital Health Investigator",
+                evidence = evCount,
+                rumorPct = cs != null ? Mathf.Clamp(Mathf.RoundToInt(cs.RumorMeter), 0, 100) : 0,
+                published = inOvertime
+                    ? $"Published at {FormatClock(publishedAtMinutes)}  <color=#B3262B><b>after noon</b></color>"
+                    : $"Published at {FormatClock(publishedAtMinutes)}  <color=#1C7A52><b>before noon</b></color>",
+                boardScore = boardScore,
+                sortScore = sortScore,
+                vitoScore = vitoScore,
+                headline = endingHeadline != null ? endingHeadline.text.Trim('"', ' ') : "",
+                ferretti = Ending == 'A'
+                    ? "This morning we were a rumour mill. Tonight they're asking VitaPulse for names."
+                    : Ending == 'B' ? "Half of Medora listened. That's more than on Monday."
+                                    : "The rumour's still running. We'll be back at it on Monday. That's the job."
+            };
+            if (pm != null)
+            {
+                r.modeLabel = pm.GetAssignedModeLabel();
+                r.reliability = pm.reliabilityScore;
+                r.privacy = pm.privacyScore;
+                r.navigation = pm.navigationScore;
+                r.tip = $"Practise next: <b>{pm.GetWeakestDomain()}</b>  ·  {pm.GetAdaptiveHint(pm.GetWeakestDomain())}";
+            }
+            else
+            {
+                r.modeLabel = "Balanced Investigator";
+                r.tip = "Always check the source, the evidence and the context before you share.";
+            }
+            return r;
+        }
+
+        /// <summary>The closing film (the mirror of the opening). It ends on the final report with MAIN MENU and QUIT.</summary>
+        private void PlayClosingFilm()
+        {
+            MarkCaseClosed();
+            string marta = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.MartaReplyChoice : "";
+            bool martaOk = marta != "C" && marta != "A";
+            var messages = new List<FinalOutroSequence.Message>
+            {
+                new FinalOutroSequence.Message { sender = "Alex Moretti", good = alexGood,
+                    text = alexGood ? "Read your report. Fair. Now I want the names of those partners." : "Read your report. Still not buying it." },
+                new FinalOutroSequence.Message { sender = "Sofia Romano", good = sofiaGood,
+                    text = sofiaGood ? "Posted your report. 12 likes, all real people!" : "Shared your report! Will read it later, promise :)" },
+                new FinalOutroSequence.Message { sender = "Daniel Conti", good = Outcome("daniel"),
+                    text = Outcome("daniel") ? "Directory, address, padlock. I check all three now." : "Those portals still confuse me. Can you help again?" },
+                new FinalOutroSequence.Message { sender = "Luca Ferri", good = Outcome("luca"),
+                    text = Outcome("luca") ? "Booked my GP. Deleted the Premium plan." : "My sleep score went up again... should I pay for Premium?" },
+                new FinalOutroSequence.Message { sender = "Marta Bianchi", good = martaOk,
+                    text = martaOk ? "I told the family: check before you forward!" : (marta == "C" ? "(No message. Marta stopped writing on Thursday.)" : "The family chat still believes it.") }
+            };
+            FinalOutroSequence.Play(Ending, messages, "Go home, Investigator. And don't believe anything yet. Case One, Monday 9:00.",
+                BuildFinalReport(), MainMenuOverlay.ReturnToTitle, QuitGame);
         }
 
         private void ShowClosed()
@@ -1343,6 +1462,7 @@ namespace HealthFiles.Day4
                 case Step.Publish: return string.Format(tag, 5) + "Office Computer → PUBLISH before noon";
                 case Step.Ending: return string.Format(tag, 6) + "Medora Live is on air";
                 case Step.Epilogue: return string.Format(tag, 6) + (pendingCall != null ? "Evening: answer the Desk Phone" : "Evening in Room 504");
+                case Step.Leaving: return string.Format(tag, 6) + "Case Zero is done: go home through the office door";
                 default: return null;
             }
         }
@@ -2142,7 +2262,8 @@ namespace HealthFiles.Day4
             credRt.anchorMin = new Vector2(0f, 0f); credRt.anchorMax = new Vector2(0.66f, 0f); credRt.pivot = new Vector2(0f, 0f);
             credRt.sizeDelta = new Vector2(0f, 56f); credRt.anchoredPosition = new Vector2(26f, 16f);
 
-            Button stayBtn = WP4UI.MakeButton(window, "Stay in the office", new Color(0.937f, 0.906f, 0.847f, 1f), inkDark, () => closedPanel.SetActive(false), 42f, 14);
+            // Back to the title screen (new game or Choose a Day). "Stay in the office" left the player stuck with nothing to do.
+            Button stayBtn = WP4UI.MakeButton(window, "Main menu", new Color(0.937f, 0.906f, 0.847f, 1f), inkDark, MainMenuOverlay.ReturnToTitle, 42f, 14);
             RectTransform stBtnRt = stayBtn.GetComponent<RectTransform>();
             stBtnRt.anchorMin = stBtnRt.anchorMax = new Vector2(1f, 0f); stBtnRt.pivot = new Vector2(1f, 0f);
             stBtnRt.sizeDelta = new Vector2(174f, 42f); stBtnRt.anchoredPosition = new Vector2(-206f, 22f);

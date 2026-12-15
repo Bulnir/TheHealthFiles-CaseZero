@@ -19,6 +19,11 @@ namespace HealthFiles.WP4
         private GameObject portraitFrame;
         public const string PhoneHeader = "●  LIVE CALL  ·  LINE 2";
         public const string DeskHeader = "●  AT YOUR DESK  ·  ROOM 504";
+        public const string VitoHeader = "●  VITAPULSE APP  ·  ON YOUR PC";
+
+        /// <summary>Vito (VitaPulse's chatbot) always talks from the PC: this host puts the window on the HealthOS desktop.</summary>
+        private PcScreenHost pcHost;
+        private string headerBeforeVito;
 
         private Image livePillImage;
         private Text headerText;
@@ -51,6 +56,9 @@ namespace HealthFiles.WP4
             SofiaCallPanel panel = dim.gameObject.AddComponent<SofiaCallPanel>();
             panel.Build(dim);
             dim.gameObject.SetActive(false);
+            // Off for calls and desk talks; Show() switches it on only while Vito is speaking.
+            panel.pcHost = PcScreenHost.Attach(dim.gameObject, "VitaPulse  —  Vito, sponsored assistant", "chat", false);
+            if (panel.pcHost != null) panel.pcHost.enabled = false;
             return panel;
         }
 
@@ -242,6 +250,7 @@ namespace HealthFiles.WP4
         /// <summary>Opens the call and types the line. portraitKey loads Resources/Portraits/{key}.png.</summary>
         public void Show(string speaker, string portraitKey, string body)
         {
+            SetVitoOnPc(IsVito(speaker, portraitKey));
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
             speakerText.text = speaker;
@@ -358,6 +367,33 @@ namespace HealthFiles.WP4
             UpdateChoicesHeight();
         }
 
+        /// <summary>True when the speaker is Vito, VitaPulse's chatbot.</summary>
+        private static bool IsVito(string speaker, string portraitKey)
+        {
+            if (!string.IsNullOrEmpty(portraitKey) && portraitKey.EndsWith("vito", StringComparison.OrdinalIgnoreCase)) return true;
+            return !string.IsNullOrEmpty(speaker) && speaker.TrimStart().StartsWith("Vito", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Vito never calls or walks in: he is an app. While he speaks, the window opens on the PC (HealthOS desktop,
+        /// zoom on the monitor). When a person speaks again, the window goes back to a normal call / desk talk.
+        /// </summary>
+        private void SetVitoOnPc(bool vito)
+        {
+            if (pcHost != null && pcHost.enabled != vito) pcHost.enabled = vito; // OnEnable/OnDisable open/close the PC
+            if (headerText == null) return;
+            if (vito)
+            {
+                if (headerBeforeVito == null) headerBeforeVito = headerText.text;
+                if (headerText.text == PhoneHeader || headerText.text == DeskHeader) SetHeader(VitoHeader);
+            }
+            else if (headerBeforeVito != null)
+            {
+                if (headerText.text == VitoHeader) SetHeader(headerBeforeVito);
+                headerBeforeVito = null;
+            }
+        }
+
         public void Hide()
         {
             if (typing != null) StopCoroutine(typing);
@@ -366,6 +402,7 @@ namespace HealthFiles.WP4
             SoundManager.Instance?.StopVoice();
             ShowPatience(false);
             gameObject.SetActive(false);
+            SetVitoOnPc(false);
         }
 
         private void CompleteTyping()

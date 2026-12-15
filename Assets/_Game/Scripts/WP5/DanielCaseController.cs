@@ -68,6 +68,7 @@ namespace HealthFiles.WP5
         private GameObject boardPanel;
         private RectTransform boardListStack;
         private bool rumorCrisis;
+        private bool crisisCallPending;
         private int vitoRound;
         private int teachIndex;
         private GameObject rulesPanel;
@@ -486,7 +487,6 @@ namespace HealthFiles.WP5
                 return;
             }
 
-            WP4Audio.Play("objection_sting", 0.9f);
             Shift.AddRumor(-6f);
             PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
             if (vitoRound == 0)
@@ -744,10 +744,29 @@ namespace HealthFiles.WP5
 
         private void CheckRumorCrisis()
         {
-            if (rumorCrisis || !Shift.IsRunning || Shift.Rumor < 99.5f || call.IsOpen) return;
+            // Ferretti's call waits until the current conversation is over.
+            if (crisisCallPending && !call.IsOpen)
+            {
+                crisisCallPending = false;
+                ShowRumorCrisisCall();
+                return;
+            }
+            if (rumorCrisis) return;
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            float rumor = Mathf.Max(Shift.Rumor, campaign != null && campaign.IsRumorMeterEnabled ? campaign.RumorMeter : 0f);
+            if (rumor < 99.5f) return;
             rumorCrisis = true;
-            Shift.AddRumor(-15f); // back to 85%, once
+            crisisCallPending = true;
+            Shift.AddRumor(-15f); // back to about 85%, once
             WP4Audio.Play("wrong_buzz", 1f);
+            RumorCrisisBanner.Show(canvas.transform,
+                "#VitaPulse is trending NATIONWIDE",
+                "The fake \"hospital approval\" screenshot passes 400,000 shares  ·  Rome papers call the MDHA");
+            Toast("Rumor Meter 100%: the story went national. Daniel's day can no longer end well.");
+        }
+
+        private void ShowRumorCrisisCall()
+        {
             call.SetHeader("URGENT CALL  ·  Director's line");
             call.Show("Director Ferretti", "supervisor",
                 "#VitaPulse is trending NATIONWIDE. The Rome papers are calling me. Forty thousand shares became four hundred thousand.\n\n" +

@@ -114,6 +114,12 @@ namespace HealthFiles
             }
         }
 
+        /// <summary>
+        /// A day chosen from the menu while a game was running. The office scene is reloaded so every day starts
+        /// from a clean state; after the reload the new menu starts that day by itself. -1 = nothing pending.
+        /// </summary>
+        private static int pendingStartDay = -1;
+
         private void Start()
         {
             isMenuActive = true;
@@ -122,6 +128,45 @@ namespace HealthFiles
             {
                 CameraViewpointController.Instance.IsCameraLockedByModal = true;
             }
+            if (pendingStartDay >= 0)
+            {
+                int day = pendingStartDay;
+                pendingStartDay = -1;
+                if (menuCanvasObj != null) menuCanvasObj.SetActive(false);
+                StartCoroutine(StartPendingDayRoutine(day));
+            }
+        }
+
+        /// <summary>Waits until the day controllers (WP4, WP5, Day 4) have been created by the reload, then starts the day.</summary>
+        private System.Collections.IEnumerator StartPendingDayRoutine(int day)
+        {
+            yield return new WaitForSecondsRealtime(0.6f);
+            StartAtDay(day);
+        }
+
+        /// <summary>From the end of the game (Case Closed file): reload the office scene and show the title screen.</summary>
+        public static void ReturnToTitle()
+        {
+            SoundManager.Instance?.Play("ui_click", 0.7f);
+            pendingStartDay = -1;
+            if (DayEndReportScreen.Instance != null) Destroy(DayEndReportScreen.Instance.gameObject);
+            CampaignStateManager.Instance?.ClearClockPauses();
+            Time.timeScale = 1f;
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(scene.name);
+        }
+
+        /// <summary>Choosing a day while a game is running: reload the office scene and start that day after the reload.</summary>
+        private void RestartAtDay(int day)
+        {
+            SoundManager.Instance?.Play("ui_click", 0.7f);
+            pendingStartDay = Mathf.Clamp(day, 0, 4);
+            // The Day End report lives outside the scene (DontDestroyOnLoad): close it so it does not stay on screen.
+            if (DayEndReportScreen.Instance != null) Destroy(DayEndReportScreen.Instance.gameObject);
+            CampaignStateManager.Instance?.ClearClockPauses();
+            Time.timeScale = 1f;
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(scene.name);
         }
 
         private Text startBtnLabel;
@@ -565,8 +610,8 @@ namespace HealthFiles
             lay.childControlHeight = false; lay.childForceExpandHeight = false;
 
             CreateLabel(col.transform, "DaysNote",
-                "Start the week from any day. Earlier days count as played well: you get their evidence.",
-                bodyFont, 12, InkMuted, FontStyle.Italic, 36f);
+                "Start the week from any day. Earlier days count as played well: you get their evidence. During a game, this leaves the current day.",
+                bodyFont, 12, InkMuted, FontStyle.Italic, 50f);
 
             string[] days =
             {
@@ -589,7 +634,13 @@ namespace HealthFiles
         /// <summary>Title screen → straight into one day of the week (no opening film, no Day 0 for later days).</summary>
         public void StartAtDay(int day)
         {
-            if (!isMenuActive || openedFromGame) return;
+            if (!isMenuActive) return;
+            if (openedFromGame)
+            {
+                // From the in-game menu: the current day is left and the chosen day starts fresh.
+                RestartAtDay(day);
+                return;
+            }
             if (daysCardObj != null) daysCardObj.SetActive(false);
             if (day <= 0)
             {

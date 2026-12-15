@@ -31,6 +31,29 @@ namespace HealthFiles
         private Text badgeText;
         private Text titleText;
         private Text subText;
+        private Text descText;
+
+        /// <summary>
+        /// One format for every arrival screen: the big title is the person of the day (or the day itself),
+        /// the small line under it says what the day is about.
+        /// </summary>
+        private static readonly string[] DayTitles =
+        {
+            "Your First Day",
+            "Alex Moretti",
+            "Sofia Romano",
+            "Daniel Conti",
+            "Final Day Decision"
+        };
+
+        private static readonly string[] DayDescriptions =
+        {
+            "Orientation: the desk, the manual and your first checks",
+            "The hidden letter: is VitaPulse really selling your data?",
+            "The viral reel: two million views, and nobody asks who paid",
+            "The false portal: a hospital approval that nobody gave",
+            "The Case Zero report: what we can prove, live at noon"
+        };
         private Text timeText;
         private Button startBtn;
         private bool started;
@@ -55,7 +78,8 @@ namespace HealthFiles
             if (tex != null) fitter.aspectRatio = (float)tex.width / Mathf.Max(1, tex.height);
 
             badgeText.text = $"DAY {day}  ·  {(string.IsNullOrEmpty(dayName) ? WeekDays[d] : dayName).ToUpperInvariant()}";
-            titleText.text = TitleFromHeadline(headline, day);
+            titleText.text = DayTitles[d];
+            descText.text = DayDescriptions[d];
             subText.text = "Medora Health Authority  ·  Room 504";
             timeText.text = $"{WeekDays[d]}  ·  08:50  ·  {Weather[d]}";
 
@@ -198,11 +222,16 @@ namespace HealthFiles
 
             // Text block (bottom-left)
             badgeText = MakeText(content, ui, 18, FontStyle.Bold, Gold, TextAnchor.LowerLeft);
-            Place(badgeText.rectTransform, new Vector2(0f, 0f), new Vector2(0.6f, 0f), new Vector2(120f, 330f), new Vector2(0f, 360f));
+            Place(badgeText.rectTransform, new Vector2(0f, 0f), new Vector2(0.6f, 0f), new Vector2(120f, 372f), new Vector2(0f, 402f));
             titleText = MakeText(content, heading, 72, FontStyle.Bold, Cream, TextAnchor.LowerLeft);
-            Place(titleText.rectTransform, new Vector2(0f, 0f), new Vector2(0.7f, 0f), new Vector2(116f, 236f), new Vector2(0f, 330f));
+            Place(titleText.rectTransform, new Vector2(0f, 0f), new Vector2(0.7f, 0f), new Vector2(116f, 278f), new Vector2(0f, 372f));
             Shadow ts = titleText.gameObject.AddComponent<Shadow>();
             ts.effectColor = new Color(0f, 0f, 0f, 0.6f); ts.effectDistance = new Vector2(2f, -3f);
+            // Small line under the name: what the day is about (same format every day)
+            descText = MakeText(content, heading, 24, FontStyle.Italic, Gold, TextAnchor.UpperLeft);
+            Place(descText.rectTransform, new Vector2(0f, 0f), new Vector2(0.7f, 0f), new Vector2(120f, 236f), new Vector2(0f, 272f));
+            Shadow dsh = descText.gameObject.AddComponent<Shadow>();
+            dsh.effectColor = new Color(0f, 0f, 0f, 0.6f); dsh.effectDistance = new Vector2(1f, -2f);
             subText = MakeText(content, ui, 20, FontStyle.Normal, new Color(0.90f, 0.88f, 0.84f, 1f), TextAnchor.UpperLeft);
             Place(subText.rectTransform, new Vector2(0f, 0f), new Vector2(0.6f, 0f), new Vector2(120f, 196f), new Vector2(0f, 228f));
 
