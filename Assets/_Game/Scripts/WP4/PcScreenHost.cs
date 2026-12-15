@@ -25,14 +25,26 @@ namespace HealthFiles.WP4
         private Image dimImage;
         private Color dimColor;
         private bool counted;
+        private bool maximize = true;
+        private Text titleLabel;
 
         /// <summary>Adds the HealthOS frame to an app root that has a centred child called "Window".</summary>
-        public static void Attach(GameObject root, string title, string iconAppId)
+        /// <param name="maximize">true: the app fills the HealthOS desktop (browser pages). false: the app keeps its
+        /// own size and sits in the middle of the desktop as a small app window (Vito, VitaPulse settings).</param>
+        public static PcScreenHost Attach(GameObject root, string title, string iconAppId, bool maximize = true)
         {
-            if (root == null) return;
+            if (root == null) return null;
             PcScreenHost host = root.GetComponent<PcScreenHost>();
             if (host == null) host = root.AddComponent<PcScreenHost>();
+            host.maximize = maximize;
             host.Build(title, iconAppId);
+            return host;
+        }
+
+        /// <summary>Changes the text in the HealthOS title bar.</summary>
+        public void SetTitle(string title)
+        {
+            if (titleLabel != null) titleLabel.text = "<b>" + title + "</b>";
         }
 
         private void Build(string title, string iconAppId)
@@ -69,6 +81,7 @@ namespace HealthFiles.WP4
             }
 
             Text label = WP4UI.MakeText(bar, "<b>" + title + "</b>", 16, Case01Palette.TextLight, TextAnchor.MiddleLeft);
+            titleLabel = label;
             RectTransform lrt = label.rectTransform;
             lrt.anchorMin = Vector2.zero;
             lrt.anchorMax = Vector2.one;
@@ -84,7 +97,19 @@ namespace HealthFiles.WP4
             chrome.gameObject.SetActive(onDesktop);
             chrome.localScale = Vector3.one;
             window.localScale = Vector3.one;
-            if (onDesktop)
+            if (onDesktop && !maximize)
+            {
+                // A small app window in the middle of the HealthOS desktop, above the taskbar.
+                // LateUpdate keeps the frame around the app when the app changes its own height.
+                chrome.anchorMin = chrome.anchorMax = new Vector2(0.5f, 0.5f);
+                chrome.pivot = new Vector2(0.5f, 0.5f);
+                window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
+                window.pivot = new Vector2(0.5f, 0.5f);
+                window.sizeDelta = new Vector2(baseSize.x, window.sizeDelta.y);
+                window.anchoredPosition = new Vector2(baseOffset.x, baseOffset.y + TaskbarHeight * 0.5f - TitleBarHeight * 0.5f);
+                FitChromeToWindow();
+            }
+            else if (onDesktop)
             {
                 // Fullscreen maximized window inside HealthOS, sitting cleanly above the bottom taskbar (just like Day 1).
                 chrome.anchorMin = Vector2.zero;
@@ -108,6 +133,18 @@ namespace HealthFiles.WP4
             }
         }
 
+        private void LateUpdate()
+        {
+            if (!maximize && chrome != null && chrome.gameObject.activeSelf) FitChromeToWindow();
+        }
+
+        private void FitChromeToWindow()
+        {
+            Vector2 size = window.rect.size;
+            chrome.sizeDelta = new Vector2(size.x + FramePad * 2f, size.y + TitleBarHeight + FramePad * 2f);
+            chrome.anchoredPosition = window.anchoredPosition + new Vector2(0f, TitleBarHeight * 0.5f);
+        }
+
         private void OnEnable()
         {
             Case01DesktopOS os = Case01DesktopOS.Instance;
@@ -123,6 +160,10 @@ namespace HealthFiles.WP4
 
         private void OnDisable()
         {
+            // Back to the normal overlay layout: a panel that is only sometimes on the PC (the shared call window,
+            // which shows Vito on the PC but people on calls) must not keep the HealthOS frame.
+            Layout(false);
+            if (dimImage != null) dimImage.color = dimColor;
             if (!counted) return;
             counted = false;
             Case01DesktopOS.ExternalAppCount = Mathf.Max(0, Case01DesktopOS.ExternalAppCount - 1);

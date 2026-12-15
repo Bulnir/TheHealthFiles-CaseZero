@@ -155,6 +155,7 @@ namespace HealthFiles.WP4
         private bool permissionsSlowCounted;
         private int leakedDataPoints;
                 private bool rumorCrisis;       // the Rumor Meter hit 100% once: #VitaPulse went national
+        private bool crisisCallPending; // Ferretti's crisis call waits for the open conversation to end
 
         // ------------------------------------------------------------------ setup
 
@@ -210,6 +211,8 @@ namespace HealthFiles.WP4
             // The PC apps open as windows on the HealthOS desktop, like Day 1's browser.
             PcScreenHost.Attach(social.gameObject, "HealthWire Browser  —  healthgram.app/@giulia.glows", "browser");
             PcScreenHost.Attach(sorter.gameObject, "HealthWire Browser  —  healthgram.app  ·  comment review", "browser");
+            // Vito's permission pleas are on VitaPulse's web account page, on your PC (not on Sofia's phone).
+            PcScreenHost.Attach(permissions.gameObject, "HealthWire Browser  —  vitapulse.app  ·  Sofia's account", "browser", false);
             BuildArchivePanel();
             BuildRulesPanel();
             BuildLinkPanel();
@@ -895,7 +898,9 @@ namespace HealthFiles.WP4
         private float PatienceDrainPerSecond()
         {
             int rel = PersonalizationManager.Instance != null ? PersonalizationManager.Instance.reliabilityScore : 55;
-            return rel < 45 ? 0.012f : (rel >= 70 ? 0.020f : 0.016f); // full bar: ~83 s / 62 s / 50 s
+            float drain = rel < 45 ? 0.012f : (rel >= 70 ? 0.020f : 0.016f); // full bar: ~83 s / 62 s / 50 s
+            // After the rumor went national Sofia's friends keep sharing the reel: she is far less patient.
+            return rumorCrisis ? drain * 1.5f : drain;
         }
 
         private void StartInterrogationCall()
@@ -963,8 +968,7 @@ namespace HealthFiles.WP4
                 return;
             }
 
-            WP4Audio.Play("objection_sting", 0.9f);
-            ShowSplash("OBJECTION!");
+            ShowSplash("OBJECTION!"); // the shared HUD stamp plays the sting
             if (round == 0)
             {
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 10);
@@ -1018,7 +1022,7 @@ namespace HealthFiles.WP4
                 if (!call.IsOpen || CurrentStep != Step.Interrogation) return;
                 round = 1;
                 call.Show(VitoName, "Avatars/vito",
-                    "Hiii! Vito here, popping up on Sofia's phone! Some of those accounts are just shy! :)\n" +
+                    "Hiii! Vito here, popping up on your computer! Some of those accounts are just shy! :)\n" +
                     "And Giulia? 100% organic. She has NEVER done a paid post in her life. She's just sharing her story!");
                 call.ShowPatience(false); // Vito's round: Sofia's patience waits
                 call.SetFeedback("INTERROGATION  ·  ROUND 2/3  ·  VitaPulse's chatbot has joined in. OBJECTION?", WP4UI.AccentOchre);
@@ -1080,7 +1084,7 @@ namespace HealthFiles.WP4
                     "The app asked for my contacts, location and health data. I just clicked Allow All."), Npc);
                 call.SetFeedback("Sofia gave VitaPulse every permission it asked for, and her data is leaking right now. Fix it (Rule #8)!",
                                  WP4UI.AccentOchre);
-                call.AddChoice("Open Sofia's VitaPulse permissions", () =>
+                call.AddChoice("Open Sofia's VitaPulse account on your PC", () =>
                 {
                     call.Hide();
                     SetStep(Step.FixPermissions);
@@ -1134,7 +1138,7 @@ namespace HealthFiles.WP4
         private void OnPermissionMistake()
         {
             PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 6);
-            Shift.RegisterMistake("Wrong permissions saved on Sofia's phone.", 5f);
+            Shift.RegisterMistake("Wrong permissions saved on Sofia's VitaPulse account.", 5f);
         }
 
         private void OnPermissionsSolved()
@@ -1309,15 +1313,42 @@ namespace HealthFiles.WP4
         /// </summary>
         private void CheckRumorCrisis()
         {
-            if (rumorCrisis || !Shift.IsRunning || Shift.Rumor < 99.5f || call.IsOpen) return;
+            if (CurrentStep == Step.NotStarted || CurrentStep == Step.Complete) return;
+
+            // Ferretti's call waits until the current conversation is over (it never cuts a talk in half).
+            if (crisisCallPending && !call.IsOpen)
+            {
+                crisisCallPending = false;
+                ShowRumorCrisisCall();
+                return;
+            }
+            if (rumorCrisis) return;
+
+            // The shared week meter is the one on screen: mistakes in a call, the overtime and the HUD all move it.
+            CampaignStateManager campaign = CampaignStateManager.Instance;
+            float rumor = Mathf.Max(Shift.Rumor, campaign != null && campaign.IsRumorMeterEnabled ? campaign.RumorMeter : 0f);
+            if (rumor < 99.5f) return;
+
             rumorCrisis = true;
-            Shift.AddRumor(-15f);
+            crisisCallPending = true;
+            Shift.AddRumor(-15f); // back to about 85%, once
             WP4Audio.Play("wrong_buzz", 1f);
+            // What changes from now on: the reel explodes, Sofia gets more nervous (patience drains faster)
+            // and the day's grade cannot be better than C.
+            social.BoostViews(3800000, 9000f);
+            RumorCrisisBanner.Show(canvas.transform,
+                "#VitaPulse is trending NATIONWIDE",
+                "Giulia's reel passes 5 million views  ·  Rome papers call the MDHA  ·  Sofia's friends are sharing it too");
+            Toast("Rumor Meter 100%: the story went national. Sofia is under pressure and the day can no longer end well.");
+        }
+
+        private void ShowRumorCrisisCall()
+        {
             call.SetHeader("URGENT CALL  ·  Director's line");
             call.Show("Director Ferretti", "supervisor",
                 "#VitaPulse is trending NATIONWIDE. Giulia's reel just passed five million views and the Rome papers are calling me.\n\n" +
                 "I bought you some time with the press, once. Every mistake from now on lands on the front page. Fix it today.");
-            call.SetFeedback("Rumor Meter 100%: the story went national. Sofia's day can no longer end well.",
+            call.SetFeedback("Rumor Meter 100%: the story went national. Sofia's day can no longer end well (grade C at best).",
                              new Color(0.72f, 0.13f, 0.16f, 1f));
             call.AddChoice("Understood", () =>
             {
@@ -1329,6 +1360,7 @@ namespace HealthFiles.WP4
         private void ShowSummary()
         {
             string grade = Shift.ComputeGrade();
+            if (rumorCrisis) grade = "C"; // the story went national today
             CampaignStateManager campaign = CampaignStateManager.Instance;
             if (campaign != null)
             {
@@ -1528,7 +1560,7 @@ namespace HealthFiles.WP4
                 case Step.ArchiveDrawer:    return "CASE 02 (SOFIA): Ferretti remembers Giulia's name. Answer the phone, then open Drawer B-03.";
                 case Step.Cafe:             return "CASE 02 (SOFIA): Lunch at Caffè Aurora. Help Luca with his search.";
                 case Step.Interrogation:    return "CASE 02 (SOFIA): Sofia is back. 3 rounds (Sofia, Vito, Sofia) before her patience runs out!";
-                case Step.FixPermissions:   return "CASE 02 (SOFIA): Fix the VitaPulse permissions on Sofia's phone. Her data is leaking!";
+                case Step.FixPermissions:   return "CASE 02 (SOFIA): Fix the permissions on Sofia's VitaPulse account (on your PC). Her data is leaking!";
                 case Step.LinkToAlex:       return "CASE 02 (SOFIA): Connect Sofia's \"Allow All\" to Alex's case.";
                 case Step.SecondLook:       return "CASE 02 (SOFIA): Answer Sofia, then watch the viral video again. Look at every frame.";
                 case Step.Complete:         return "CASE 02 CLOSED. Daniel Conti is next.";
@@ -1562,6 +1594,7 @@ namespace HealthFiles.WP4
                 CaseZeroHUD.Instance.TriggerObjectionSplash(text);
                 return;
             }
+            WP4Audio.Play("objection_sting", 0.9f);
             splash.GetComponentInChildren<Text>().text = text;
             splash.SetActive(true);
             splash.transform.SetAsLastSibling();

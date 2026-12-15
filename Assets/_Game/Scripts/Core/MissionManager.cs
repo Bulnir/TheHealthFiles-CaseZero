@@ -604,8 +604,7 @@ namespace HealthFiles
                 {
                     if (presentedEvidenceId == "blog_unverified")
                     {
-                        SoundManager.Instance?.Play("objection_sting", 0.9f);
-                        OnObjectionSplash?.Invoke("OBJECTION!");
+                        OnObjectionSplash?.Invoke("OBJECTION!"); // the HUD stamp also plays the sting
                         PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 20);
                         string conceded = DialogueManager.Instance.GetLine("alex", "correct_answer", randomize: true, evidenceId: "blog_unverified");
 
@@ -644,8 +643,7 @@ namespace HealthFiles
                 {
                     if (presentedEvidenceId == "affiliate_link")
                     {
-                        SoundManager.Instance?.Play("objection_sting", 0.9f);
-                        OnObjectionSplash?.Invoke("OBJECTION!");
+                        OnObjectionSplash?.Invoke("OBJECTION!"); // the HUD stamp also plays the sting
                         PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 12);
                         string reaction = DialogueManager.Instance.GetLine("alex", "reaction_correct", randomize: true, evidenceId: "affiliate_link");
                         string clue = DialogueManager.Instance.GetLine("alex", "clue", randomize: true, evidenceId: "policy_42");

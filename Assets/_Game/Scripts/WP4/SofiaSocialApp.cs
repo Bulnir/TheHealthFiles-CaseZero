@@ -89,6 +89,7 @@ namespace HealthFiles.WP4
         private static readonly Vector2 LogoAnchorMin = new Vector2(0.745f, 0.862f);
         private static readonly Vector2 LogoAnchorMax = new Vector2(0.980f, 0.966f);
         private VideoPlayer videoPlayer;
+        private bool scrubPending;   // jumped on the progress bar while paused: pause again on the next frame
         private RenderTexture videoTexture;
         private RawImage videoImage;
         private bool usingVideo;
@@ -585,7 +586,16 @@ namespace HealthFiles.WP4
 
         private void OnVideoFrameReady(VideoPlayer vp, long frameIndex)
         {
-            if (!posterPending || vp != videoPlayer) return;
+            if (vp != videoPlayer) return;
+            if (scrubPending)
+            {
+                // A jump on the bar while paused: show that frame, then stay paused there.
+                scrubPending = false;
+                vp.sendFrameReadyEvents = false;
+                if (!reelPlaying) vp.Pause();
+                return;
+            }
+            if (!posterPending) return;
             posterPending = false;
             vp.sendFrameReadyEvents = false;
             if (!reelPlaying)
@@ -604,6 +614,78 @@ namespace HealthFiles.WP4
             if (reelProgress != null) reelProgress.anchorMax = new Vector2(0f, 1f);
             if (reelPlayOverlay != null) reelPlayOverlay.SetActive(true);
             if (reelLogo != null) reelLogo.SetActive(false);
+        }
+
+        private Text reelTimeText;
+
+        /// <summary>Length of the reel in seconds (video clip or caption reel).</summary>
+        private float ReelLength()
+        {
+            if (usingVideo) return videoPlayer != null && videoPlayer.length > 0.1 ? (float)videoPlayer.length : 18f;
+            return ReelStepSeconds * ReelCaptions.Length;
+        }
+
+        /// <summary>Current position of the reel in seconds.</summary>
+        private float ReelPosition()
+        {
+            if (usingVideo) return videoPlayer != null ? (float)videoPlayer.time : 0f;
+            return reelTime;
+        }
+
+        /// <summary>Back or forward by a few seconds (the ◀◀ / ▶▶ buttons under the video).</summary>
+        private void SeekRelative(float seconds)
+        {
+            WP4Audio.Play("ui_click", 0.4f);
+            float length = Mathf.Max(0.1f, ReelLength());
+            SeekReel(Mathf.Clamp01((ReelPosition() + seconds) / length));
+        }
+
+        private void TogglePlayPause()
+        {
+            if (reelPlaying) PauseReel();
+            else StartReel();
+        }
+
+        private static string FormatTime(float seconds)
+        {
+            int s = Mathf.Max(0, Mathf.FloorToInt(seconds));
+            return $"{s / 60}:{s % 60:00}";
+        }
+
+        private void LateUpdate()
+        {
+            if (reelTimeText != null && reelTimeText.gameObject.activeInHierarchy)
+                reelTimeText.text = $"{FormatTime(ReelPosition())} / {FormatTime(ReelLength())}";
+        }
+
+        /// <summary>
+        /// Jumps to a point of the reel (0 = start, 1 = end) from the progress bar. Works while playing or paused,
+        /// so a missed moment (like the hospital badge) can be found again without waiting for the end.
+        /// </summary>
+        private void SeekReel(float t01)
+        {
+            t01 = Mathf.Clamp01(t01);
+            if (usingVideo)
+            {
+                if (videoPlayer == null || !videoPlayer.isPrepared) return;
+                double length = videoPlayer.length > 0.1 ? videoPlayer.length : 18.0;
+                posterPending = false;
+                videoPlayer.time = Mathf.Min((float)(t01 * length), (float)length - 0.1f);
+                if (!reelPlaying)
+                {
+                    // A paused VideoPlayer does not redraw after a jump: play one frame, then pause on it.
+                    scrubPending = true;
+                    videoPlayer.sendFrameReadyEvents = true;
+                    videoPlayer.Play();
+                }
+            }
+            else if (reelCaption != null)
+            {
+                float total = ReelStepSeconds * ReelCaptions.Length;
+                reelTime = Mathf.Min(t01 * total, total - 0.01f);
+                SetReelFrame(Mathf.Min((int)(reelTime / ReelStepSeconds), ReelCaptions.Length - 1));
+            }
+            if (reelProgress != null) reelProgress.anchorMax = new Vector2(t01, 1f);
         }
 
         private void UpdateVideoReel()
@@ -682,7 +764,7 @@ namespace HealthFiles.WP4
             }
 
             RectTransform track = WP4UI.MakePanel(frame, "ProgressTrack", new Color(1f, 1f, 1f, 0.25f), false);
-            WP4UI.BottomBand(track, 6f, 10f);
+            WP4UI.BottomBand(track, 8f, 10f);
             track.offsetMin = new Vector2(14f, track.offsetMin.y);
             track.offsetMax = new Vector2(-14f, track.offsetMax.y);
             reelProgress = WP4UI.MakePanel(track, "ProgressFill", Color.white, false);
@@ -690,6 +772,21 @@ namespace HealthFiles.WP4
             reelProgress.anchorMax = new Vector2(0f, 1f);
             reelProgress.offsetMin = Vector2.zero;
             reelProgress.offsetMax = Vector2.zero;
+
+            // Knob at the end of the progress line, so the bar reads as something you can drag.
+            RectTransform knob = WP4UI.MakePanel(reelProgress, "ScrubKnob", Color.white, false);
+            knob.anchorMin = knob.anchorMax = new Vector2(1f, 0.5f);
+            knob.pivot = new Vector2(0.5f, 0.5f);
+            knob.sizeDelta = new Vector2(14f, 14f);
+            knob.anchoredPosition = Vector2.zero;
+
+            // Click or drag along the bar to go back or forward in the video (a taller, invisible hit area over it).
+            RectTransform hit = WP4UI.MakePanel(frame, "ScrubHitArea", new Color(1f, 1f, 1f, 0f), true);
+            WP4UI.BottomBand(hit, 28f, 0f);
+            hit.offsetMin = new Vector2(14f, hit.offsetMin.y);
+            hit.offsetMax = new Vector2(-14f, hit.offsetMax.y);
+            ReelScrubBar scrub = hit.gameObject.AddComponent<ReelScrubBar>();
+            scrub.OnScrub = SeekReel;
 
             if (usingVideo)
             {
@@ -758,6 +855,14 @@ namespace HealthFiles.WP4
                 reelLogo = logo.gameObject;
                 reelLogo.SetActive(false);
             }
+
+            // Player controls under the video: back 5 s, play/pause, forward 5 s, and the time.
+            // (The progress bar on the video can also be clicked or dragged.)
+            RectTransform controls = AddRow(scrollContent, 34f);
+            WP4UI.MakeButton(controls, "◀◀  5 s", WP4UI.PaperCard, WP4UI.SocialInk, () => SeekRelative(-5f), 34f);
+            WP4UI.MakeButton(controls, "►  /  ❚❚", SocialPlum, Color.white, TogglePlayPause, 34f);
+            WP4UI.MakeButton(controls, "5 s  ▶▶", WP4UI.PaperCard, WP4UI.SocialInk, () => SeekRelative(5f), 34f);
+            reelTimeText = WP4UI.MakeText(controls, "0:00 / 0:00", 13, WP4UI.SocialMuted, TextAnchor.MiddleCenter);
 
             AddText(scrollContent, $"<b>{VideoTitle}</b>", 19, WP4UI.SocialInk, 26f);
             AddText(scrollContent, $"{Handle}  ·  1.8M followers  ·  posted today", 13, WP4UI.SocialMuted, 18f);

@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace HealthFiles.WP4
 {
     /// <summary>
-    /// WP4: the privacy permission puzzle, styled like the settings screen of Sofia's phone.
+    /// WP4: the privacy permission puzzle: Sofia's VitaPulse account settings, opened on the investigator's PC.
     ///
     /// Story: Sofia pressed "Allow All". VitaPulse's stated feature is a personal health diary that uses
     /// manually entered or user-selected health records. The player keeps only what that feature needs
@@ -106,13 +106,14 @@ namespace HealthFiles.WP4
                 Needed = false
             });
 
-            // Phone body
-            RectTransform phone = WP4UI.MakePanel(root, "Phone", WP4UI.PhoneBg);
-            WP4UI.Center(phone, new Vector2(470f, 660f));
+            // VitaPulse's web account settings, opened on your PC (Sofia sits next to you). Named "Window" so
+            // PcScreenHost can put it on the HealthOS desktop.
+            RectTransform phone = WP4UI.MakePanel(root, "Window", WP4UI.PhoneBg);
+            WP4UI.Center(phone, new Vector2(640f, 600f)); // fits the HealthOS desktop above the taskbar
 
             RectTransform header = WP4UI.MakeEmpty(phone, "Header");
             WP4UI.TopBand(header, 76f);
-            Text title = WP4UI.MakeText(header, "<b>Settings  ›  Apps  ›  VitaPulse</b>\n<size=13>Permissions on Sofia's phone</size>",
+            Text title = WP4UI.MakeText(header, "<b>vitapulse.app  ›  Account  ›  Permissions</b>\n<size=13>Sofia's account: she signed in on your PC</size>",
                                         18, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
             WP4UI.Fill(title.rectTransform, 18f);
 
@@ -175,7 +176,7 @@ namespace HealthFiles.WP4
         private void BuildRow(Transform parent, PermissionRow row)
         {
             RectTransform card = WP4UI.MakePanel(parent, "Row_" + row.Name, WP4UI.PhoneCard);
-            WP4UI.SetLayout(card.gameObject, 86f);
+            WP4UI.SetLayout(card.gameObject, 74f);
 
             Text texts = WP4UI.MakeText(card,
                 $"<b>{row.Name}</b>\n<size=12>VitaPulse: {row.VitaPulseReason}</size>\n<size=12><i>{row.VitoPlea}</i></size>",
