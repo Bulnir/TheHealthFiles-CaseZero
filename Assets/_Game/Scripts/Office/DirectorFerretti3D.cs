@@ -171,7 +171,7 @@ private Coroutine walkOutRoutine;
             }
         }
 
-        /// <summary>Hides Ferretti immediately when Day 0 is skipped (e.g. Replay or WP4 Sofia shortcut).</summary>
+        /// <summary>Hides Ferretti immediately when Day 0 is skipped (e.g. Replay or Day 2 Sofia shortcut).</summary>
         public void HideImmediately()
         {
             if (walkOutRoutine != null)

@@ -5,8 +5,6 @@ namespace HealthFiles
     public class HallwayWalker : MonoBehaviour
     {
         [SerializeField] private float walkSpeed = 1.25f;
-        [SerializeField] private float minX = -5.2f;
-        [SerializeField] private float maxX = 5.2f;
         [SerializeField] private float corridorZ = 4.95f;
         [SerializeField] private float initialDelay = 6f;
         [SerializeField] private Transform leftLeg;

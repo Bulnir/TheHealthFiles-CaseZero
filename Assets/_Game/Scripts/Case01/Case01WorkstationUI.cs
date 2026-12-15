@@ -18,13 +18,13 @@ namespace HealthFiles
     /// - 5 Distinct Realistic Website Templates (portal, social, blog, forum, brief) + Docked DHIO Verification Desk
     /// - Offline ERR_INTERNET_DISCONNECTED view when Ethernet is unplugged at the PC Tower!
     /// </summary>
-    public class Case01WorkstationUI : MonoBehaviour
+    public partial class Case01WorkstationUI : MonoBehaviour
     {
         public static Case01WorkstationUI Instance { get; private set; }
 
         public bool IsOpen => Case01DesktopOS.Instance != null && Case01DesktopOS.Instance.IsOpen;
 
-        private enum BrowserViewMode { SearchHome, ActiveAuditSite, TyposquatDecoy, NewsFeed }
+        private enum BrowserViewMode { SearchHome, ActiveAuditSite, TyposquatDecoy, NewsFeed, HostedPage }
         private BrowserViewMode viewMode = BrowserViewMode.SearchHome;
         private readonly Stack<BrowserViewMode> backStack = new Stack<BrowserViewMode>();
         private readonly Stack<BrowserViewMode> forwardStack = new Stack<BrowserViewMode>();
@@ -256,6 +256,17 @@ namespace HealthFiles
         public void CloseToOffice(bool returnToDesk = true, bool triggerPhoneAfter = false) =>
             Case01DesktopOS.Instance?.CloseToOffice(returnToDesk, triggerPhoneAfter);
 
+        /// <summary>Days 2-4: only the padlock popover and a hosted page's own card use Esc.</summary>
+        public bool TryConsumeEscapeLight()
+        {
+            if (sslPopoverObj != null && sslPopoverObj.activeInHierarchy)
+            {
+                sslPopoverObj.SetActive(false);
+                return true;
+            }
+            return TryConsumeHostedEscape();
+        }
+
         public bool TryConsumeEscape()
         {
             if (sslPopoverObj != null && sslPopoverObj.activeSelf)
@@ -263,6 +274,7 @@ namespace HealthFiles
                 sslPopoverObj.SetActive(false);
                 return true;
             }
+            if (TryConsumeHostedEscape()) return true;
             if (searchInputField != null && searchInputField.isFocused)
             {
                 searchInputField.DeactivateInputField();
@@ -283,6 +295,7 @@ namespace HealthFiles
             flaggedTyposquatUrls.Clear();
             backStack.Clear();
             forwardStack.Clear();
+            ClearHostedHistory();
             activeDecoyResult = null;
             loadedCurrentAuditFile = false;
             inspectMode = false;
@@ -323,8 +336,9 @@ namespace HealthFiles
 
             if (Case01DesktopOS.Instance == null || !Case01DesktopOS.Instance.IsOpen) return;
             if (Case01DesktopOS.Instance.ActiveAppId != "browser") return;
+            MonitorHostedPages();
 
-            // CertGuard SSL module pulses padlock smoothly when viewing an invalid cert!
+            // CertGuardSSL module pulses padlock smoothly when viewing an invalid cert!
             var sm = Case01ShiftManager.Instance;
             if (sm != null && sm.HasCertGuardModule && sslPadlockBg != null && viewMode == BrowserViewMode.ActiveAuditSite && !sm.CurrentFile.sslValid)
             {
@@ -468,7 +482,9 @@ namespace HealthFiles
             if (recordHistory && viewMode != next)
             {
                 backStack.Push(viewMode);
+                backHostedKeys.Push(CurrentHostedKey());
                 forwardStack.Clear();
+                forwardHostedKeys.Clear();
             }
             viewMode = next;
             if (next == BrowserViewMode.ActiveAuditSite)
@@ -488,7 +504,10 @@ namespace HealthFiles
             if (backStack.Count == 0) return;
             SoundManager.Instance?.Play("ui_click", 0.35f);
             forwardStack.Push(viewMode);
+            forwardHostedKeys.Push(CurrentHostedKey());
             viewMode = backStack.Pop();
+            string key = backHostedKeys.Count > 0 ? backHostedKeys.Pop() : "";
+            if (RestoreHostedAfterPop(key)) return;
             RefreshAll();
         }
 
@@ -497,7 +516,10 @@ namespace HealthFiles
             if (forwardStack.Count == 0) return;
             SoundManager.Instance?.Play("ui_click", 0.35f);
             backStack.Push(viewMode);
+            backHostedKeys.Push(CurrentHostedKey());
             viewMode = forwardStack.Pop();
+            string key = forwardHostedKeys.Count > 0 ? forwardHostedKeys.Pop() : "";
+            if (RestoreHostedAfterPop(key)) return;
             RefreshAll();
         }
 
@@ -577,7 +599,7 @@ namespace HealthFiles
             for (int i = autocompleteParent.childCount - 1; i >= 0; i--) Destroy(autocompleteParent.GetChild(i).gameObject);
 
             var sm = Case01ShiftManager.Instance;
-            string activeHint = sm != null ? sm.CurrentFile.searchQueryHint : "";
+            string activeHint = sm != null && CurrentDay < 2 ? sm.CurrentFile.searchQueryHint : "";
             string q = (typed ?? "").Trim().ToLowerInvariant();
             var matches = new List<string>();
 
@@ -624,7 +646,7 @@ namespace HealthFiles
             bool showStartPage = string.IsNullOrEmpty(lastSearchQuery);
             string effectiveQuery = showStartPage ? (sm != null ? sm.CurrentFile.searchQueryHint : "vitapulse") : lastSearchQuery;
 
-            string sig = $"{fileIdx}|{lastSearchQuery}|{hasWhois}|{flaggedTyposquatUrls.Count}|{preShift}";
+            string sig = $"{fileIdx}|{lastSearchQuery}|{hasWhois}|{flaggedTyposquatUrls.Count}|{preShift}|{CurrentDay}";
             if (!force && sig == cachedSearchSignature) return;
             cachedSearchSignature = sig;
 
@@ -635,6 +657,12 @@ namespace HealthFiles
             if (showStartPage)
             {
                 if (searchMetaHintText != null) searchMetaHintText.gameObject.SetActive(false);
+
+                if (CurrentDay >= 2)
+                {
+                    BuildDayStartPage(CurrentDay);
+                    return;
+                }
 
                 if (sm != null && sm.IsTrainingMode)
                 {
@@ -824,8 +852,25 @@ namespace HealthFiles
         private void OnSearchResultClicked(SearchResultDef res)
         {
             SoundManager.Instance?.Play("ui_click", 0.45f);
+            if (!string.IsNullOrEmpty(res.hostedSiteId))
+            {
+                HealthFiles.PC.PcSiteRegistry.Open(res.hostedSiteId, res.hostedPageId);
+                return;
+            }
             var sm = Case01ShiftManager.Instance;
-            bool preShift = IsPreShift(sm);
+            bool preShift = IsPreShift(sm) && CurrentDay < 2;
+
+            if (res.isTyposquatDecoy && CurrentDay >= 2)
+            {
+                if (flaggedTyposquatUrls.Contains(res.displayUrl))
+                {
+                    Case01DesktopOS.Instance?.ShowOSToast("ALREADY REPORTED", $"{HostOf(res.displayUrl)} is already on the block list.", false, null);
+                    return;
+                }
+                activeDecoyResult = res;
+                NavigateTo(BrowserViewMode.TyposquatDecoy);
+                return;
+            }
 
             if (res.isTyposquatDecoy)
             {
@@ -883,7 +928,12 @@ namespace HealthFiles
             flaggedTyposquatUrls.Add(activeDecoyResult.displayUrl);
             cachedSearchSignature = "";
             Case01AudioSynth.Instance?.PlayDiscrepancyMatch();
-            Case01ShiftManager.Instance?.RecordTyposquatCaught();
+            if (CurrentDay >= 2)
+            {
+                CampaignStateManager.Instance?.AddBonus(CurrentDay, 1, "fake site reported");
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Navigation, 3);
+            }
+            else Case01ShiftManager.Instance?.RecordTyposquatCaught();
             string tell = activeDecoyResult.funnyTemplate >= 0
                 ? Case01FunnyDecoys.Get(activeDecoyResult.funnyTemplate).tell
                 : activeDecoyResult.typosquatExplanation;
@@ -906,6 +956,11 @@ namespace HealthFiles
             if (!next) return;
 
             var sm = Case01ShiftManager.Instance;
+            if (FillHostedSslPopover())
+            {
+                return;
+            }
+            RestoreDay1FlagButton();
             if (viewMode == BrowserViewMode.ActiveAuditSite && sm != null)
             {
                 AuditFileDef f = sm.CurrentFile;
@@ -1475,10 +1530,15 @@ namespace HealthFiles
             if (decoySiteObj != null) decoySiteObj.SetActive(online && viewMode == BrowserViewMode.TyposquatDecoy);
             if (newsTabObj != null) newsTabObj.SetActive(online && viewMode == BrowserViewMode.NewsFeed);
             if (auditTabObj != null) auditTabObj.SetActive(onlineShift && viewMode == BrowserViewMode.ActiveAuditSite);
+            RefreshHostedChrome(online);
 
             if (online && viewMode == BrowserViewMode.SearchHome)
             {
-                if (searchTicketPromptText != null)
+                if (searchTicketPromptText != null && CurrentDay >= 2)
+                {
+                    searchTicketPromptText.text = HealthFiles.PC.PcDayContent.SearchPrompt(CurrentDay);
+                }
+                else if (searchTicketPromptText != null)
                 {
                     if (preShift || sm == null)
                     {
@@ -1579,7 +1639,15 @@ namespace HealthFiles
                 if (decoyCategoryTagText != null) decoyCategoryTagText.text = catTag;
                 if (decoySidebarTitleText != null) decoySidebarTitleText.text = sideTitle;
                 if (decoySidebarBodyText != null) decoySidebarBodyText.text = sideBody;
-                if (decoyFooterText != null) decoyFooterText.text = footerTxt;
+                if (decoyFooterText != null)
+                {
+                    decoyFooterText.text = footerTxt;
+                    bool clk = footerTxt != null && footerTxt.Contains("CLK Media");
+                    HealthFiles.PC.ClueHotspot hot = decoyFooterText.GetComponent<HealthFiles.PC.ClueHotspot>();
+                    if (clk && hot == null) hot = HealthFiles.PC.ClueHotspot.Attach(decoyFooterText.gameObject, HealthFiles.PC.ClickoraClues.D1DecoyFooter);
+                    if (hot != null) hot.enabled = clk;
+                    decoyFooterText.raycastTarget = clk;
+                }
 
                 if (decoySandboxLabelText != null)
                 {
@@ -1710,6 +1778,11 @@ namespace HealthFiles
                 sslOk = false;
                 url = "chrome-error://err_internet_disconnected";
             }
+            else if (viewMode == BrowserViewMode.HostedPage && TryGetHostedUrl(out string hostedUrl, out bool hostedSsl))
+            {
+                url = hostedUrl;
+                sslOk = hostedSsl;
+            }
             else if (viewMode == BrowserViewMode.NewsFeed)
             {
                 url = "https://news.healthwire.europa.eu/live/vitapulse";
@@ -1747,7 +1820,18 @@ namespace HealthFiles
         private void RefreshNewsContent(int wave)
         {
             if (newsTickerText == null || newsHeadlineText == null || newsBodyText == null) return;
-            bool morningPreCall = Day1IntroController.Instance != null &&
+            if (CurrentDay >= 2)
+            {
+                var (ticker, headline, body) = HealthFiles.PC.PcDayContent.News(CurrentDay);
+                if (!string.IsNullOrEmpty(headline))
+                {
+                    newsTickerText.text = ticker;
+                    newsHeadlineText.text = headline;
+                    newsBodyText.text = body;
+                    return;
+                }
+            }
+            bool morningPreCall= Day1IntroController.Instance != null &&
                                   (Day1IntroController.Instance.IsWaitingForMorningNews ||
                                    (MissionManager.Instance != null && MissionManager.Instance.CurrentState <= MissionState.Prologue_SupervisorCall));
             if (morningPreCall)
@@ -2576,6 +2660,8 @@ namespace HealthFiles
             tNewsLe.minWidth = 205f; tNewsLe.preferredWidth = 205f; tNewsLe.flexibleWidth = 0f;
             tabNewsBg = tabNewsBtn.GetComponent<Image>();
 
+            BuildHostedTabStrip(tabStrip.transform);
+
             GameObject spacer = new GameObject("TabSpacer");
             spacer.transform.SetParent(tabStrip.transform, false);
             spacer.AddComponent<RectTransform>();
@@ -2635,6 +2721,7 @@ namespace HealthFiles
             AddBookmarkChip(bmBar, "▸  VitaPulse Search", 152f, () => RunSearch("vitapulse"));
             AddBookmarkChip(bmBar, "▤  Policy v4.2 PDF",  148f, () => Case01DesktopOS.Instance?.OpenApp("policy"));
             AddBookmarkChip(bmBar, "◈  DHIO Defender",    140f, () => Case01DesktopOS.Instance?.OpenApp("defender"));
+            CaptureDay1Bookmarks(bmBar);
 
             // 3. Responsive Viewport (fills 100% of remaining window height at ANY resolution/aspect ratio!)
             RectTransform viewport = MakePanel(root.transform, "BrowserViewport", Case01Palette.GlassDark, false, true);
@@ -2647,7 +2734,8 @@ namespace HealthFiles
             BuildTyposquatDecoyPage(viewport);
             BuildNewsTab(viewport);
             BuildAuditTab(viewport);
-            // Global shift overlays live directly on BrowserViewport so they are NEVER hidden behind other tabs!
+            BuildHostedViewport(viewport);
+            // Global shift overlayslive directly on BrowserViewport so they are NEVER hidden behind other tabs!
             BuildPostAuditBanner(viewport);
             BuildSupervisorWaitOverlay(viewport);
             BuildShiftFailedOverlay(viewport);
@@ -2920,7 +3008,7 @@ namespace HealthFiles
         private Text webBreadcrumbText;
         private readonly Dictionary<string, Texture2D> siteHeroCache = new Dictionary<string, Texture2D>();
 
-        /// <summary>AI hero picture for a site: Resources/Sites/site_t{n} (Day 0 practice) or site_f{n} (Day 1 files).</summary>
+        /// <summary>Hero picture for a site: Resources/Sites/site_t{n} (Day 0 practice) or site_f{n} (Day 1 files).</summary>
         private Texture2D SiteHeroTexture(AuditFileDef file)
         {
             if (file == null) return null;

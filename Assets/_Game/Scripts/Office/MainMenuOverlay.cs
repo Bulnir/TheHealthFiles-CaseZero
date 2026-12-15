@@ -8,7 +8,7 @@ using UnityEditor;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Editorial Aged-Parchment Main Menu (matching WP3's Esc Pause Menu aesthetic 1:1!)
+    /// Editorial Aged-Parchment Main Menu (matching the case system's Esc Pause Menu aesthetic 1:1!)
     /// - Transparent over the live 3D Detective Office with smooth multi-angle cinematic camera shots
     /// - Plays chill lo-fi detective ambient music ('Audio/menu_chill') while muting in-game SFX/phone ring
     /// - Includes Settings (Volume slider, Mute, Graphics Quality Low/Med/High, Fullscreen) & Visual Keycap Controls!
@@ -137,7 +137,7 @@ namespace HealthFiles
             }
         }
 
-        /// <summary>Waits until the day controllers (WP4, WP5, Day 4) have been created by the reload, then starts the day.</summary>
+        /// <summary>Waits until the day controllers (Day 2, Day 3, Day 4) have been created by the reload, then starts the day.</summary>
         private System.Collections.IEnumerator StartPendingDayRoutine(int day)
         {
             yield return new WaitForSecondsRealtime(0.6f);
@@ -662,10 +662,10 @@ namespace HealthFiles
                     MissionManager.Instance?.BeginDay1FromDay0();
                     break;
                 case 2:
-                    HealthFiles.WP4.SofiaCaseController.SkipToDay2Morning();
+                    HealthFiles.Day2.SofiaCaseController.SkipToDay2Morning();
                     break;
                 case 3:
-                    HealthFiles.WP5.DanielCaseController.SkipToDay3Morning();
+                    HealthFiles.Day3.DanielCaseController.SkipToDay3Morning();
                     break;
                 default:
                     HealthFiles.Day4.FinalDayController.SkipToFinalDay();

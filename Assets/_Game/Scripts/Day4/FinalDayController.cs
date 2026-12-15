@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
-using HealthFiles.WP4;
+using HealthFiles.Day2;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -27,7 +27,7 @@ namespace HealthFiles.Day4
     /// desk coffee = Focus (0.4x for 20 s, 45 s cooldown), the cafe takeaway cup is one extra Focus. Running past noon
     /// never ends the game: overtime, Rumor Meter +10 and the day grade drops one letter.
     ///
-    /// Integration (same pattern as WP4's SofiaCaseController):
+    /// Integration (same pattern as Day 2's SofiaCaseController):
     ///   - Creates itself in any scene with a MissionManager, starts at MissionState.FinalBoard_Ready.
     ///     Day 3 (Daniel) ends with: MissionManager.Instance.SetState(MissionState.FinalBoard_Ready);
     ///   - First line of MissionManager.HandleInteractableClicked forwards desk_phone, evidence_board and
@@ -259,7 +259,7 @@ namespace HealthFiles.Day4
             }
             Instance = this;
 
-            canvas = WP4UI.CreateCanvas("Day4_FinalDay_Canvas", 22);
+            canvas = CaseUI.CreateCanvas("Day4_FinalDay_Canvas", 22);
             canvas.transform.SetParent(transform, false);
 
             BuildStrip();
@@ -273,6 +273,8 @@ namespace HealthFiles.Day4
             BuildSplash();
             BuildToast();
 
+            CameraViewpointController.UiLocks.Add(() => this != null && (board.IsOpen || publishPanel.activeSelf ||
+                endingPanel.activeSelf || closedPanel.activeSelf || call.IsOpen || (report.IsOpen && !HealthOS)));
             board.OnConnectionCompleted += HandleConnectionCompleted;
             board.OnWrongLink += HandleWrongLink;
             board.OnFinished += HandleBoardFinished;
@@ -286,6 +288,8 @@ namespace HealthFiles.Day4
         private void Start()
         {
             hasOffice = FindFirstObjectByType<InteractableObject>() != null;
+            if (hasOffice) OfficeTV.EnsureExists(); // the Room 504 TV hangs there all week, off until Friday
+            RegisterDocsApp();
             TrySubscribe();
             InteractableObject.OnAnyObjectClicked += HandleOfficeObjectClicked;
 #if UNITY_EDITOR
@@ -302,7 +306,136 @@ namespace HealthFiles.Day4
             InteractableObject.OnAnyObjectClicked -= HandleOfficeObjectClicked;
             if (subscribed && MissionManager.Instance != null)
                 MissionManager.Instance.OnMissionChanged -= HandleMissionChanged;
+            if (vitoHooked && HealthFiles.PC.VitoCompanion.Instance != null)
+                HealthFiles.PC.VitoCompanion.Instance.OnDefenderOpenedWhileInstalled -= OfferCompanionRemoval;
             if (Instance == this) Instance = null;
+        }
+
+        // ------------------------------------------------------------------ DHIO Docs, Vito's takeover
+
+        private static bool HealthOS => HealthFiles.PC.PcSiteRegistry.HasHealthOS;
+        private bool vitoHooked;
+
+        private void RegisterDocsApp()
+        {
+            if (!HealthOS) return;
+            Case01DesktopOS os = Case01DesktopOS.Instance;
+            os.RegisterHostedApp("docs", "DHIO Docs  —  Case_Zero_Report.docx", "notes", new Color(0.28f, 0.52f, 0.86f, 1f),
+                report.gameObject, OpenReportInDocs, "Case_Zero\nReport.docx", "DHIO DOCS  ·  CASE ZERO REPORT");
+            os.SetHostedAppVisible("docs", false);
+        }
+
+        private void OpenReportInDocs()
+        {
+            switch (CurrentStep)
+            {
+                case Step.Report:
+                case Step.VitoPitch:
+                    report.Show(guided);
+                    break;
+                case Step.Publish:
+                    report.Show(guided);
+                    ShowPublishPanel();
+                    break;
+                default:
+                    if (CurrentStep < Step.Report)
+                    {
+                        Case01DesktopOS.Instance?.MinimizeToDesktop(false);
+                        Toast("The draft is empty. Connect the evidence on the board first.");
+                    }
+                    else report.Show(guided);
+                    break;
+            }
+        }
+
+        /// <summary>Day 4 morning on the PC: today's mail, the report on the desktop, Vito still installed.</summary>
+        private void PreparePcForDay4()
+        {
+            if (!HealthOS) return;
+            Case01DesktopApps.Instance?.SeedDay(4);
+            Case01DesktopOS.Instance.SetHostedAppVisible("docs", true);
+            Case01DesktopOS.Instance.SetHostedAppVisible("photos", false);
+            HealthFiles.PC.VitoCompanion vito = HealthFiles.PC.VitoCompanion.EnsureExists();
+            if (vito == null) return;
+            if (!vito.IsInstalled) vito.Install();
+            vito.ClearChat();
+            vito.VitoSays("Big day, friend! Let's keep the report POSITIVE, okay? :)");
+            vito.SetAmbientLines(
+                "Reports are so negative. Have you considered a nice slogan instead?",
+                "Noon is so early! Why not publish next week? :)",
+                "I've prepared some talking points for you! They're all about how great VitaPulse is!",
+                "Clickora? Never heard of them. Who? :)");
+            if (!vitoHooked)
+            {
+                vito.OnDefenderOpenedWhileInstalled += OfferCompanionRemoval;
+                vitoHooked = true;
+            }
+        }
+
+        private void OfferCompanionRemoval()
+        {
+            if (!vitoDone) return;
+            HealthFiles.PC.VitoCompanion.Instance?.ShowRemovalOffer(() =>
+            {
+                CampaignStateManager.Instance?.AddBonus(4, 1, "VitaPulse Companion removed");
+                PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 4);
+                Case01DesktopOS.Instance?.ShowOSToast("+1 BONUS  ·  COMPANION REMOVED", "VitaPulse Companion is gone. The PC is quiet again.", false, null);
+            });
+        }
+
+        /// <summary>Vito takes over the HealthOS screen and pitches three claims; the player attaches evidence.</summary>
+        private void RunVitoTakeover()
+        {
+            HealthFiles.PC.VitoCompanion vito = HealthFiles.PC.VitoCompanion.EnsureExists();
+            if (vito == null) { StartCoroutine(VitoEntrance()); return; }
+            vito.SetTakeover(true);
+            var rounds = new HealthFiles.PC.VitoCompanion.ObjectionRound[FinalDayData.VitoRounds.Length];
+            for (int i = 0; i < rounds.Length; i++)
+            {
+                FinalDayData.VitoRound r = FinalDayData.VitoRounds[i];
+                rounds[i] = new HealthFiles.PC.VitoCompanion.ObjectionRound
+                {
+                    Claim = r.Claim,
+                    CorrectId = r.Correct,
+                    Objection = r.Objection,
+                    Reaction = r.Reaction,
+                    NearMissId = r.NearMissId,
+                    NearMissReply = r.NearMissReply,
+                    WrongReply = "See? You've got nothing! (That card doesn't answer this claim. Read what Vito is saying.)",
+                    Filter = i < VitoRoundFilters.Length ? VitoRoundFilters[i] : null
+                };
+            }
+            vito.RunObjection(rounds, guided,
+                (firstTry, mistakes) =>
+                {
+                    vitoFirstTry = firstTry;
+                    vitoMistakes = mistakes;
+                    vitoDone = true;
+                    CampaignStateManager.Instance?.CompleteObjective("d4_vito");
+                    vito.VitoSays(FinalDayData.VitoOutro);
+                    StartCoroutine(AfterDelay(2.2f, () =>
+                    {
+                        vito.SetStatus("Vito has stopped responding.", new Color(0.55f, 0.15f, 0.16f, 1f));
+                        vito.SetTakeover(false);
+                        vito.CloseChat();
+                        SetStep(Step.Publish);
+                        Case01DesktopApps.Instance?.UnlockMail("it_companion_remove");
+                        Toast("Vito is quiet. Your report is ready.");
+                        // no hunting on the desktop. The final dispatch opens by itself.
+                        StartCoroutine(AfterDelay(1.5f, ShowPublishPanel));
+                    }));
+                },
+                r =>
+                {
+                    PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Reliability, 6);
+                    CampaignStateManager.Instance?.AddRumor(-3f, "Vito answered");
+                },
+                (r, id) =>
+                {
+                    AddMistakeRumor(3f, "Wrong answer to Vito");
+                    PersonalizationManager.Instance?.RecordMistake(DhliDomain.Reliability, 4);
+                },
+                FinalDayData.VitoIntro);
         }
 
         private void TrySubscribe()
@@ -349,7 +482,7 @@ namespace HealthFiles.Day4
                 if (Instance != null) Instance.Begin();
                 return;
             }
-            // Closes WP3's Day 0 / Day 1 overlays exactly like WP4's "Skip to Sofia" shortcut does.
+            // Closes the case system's Day 0 / Day 1 overlays exactly like Day 2's "Skip to Sofia" shortcut does.
             if (!mm.HasCompletedDay1Commute) mm.CompleteDay1CommuteToDay2();
             CloseDay1IntakeIfOpen();
             OfficeAtmosphereController.Instance?.SetMorningDaylightImmediate();
@@ -397,6 +530,7 @@ namespace HealthFiles.Day4
         public void Begin()
         {
             if (CurrentStep != Step.NotStarted) return;
+            EvidenceBoardVisual.Instance?.PinDeferredNow();
 
             PersonalizationManager pm = PersonalizationManager.Instance;
             guided = pm != null && pm.GetAssignedModeLabel().StartsWith("Guided");
@@ -406,6 +540,7 @@ namespace HealthFiles.Day4
             actionBar.SetActive(showActionBar && !hasOffice);
             board.Populate(guided);
             SetStep(Step.Briefing);
+            PreparePcForDay4();
 
             var goals = new (string id, string label)[]
             {
@@ -433,7 +568,7 @@ namespace HealthFiles.Day4
                 call.Show("Director Elena Ferretti  ·  Meeting room, 08:55", "supervisor",
                     "DAY 4  ·  FRIDAY  ·  THE CASE ZERO REPORT\n\"Noon. Medora is waiting.\"\n\n" + FinalDayData.BriefingQuote);
                 call.AddChoice("Start the day  (clock: 09:00 → 12:00)", () => { call.Hide(); StartMorning(); },
-                    WP4UI.AccentSage, Color.white);
+                    CaseUI.AccentSage, Color.white);
             }
         }
 
@@ -442,7 +577,7 @@ namespace HealthFiles.Day4
         {
             if (CurrentStep == Step.Complete && interactableId == "office_door")
             {
-                // Case Zero is over: the door shows the closing file again instead of WP3's Day 1/2 door messages.
+                // Case Zero is over: the door shows the closing file again instead of the case system's Day 1/2 door messages.
                 closedPanel.SetActive(true);
                 closedPanel.transform.SetAsLastSibling();
                 return true;
@@ -457,7 +592,7 @@ namespace HealthFiles.Day4
                 }
                 if (interactableId == "desk_phone" || interactableId == "evidence_board" || interactableId == "desk_computer")
                 {
-                    Toast("Friday is over. Your coat is by the door: click the office door to go home.");
+                    Toast("Friday is over. Time to go home.");
                     return true;
                 }
                 return false;
@@ -483,7 +618,7 @@ namespace HealthFiles.Day4
             {
                 Action answer = pendingCall;
                 pendingCall = null;
-                WP4Audio.StopRinging();
+                CaseAudio.StopRinging();
                 answer();
                 return;
             }
@@ -512,6 +647,12 @@ namespace HealthFiles.Day4
         public void HandleComputer()
         {
             if (BlockingPanelOpen()) return;
+            if (HealthOS)
+            {
+                // the report is a document on the desktop (DHIO Docs).
+                Case01DesktopOS.Instance.OpenForDay();
+                return;
+            }
             switch (CurrentStep)
             {
                 case Step.Report:
@@ -524,7 +665,7 @@ namespace HealthFiles.Day4
                     ShowPublishPanel();
                     break;
                 case Step.Board:
-                    Toast("Nothing new to investigate today. The Evidence Board is waiting (key 6).");
+                    Toast("Nothing new to investigate today. The Evidence Board is waiting.");
                     break;
                 default:
                     Toast("No new files today. Medora is waiting for the report.");
@@ -589,7 +730,7 @@ namespace HealthFiles.Day4
             call.Show("Luca Ferri  ·  Engineering student", "luca", body);
             call.SetFeedback(good
                 ? "Luca followed the official advice instead of the sponsored results."
-                : "Luca still trusts the score more than his GP. The sponsored results won on Wednesday.", WP4UI.AccentOchre);
+                : "Luca still trusts the score more than his GP. The sponsored results won on Wednesday.", CaseUI.AccentOchre);
             call.AddChoice("Hang up", () => { call.Hide(); RingAfter(1.6f, AnswerDaniel, "The phone rings again."); });
         }
 
@@ -649,7 +790,7 @@ namespace HealthFiles.Day4
             SetStep(Step.Board);
             CameraViewpointController.Instance?.MoveToViewpoint("EvidenceBoard");
             Toast(hasOffice
-                ? "Now the Evidence Board (key 6). Click it and connect four days of evidence."
+                ? "Now the Evidence Board. Four days of evidence, one story."
                 : "Now the Evidence Board. Connect four days of evidence.", 5.5f);
         }
 
@@ -682,14 +823,25 @@ namespace HealthFiles.Day4
             string text = board.IsComplete("D")
                 ? FinalDayData.FerrettiClickora
                 : "(From the doorway)\n\nNot every thread is tied. It will have to do: the clock is running.\n\n" +
-                  "The meeting room screen is yours: eight statements, three piles. What we can prove, what we can't, what's still open.";
+                  "Eight statements, three piles. What we can prove, what we can't, what's still open.";
+            int clueCount = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ClueCount : 0;
+            if (clueCount >= CampaignStateManager.ClickoraClueTotal)
+                text += "\n\nAnd those five little Clickora notes you pinned all week? That's the file the Ministry will want first. Nicely done.";
+            else if (clueCount >= 3)
+                text += $"\n\n{clueCount} Clickora notes on the board. You kept your eyes open all week.";
             call.Show("Director Elena Ferretti", "supervisor", text);
             call.AddChoice("Write the report  →", () =>
             {
                 call.Hide();
+                if (HealthOS)
+                {
+                    Case01DesktopOS os = Case01DesktopOS.Instance;
+                    os.OpenForDay(() => os.OpenApp("docs"));
+                    return;
+                }
                 CameraViewpointController.Instance?.MoveToViewpoint("Computer");
                 report.Show(guided);
-            }, WP4UI.AccentSage, Color.white);
+            }, CaseUI.AccentSage, Color.white);
         }
 
         // ------------------------------------------------------------------ 4.4  the report
@@ -725,6 +877,12 @@ namespace HealthFiles.Day4
             vitoRound = 0;
             vitoFirstTry = 0;
             vitoMistakes = 0;
+            if (HealthOS && HealthFiles.PC.VitoCompanion.EnsureExists() != null)
+            {
+                if (HealthFiles.PC.VitoCompanion.Instance.IsRoundActive) return;
+                Case01DesktopOS.Instance.OpenForDay(RunVitoTakeover);
+                return;
+            }
             StartCoroutine(VitoEntrance());
         }
 
@@ -741,8 +899,8 @@ namespace HealthFiles.Day4
 
         private IEnumerator PlayScreenFlicker()
         {
-            RectTransform fx = WP4UI.MakePanel(canvas.transform, "VitoFlickerFX", new Color(0.03f, 0.04f, 0.08f, 0f), false);
-            WP4UI.Fill(fx);
+            RectTransform fx = CaseUI.MakePanel(canvas.transform, "VitoFlickerFX", new Color(0.03f, 0.04f, 0.08f, 0f), false);
+            CaseUI.Fill(fx);
             fx.SetAsLastSibling();
             Image img = fx.GetComponent<Image>();
 
@@ -771,8 +929,8 @@ namespace HealthFiles.Day4
         private IEnumerator PlayVitoPowerOffThenPublish()
         {
             call.Hide();
-            RectTransform fx = WP4UI.MakePanel(canvas.transform, "VitoDarkFX", new Color(0f, 0f, 0f, 0f), false);
-            WP4UI.Fill(fx);
+            RectTransform fx = CaseUI.MakePanel(canvas.transform, "VitoDarkFX", new Color(0f, 0f, 0f, 0f), false);
+            CaseUI.Fill(fx);
             fx.SetAsLastSibling();
             Image img = fx.GetComponent<Image>();
 
@@ -815,7 +973,7 @@ namespace HealthFiles.Day4
             vitoMissedThisRound = false;
             vitoWrongThisRound = 0;
             call.ClearChoices();
-            call.SetFeedback("Pick the evidence that answers this claim.", WP4UI.AccentOchre);
+            call.SetFeedback("Pick the evidence that answers this claim.", CaseUI.AccentOchre);
             string[] filter = vitoRound >= 0 && vitoRound < VitoRoundFilters.Length
                 ? VitoRoundFilters[vitoRound]
                 : null;
@@ -838,7 +996,7 @@ namespace HealthFiles.Day4
                     SoundManager.Instance?.Play("objection_sting", 0.9f);
                 }
                 call.Say("<b>YOU:</b> " + r.Objection + "\n\n<b>VITO:</b> " + r.Reaction, "vito");
-                call.SetFeedback("", WP4UI.AccentSage);
+                call.SetFeedback("", CaseUI.AccentSage);
                 call.ClearChoices();
                 bool last = vitoRound >= FinalDayData.VitoRounds.Length - 1;
                 call.AddChoice(last ? "Continue" : "Next claim  →", () =>
@@ -851,7 +1009,7 @@ namespace HealthFiles.Day4
                     vitoRound++;
                     call.Say($"<b>Claim {vitoRound + 1} of 3:</b> " + FinalDayData.VitoRounds[vitoRound].Claim, "vito");
                     BeginVitoRound();
-                }, WP4UI.AccentSage, Color.white);
+                }, CaseUI.AccentSage, Color.white);
                 return;
             }
 
@@ -880,11 +1038,11 @@ namespace HealthFiles.Day4
             CampaignStateManager.Instance?.CompleteObjective("d4_vito");
             call.Say("<b>VITO:</b> " + FinalDayData.VitoOutro, "vito");
             call.ClearChoices();
-            call.SetFeedback($"Vito answered: {vitoFirstTry} of 3 claims at the first try.", WP4UI.AccentSage);
+            call.SetFeedback($"Vito answered: {vitoFirstTry} of 3 claims at the first try.", CaseUI.AccentSage);
             call.AddChoice("Back to the report: PUBLISH  →", () =>
             {
                 StartCoroutine(PlayVitoPowerOffThenPublish());
-            }, WP4UI.AccentBurgundy, WP4UI.PaperWhite);
+            }, CaseUI.AccentBurgundy, CaseUI.PaperWhite);
         }
 
         // ------------------------------------------------------------------ 4.6  publish and endings
@@ -945,9 +1103,21 @@ namespace HealthFiles.Day4
             publishRumorVal.text  = $"<color={rCol}><b>{rumorPct}%</b></color>  <size=11><color=#D8C5A0>citywide</color></size>";
         }
 
+        private bool publishing;
+
         private void Publish()
         {
-            if (CurrentStep != Step.Publish) return;
+            if (CurrentStep != Step.Publish || publishing) return;
+            StartCoroutine(PublishRoutine());
+        }
+
+        /// <summary>"SENDING...", the PC closes, the camera turns to the office TV and Medora Live airs it.</summary>
+        private IEnumerator PublishRoutine()
+        {
+            publishing = true;
+            if (publishButtonLabel != null) publishButtonLabel.text = "SENDING TO MEDORA LIVE...";
+            SoundManager.Instance?.Play("paper_rustle", 0.6f);
+            yield return new WaitForSecondsRealtime(1.3f);
             publishPanel.SetActive(false);
             clockRunning = false;
             publishedAtMinutes = clockMinutes;
@@ -959,9 +1129,90 @@ namespace HealthFiles.Day4
 
             ComputeEnding();
             SetStep(Step.Ending);
-            SoundManager.Instance?.Play("objection_sting", 0.5f);
-            ShowEnding();
             OnReportPublished?.Invoke(Ending);
+
+            Case01DesktopOS os = Case01DesktopOS.Instance;
+            if (os != null && (os.IsOpen || os.IsTransitioning))
+            {
+                os.CloseToOffice(returnToDesk: true);
+                yield return new WaitForSecondsRealtime(1.2f);
+            }
+
+            OfficeTV tv = hasOffice ? OfficeTV.EnsureExists() : null;
+            if (tv != null)
+            {
+                // no summary window. The ending is a Medora Live bulletin on the office TV: the camera zooms
+                // in, the anchor reads it (voice-over + subtitles), and the score closes the bulletin.
+                bool aired = false;
+                tv.PlayBulletin(BuildBulletin(), BulletinTicker(), () => aired = true);
+                while (!aired) yield return null;
+                publishing = false;
+                StartEpilogue();
+                yield break;
+            }
+
+            SoundManager.Instance?.Play("objection_sting", 0.5f);
+            ShowEnding(); // test scenes without Room 504
+            publishing = false;
+        }
+
+        private static OfficeTV.Segment Seg(string img, string head, string sub, string voice, string line, float min = 0f)
+        {
+            return new OfficeTV.Segment { Image = img, Head = head, Sub = sub, Voice = voice, Subtitle = line, MinSeconds = min };
+        }
+
+        private OfficeTV.Segment[] BuildBulletin()
+        {
+            string score = $"MDHA report score  {totalScore}/100   ·   Grade {dayGrade}   ·   Published {FormatClock(publishedAtMinutes)}" +
+                           (inOvertime ? "  (after noon)" : "");
+            switch (Ending)
+            {
+                case 'A':
+                    return new[]
+                    {
+                        Seg("news_studio", "MDHA publishes its VitaPulse report", "Medora Live  ·  Evening news", "News/vo_a1",
+                            "Good evening, this is Medora Live. The Health Authority has just published its report on the VitaPulse app."),
+                        Seg("news_mdha", "What we can prove, what we can't, what's still open", "\"A sleep score is not a diagnosis\"", "News/vo_a2",
+                            "It separates what can be proven, what cannot, and what is still open. A sleep score, it says, is not a diagnosis."),
+                        Seg("news_phone", "VitaPulse asked to name its data partners", "Clickora Media under review", "News/vo_a3",
+                            "VitaPulse has been asked to name its data partners, and the agency Clickora Media is now under review."),
+                        Seg("news_city_calm", "#VitaPulse no longer trending", "Medora calms down", "News/vo_a4",
+                            "Tonight, VitaPulse is no longer trending. Medora, it seems, is calming down."),
+                        Seg("news_studio", "ENDING A  ·  MEDORA CALMS DOWN", score, null, "", 3.6f)
+                    };
+                case 'B':
+                    return new[]
+                    {
+                        Seg("news_studio", "MDHA publishes its VitaPulse report", "Medora Live  ·  Evening news", "News/vo_b1",
+                            "Good evening, this is Medora Live. The Health Authority has published its report on VitaPulse."),
+                        Seg("news_mdha", "\"Some claims unsupported\"", "More questions than answers", "News/vo_b2",
+                            "Some claims, it says, are not supported by the evidence. But in our studio, the report leaves more questions than answers."),
+                        Seg("news_crowd", "So is VitaPulse dangerous or not?", "#VitaPulse still trending", "News/vo_b3",
+                            "So, is the app dangerous or not? Tonight, half of Medora hears the facts, and half hears what it already believed."),
+                        Seg("news_studio", "ENDING B  ·  MEDORA HALF-LISTENS", score, null, "", 3.6f)
+                    };
+                default:
+                    return new[]
+                    {
+                        Seg("news_studio", "BREAKING  ·  VitaPulse report out", "Medora Live  ·  Special edition", "News/vo_c1",
+                            "Breaking news on Medora Live. The Health Authority's VitaPulse report is out, and the city is more confused than ever."),
+                        Seg("news_crowd", "Two stories, one city, no answer", "A warning? An advert?", "News/vo_c2",
+                            "Some read it as a warning. Others read it as an advert. Two opposite headlines are now spreading at the same time."),
+                        Seg("news_phone", "The rumour goes on", "#VitaPulse viral", "News/vo_c3",
+                            "Tonight, the rumour about VitaPulse goes on."),
+                        Seg("news_studio", "ENDING C  ·  THE RUMOUR GOES ON", score, null, "", 3.6f)
+                    };
+            }
+        }
+
+        private string BulletinTicker()
+        {
+            switch (Ending)
+            {
+                case 'A': return "#VITAPULSE NO LONGER TRENDING   ·   A SLEEP SCORE IS NOT A DIAGNOSIS, SAYS MDHA   ·   SAN ROCCO: WE NEVER APPROVED THE APP";
+                case 'B': return "MDHA: SOME CLAIMS UNSUPPORTED   ·   #VITAPULSE STILL TRENDING   ·   SAN ROCCO DENIES APPROVAL";
+                default: return "BREAKING: VITAPULSE SELLS YOUR RECORDS?   ·   BREAKING: HOSPITAL APPROVES VITAPULSE?   ·   #VITAPULSE VIRAL";
+            }
         }
 
         private void ComputeEnding()
@@ -969,7 +1220,10 @@ namespace HealthFiles.Day4
             boardScore = Mathf.Max(0, board.CompletedCount * 10 - board.WrongLinks * 2);
             sortScore = report.CorrectCount * 5;
             vitoScore = Mathf.RoundToInt(vitoFirstTry * 20f / 3f);
-            totalScore = boardScore + sortScore + vitoScore;
+            // each Clickora clue found this week adds 2 points (max 10). The ending rules below stay the same,
+            // so clues never rescue a report with the wrong tone or a city in panic.
+            int clues = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ClueCount : 0;
+            totalScore = Mathf.Min(100, boardScore + sortScore + vitoScore + Mathf.Min(10, clues * 2));
 
             float rumor = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.RumorMeter : 30f;
             bool tone = report.PanicTone || report.AdvertTone;
@@ -1066,6 +1320,7 @@ namespace HealthFiles.Day4
         private void StartEpilogue()
         {
             endingPanel.SetActive(false);
+            OfficeTV.Instance?.TurnOff();
             SetStep(Step.Epilogue);
             strip.SetActive(false);
             OfficeAtmosphereController.Instance?.SetOfficeCeilingLights(true, true);
@@ -1101,7 +1356,7 @@ namespace HealthFiles.Day4
                     ? "Half of Medora listened. That's more than on Monday."
                     : "The rumour's still running. We'll be back at it on Monday. That's the job.";
             call.Show("Director Elena Ferretti  ·  Room 504, evening", "supervisor", opener + "\n\n" + FinalDayData.FerrettiClosing);
-            call.AddChoice("Pack up and go home  →", () => { call.Hide(); BeginLeaving(); }, WP4UI.AccentSage, Color.white);
+            call.AddChoice("Pack up and go home  →", () => { call.Hide(); BeginLeaving(); }, CaseUI.AccentSage, Color.white);
         }
 
         // ------------------------------------------------------------------ 4.8  walk out, final report, closing film
@@ -1113,7 +1368,7 @@ namespace HealthFiles.Day4
             strip.SetActive(false);
             if (CameraViewpointController.Instance != null) CameraViewpointController.Instance.IsCameraLockedByModal = false;
             OfficeWorldEnricher.Instance?.SetDoorBeaconActive(true);
-            Toast("Case Zero is done. Click the office door to go home.", 6f);
+            Toast("Case Zero is done.", 6f);
         }
 
         private bool leavingStarted;
@@ -1216,7 +1471,12 @@ namespace HealthFiles.Day4
             if (closedGradeBigText != null) closedGradeBigText.text = $"<b>{dayGrade}</b>";
             if (closedRankText != null) closedRankText.text = $"<b>{rank.ToUpperInvariant()}</b>";
             if (closedScoreText != null) closedScoreText.text = $"<b>Report Score: {totalScore} / 100</b>";
-            if (closedSummarySubText != null) closedSummarySubText.text = $"Evidence Collected: <b>{evCount} / 14</b>  ·  {endSummary}";
+            CampaignStateManager trailCs = CampaignStateManager.Instance;
+            int trail = trailCs != null ? trailCs.ClueCount : 0;
+            string trailTag = trail >= CampaignStateManager.ClickoraClueTotal
+                ? "  ·  <color=#C29947><b>CLICKORA TRAIL 5/5</b></color>"
+                : (trail > 0 ? $"  ·  Clickora trail {trail}/{CampaignStateManager.ClickoraClueTotal}" : "");
+            if (closedSummarySubText != null) closedSummarySubText.text = $"Evidence Collected: <b>{evCount} / 14</b>  ·  {endSummary}{trailTag}";
 
             if (pm != null)
             {
@@ -1348,6 +1608,7 @@ namespace HealthFiles.Day4
         private bool ClockPaused()
         {
             if (call.IsOpen || splash.activeSelf || endingPanel.activeSelf || closedPanel.activeSelf) return true;
+            if (HealthFiles.PC.VitoCompanion.Instance != null && HealthFiles.PC.VitoCompanion.Instance.IsRoundActive) return true;
             if (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen) return true;
             if (MainMenuOverlay.IsActive) return true;
             CampaignStateManager cs = CampaignStateManager.Instance;
@@ -1376,11 +1637,11 @@ namespace HealthFiles.Day4
         private void UpdateRinging()
         {
             // The 3D desk phone rings through RingingPhoneEffect (it reads IsPhoneRinging). Without the office,
-            // WP4's ring sound is the fallback.
+            // Day 2's ring sound is the fallback.
             if (pendingCall == null || hasOffice) return;
-            if (WP4Audio.Instance != null)
+            if (CaseAudio.Instance != null)
             {
-                WP4Audio.StartRinging();
+                CaseAudio.StartRinging();
                 return;
             }
             ringTimer -= Time.unscaledDeltaTime;
@@ -1423,7 +1684,7 @@ namespace HealthFiles.Day4
             tickerRect.anchoredPosition = p;
         }
 
-        /// <summary>Writes the Day 4 step into the office HUD's objective pill (same approach as WP4).</summary>
+        /// <summary>Writes the Day 4 step into the office HUD's objective pill (same approach as Day 2).</summary>
         private void UpdateHudObjective()
         {
             if (!hasOffice || !IsRunning) return;
@@ -1449,22 +1710,24 @@ namespace HealthFiles.Day4
 
         private string PillObjective()
         {
+            if (CaseZeroHUD.TryGetGuide(out string guide)) return CaseZeroHUD.FormatObjective("DAY 4", guide);
             if (DailyBriefClipboard.IsPending)
                 return CaseZeroHUD.FormatObjective("DAY 4", DailyBriefClipboard.PendingObjectiveTitle + "||" + DailyBriefClipboard.PendingObjectiveHint);
-            const string tag = "<color=#FFD54F>[DAY 4 · {0}/6]</color>  ";
+            string t;
             switch (CurrentStep)
             {
-                case Step.Briefing: return string.Format(tag, 1) + "Morning briefing with Director Ferretti";
-                case Step.Calls: return string.Format(tag, 1) + (pendingCall != null ? "Answer the ringing Desk Phone" : "Wait for the next call");
-                case Step.Board: return string.Format(tag, 2) + "Click the Evidence Board (key 6) → connect A, B, C, D";
-                case Step.Report: return string.Format(tag, 3) + "Office Computer → sort the 8 report statements";
-                case Step.VitoPitch: return string.Format(tag, 4) + "Answer Vito's last pitch (Office Computer)";
-                case Step.Publish: return string.Format(tag, 5) + "Office Computer → PUBLISH before noon";
-                case Step.Ending: return string.Format(tag, 6) + "Medora Live is on air";
-                case Step.Epilogue: return string.Format(tag, 6) + (pendingCall != null ? "Evening: answer the Desk Phone" : "Evening in Room 504");
-                case Step.Leaving: return string.Format(tag, 6) + "Case Zero is done: go home through the office door";
+                case Step.Briefing:  t = "Morning briefing||Director Ferretti is waiting"; break;
+                case Step.Calls:     t = pendingCall != null ? "Answer the phone||Someone from this week is calling" : "Wait for the next call||The phone will ring again"; break;
+                case Step.Board:     t = "Connect the week's evidence||The cork board behind your desk"; break;
+                case Step.Report:    t = HealthOS ? "Write the report||Case Zero Report is on your desktop" : "Write the report||Sort the 8 statements"; break;
+                case Step.VitoPitch: t = "Vito took over your PC||Answer him with evidence"; break;
+                case Step.Publish:   t = HealthOS ? "Publish before noon||Send the report from DHIO Docs" : "Publish before noon||Medora Live goes on air at 12:00"; break;
+                case Step.Ending:    t = "Medora Live is on air||Your report is being read"; break;
+                case Step.Epilogue:  t = pendingCall != null ? "Answer the phone||An old friend is calling" : "Evening in Room 504||The phone may ring"; break;
+                case Step.Leaving:   t = "Head home||Click the office door"; break;
                 default: return null;
             }
+            return CaseZeroHUD.FormatObjective("DAY 4", t);
         }
 
         // ------------------------------------------------------------------ helpers
@@ -1484,7 +1747,7 @@ namespace HealthFiles.Day4
         }
 
         /// <summary>
-        /// Sofia's case (WP4) keeps its result in its own shift grade. If nobody wrote her outcome into the campaign
+        /// Sofia's case keeps its result in its own shift grade. If nobody wrote her outcome into the campaign
         /// state yet, read it from there, so her Day 4 lines match how Wednesday went.
         /// </summary>
         private static void FillMissingOutcomes()
@@ -1520,7 +1783,7 @@ namespace HealthFiles.Day4
 
         private bool BlockingPanelOpen()
         {
-            return call.IsOpen || board.IsOpen || report.IsOpen || publishPanel.activeSelf || endingPanel.activeSelf ||
+            return call.IsOpen || board.IsOpen || (report.IsOpen && !HealthOS) || publishPanel.activeSelf || endingPanel.activeSelf ||
                    closedPanel.activeSelf || (DayBriefingAndTvOverlay.Instance != null && DayBriefingAndTvOverlay.Instance.IsOpen);
         }
 
@@ -1570,21 +1833,21 @@ namespace HealthFiles.Day4
 
         private void BuildStrip()
         {
-            RectTransform s = WP4UI.MakePanel(canvas.transform, "Day4Strip", new Color(0.06f, 0.08f, 0.11f, 0.92f), false);
+            RectTransform s = CaseUI.MakePanel(canvas.transform, "Day4Strip", new Color(0.06f, 0.08f, 0.11f, 0.92f), false);
             s.anchorMin = s.anchorMax = new Vector2(0.5f, 1f);
             s.pivot = new Vector2(0.5f, 1f);
             s.sizeDelta = new Vector2(900f, 44f);
             s.anchoredPosition = new Vector2(0f, -64f);
             strip = s.gameObject;
 
-            stripText = WP4UI.MakeText(s, "", 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            stripText = CaseUI.MakeText(s, "", 15, CaseUI.PaperWhite, TextAnchor.MiddleLeft);
             RectTransform st = stripText.rectTransform;
             st.anchorMin = Vector2.zero;
             st.anchorMax = new Vector2(0.80f, 1f);
             st.offsetMin = new Vector2(14f, 0f);
             st.offsetMax = Vector2.zero;
 
-            takeawayButton = WP4UI.MakeButton(s, "Takeaway cup", WP4UI.AccentOchre, WP4UI.PaperWhite, () => DrinkCoffee(true), 32f, 13);
+            takeawayButton = CaseUI.MakeButton(s, "Takeaway cup", CaseUI.AccentOchre, CaseUI.PaperWhite, () => DrinkCoffee(true), 32f, 13);
             RectTransform tb = takeawayButton.GetComponent<RectTransform>();
             tb.anchorMin = new Vector2(0.81f, 0.12f);
             tb.anchorMax = new Vector2(0.99f, 0.88f);
@@ -1595,35 +1858,35 @@ namespace HealthFiles.Day4
 
         private void BuildActionBar()
         {
-            RectTransform bar = WP4UI.MakePanel(canvas.transform, "Day4Bar", new Color(0.08f, 0.10f, 0.14f, 0.9f));
+            RectTransform bar = CaseUI.MakePanel(canvas.transform, "Day4Bar", new Color(0.08f, 0.10f, 0.14f, 0.9f));
             bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
             bar.sizeDelta = new Vector2(980f, 96f);
             bar.anchoredPosition = new Vector2(0f, 14f);
             actionBar = bar.gameObject;
 
-            actionObjective = WP4UI.MakeText(bar, "", 15, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
+            actionObjective = CaseUI.MakeText(bar, "", 15, CaseUI.PaperWhite, TextAnchor.MiddleLeft);
             RectTransform ot = actionObjective.rectTransform;
             ot.anchorMin = new Vector2(0f, 0.5f);
             ot.anchorMax = new Vector2(1f, 1f);
             ot.offsetMin = new Vector2(16f, 0f);
             ot.offsetMax = new Vector2(-16f, -4f);
 
-            RectTransform buttons = WP4UI.MakeEmpty(bar, "Buttons");
+            RectTransform buttons = CaseUI.MakeEmpty(bar, "Buttons");
             buttons.anchorMin = new Vector2(0f, 0f);
             buttons.anchorMax = new Vector2(1f, 0.5f);
             buttons.offsetMin = new Vector2(16f, 10f);
             buttons.offsetMax = new Vector2(-16f, -2f);
-            WP4UI.AddHorizontal(buttons.gameObject, 10);
-            WP4UI.MakeButton(buttons, "Desk phone", WP4UI.AccentBurgundy, WP4UI.PaperWhite, HandlePhone, 34f);
-            WP4UI.MakeButton(buttons, "Evidence board", new Color(0.45f, 0.30f, 0.18f, 1f), WP4UI.PaperWhite, HandleBoard, 34f);
-            WP4UI.MakeButton(buttons, "Computer (report)", WP4UI.AccentSage, WP4UI.PaperWhite, HandleComputer, 34f);
-            WP4UI.MakeButton(buttons, "Coffee (Focus)", WP4UI.AccentOchre, WP4UI.PaperWhite, () => DrinkCoffee(), 34f);
+            CaseUI.AddHorizontal(buttons.gameObject, 10);
+            CaseUI.MakeButton(buttons, "Desk phone", CaseUI.AccentBurgundy, CaseUI.PaperWhite, HandlePhone, 34f);
+            CaseUI.MakeButton(buttons, "Evidence board", new Color(0.45f, 0.30f, 0.18f, 1f), CaseUI.PaperWhite, HandleBoard, 34f);
+            CaseUI.MakeButton(buttons, "Computer (report)", CaseUI.AccentSage, CaseUI.PaperWhite, HandleComputer, 34f);
+            CaseUI.MakeButton(buttons, "Coffee (Focus)", CaseUI.AccentOchre, CaseUI.PaperWhite, () => DrinkCoffee(), 34f);
         }
 
         private void BuildToast()
         {
-            toastText = WP4UI.MakeText(canvas.transform, "", 15, new Color(1f, 0.92f, 0.7f, 1f), TextAnchor.MiddleCenter);
+            toastText = CaseUI.MakeText(canvas.transform, "", 15, new Color(1f, 0.92f, 0.7f, 1f), TextAnchor.MiddleCenter);
             toastText.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.85f);
             RectTransform tr = toastText.rectTransform;
             tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0f);
@@ -1635,11 +1898,11 @@ namespace HealthFiles.Day4
 
         private void BuildSplash()
         {
-            RectTransform s = WP4UI.MakePanel(canvas.transform, "Day4Splash", new Color(0.49f, 0.15f, 0.16f, 0.88f), false);
-            WP4UI.Center(s, new Vector2(1400f, 200f));
+            RectTransform s = CaseUI.MakePanel(canvas.transform, "Day4Splash", new Color(0.49f, 0.15f, 0.16f, 0.88f), false);
+            CaseUI.Center(s, new Vector2(1400f, 200f));
             s.localRotation = Quaternion.Euler(0f, 0f, -6f);
-            splashText = WP4UI.MakeText(s, "OBJECTION!", 84, Color.white, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
-            WP4UI.Fill(splashText.rectTransform);
+            splashText = CaseUI.MakeText(s, "OBJECTION!", 84, Color.white, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
+            CaseUI.Fill(splashText.rectTransform);
             splashText.gameObject.AddComponent<Outline>().effectColor = Color.black;
             splash = s.gameObject;
             splash.SetActive(false);
@@ -1656,83 +1919,83 @@ namespace HealthFiles.Day4
             Color inkDark    = new Color(0.118f, 0.075f, 0.082f, 1f);
             Color inkSubtle  = new Color(0.320f, 0.265f, 0.235f, 1f);
 
-            RectTransform dim = WP4UI.MakePanel(canvas.transform, "Day4_PublishPanel", new Color(0.03f, 0.02f, 0.025f, 0.84f));
-            WP4UI.Fill(dim);
+            RectTransform dim = CaseUI.MakePanel(canvas.transform, "Day4_PublishPanel", new Color(0.03f, 0.02f, 0.025f, 0.84f));
+            CaseUI.Fill(dim);
             publishPanel = dim.gameObject;
 
-            RectTransform window = WP4UI.MakePanel(dim, "Window", consoleBg);
-            WP4UI.Center(window, new Vector2(1100f, 650f));
+            RectTransform window = CaseUI.MakePanel(dim, "Window", consoleBg);
+            CaseUI.Center(window, new Vector2(1100f, 650f));
             Outline winOl = window.gameObject.AddComponent<Outline>();
             winOl.effectColor = goldBrass;
             winOl.effectDistance = new Vector2(2.5f, -2.5f);
 
             // Top Burgundy & Brass Dispatch Header (46px)
-            RectTransform header = WP4UI.MakePanel(window, "Header", burgundy, false);
-            WP4UI.TopBand(header, 46f);
-            RectTransform hTrim = WP4UI.MakePanel(header, "HeaderTrim", goldBrass, false);
-            WP4UI.BottomBand(hTrim, 2.5f);
+            RectTransform header = CaseUI.MakePanel(window, "Header", burgundy, false);
+            CaseUI.TopBand(header, 46f);
+            RectTransform hTrim = CaseUI.MakePanel(header, "HeaderTrim", goldBrass, false);
+            CaseUI.BottomBand(hTrim, 2.5f);
 
-            RectTransform badge = WP4UI.MakePanel(header, "Badge", goldBrass, false);
+            RectTransform badge = CaseUI.MakePanel(header, "Badge", goldBrass, false);
             badge.anchorMin = badge.anchorMax = new Vector2(0f, 0.5f);
             badge.pivot = new Vector2(0f, 0.5f);
             badge.sizeDelta = new Vector2(116f, 22f);
             badge.anchoredPosition = new Vector2(16f, 1f);
-            Text bTxt = WP4UI.MakeText(badge, "<b>FINAL DISPATCH</b>", 10, new Color(0.14f, 0.08f, 0.04f, 1f), TextAnchor.MiddleCenter);
-            WP4UI.Fill(bTxt.rectTransform);
+            Text bTxt = CaseUI.MakeText(badge, "<b>FINAL DISPATCH</b>", 10, new Color(0.14f, 0.08f, 0.04f, 1f), TextAnchor.MiddleCenter);
+            CaseUI.Fill(bTxt.rectTransform);
 
-            Text hTitle = WP4UI.MakeText(header, "<b>MDHA OFFICIAL PRESS STATEMENT</b>", 16, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.MiddleLeft);
+            Text hTitle = CaseUI.MakeText(header, "<b>MDHA OFFICIAL PRESS STATEMENT</b>", 16, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.MiddleLeft);
             RectTransform ht = hTitle.rectTransform;
             ht.anchorMin = Vector2.zero; ht.anchorMax = Vector2.one;
             ht.offsetMin = new Vector2(144f, 2f); ht.offsetMax = new Vector2(-280f, 0f);
 
-            Text hRight = WP4UI.MakeText(header, "<color=#FF6B6B>●</color>  <b>MEDORA LIVE  ·  12:00 DEADLINE</b>", 12, goldGlow, TextAnchor.MiddleRight);
+            Text hRight = CaseUI.MakeText(header, "<color=#FF6B6B>●</color>  <b>MEDORA LIVE  ·  12:00 DEADLINE</b>", 12, goldGlow, TextAnchor.MiddleRight);
             RectTransform hr = hRight.rectTransform;
             hr.anchorMin = new Vector2(0.55f, 0f); hr.anchorMax = Vector2.one;
             hr.offsetMin = Vector2.zero; hr.offsetMax = new Vector2(-18f, 0f);
 
             // Body container below header
-            RectTransform body = WP4UI.MakeEmpty(window, "Body");
+            RectTransform body = CaseUI.MakeEmpty(window, "Body");
             body.anchorMin = Vector2.zero; body.anchorMax = Vector2.one;
             body.offsetMin = Vector2.zero; body.offsetMax = new Vector2(0f, -46f);
 
             // ---- LEFT 62%: Official Letterhead Press Release ----
-            RectTransform left = WP4UI.MakePanel(body, "PressSheet", parchment, false);
+            RectTransform left = CaseUI.MakePanel(body, "PressSheet", parchment, false);
             left.anchorMin = new Vector2(0f, 0f);
             left.anchorMax = new Vector2(0.62f, 1f);
             left.offsetMin = Vector2.zero;
             left.offsetMax = Vector2.zero;
 
-            RectTransform splitTrim = WP4UI.MakePanel(left, "SplitTrim", goldBrass, false);
+            RectTransform splitTrim = CaseUI.MakePanel(left, "SplitTrim", goldBrass, false);
             splitTrim.anchorMin = new Vector2(1f, 0f); splitTrim.anchorMax = new Vector2(1f, 1f);
             splitTrim.pivot = new Vector2(1f, 0.5f); splitTrim.sizeDelta = new Vector2(2.5f, 0f);
 
             // Letterhead
-            Text lhEye = WP4UI.MakeText(left, "<b>MEDORA DIGITAL HEALTH AUTHORITY  ·  ROOM 504</b>", 10, burgundy, TextAnchor.UpperLeft);
+            Text lhEye = CaseUI.MakeText(left, "<b>MEDORA DIGITAL HEALTH AUTHORITY  ·  ROOM 504</b>", 10, burgundy, TextAnchor.UpperLeft);
             RectTransform lhe = lhEye.rectTransform;
             lhe.anchorMin = new Vector2(0f, 1f); lhe.anchorMax = new Vector2(0.75f, 1f); lhe.pivot = new Vector2(0f, 1f);
             lhe.sizeDelta = new Vector2(0f, 16f); lhe.anchoredPosition = new Vector2(24f, -16f);
 
-            Text lhMain = WP4UI.MakeText(left, "<b>STATEMENT ON VITAPULSE — CASE ZERO</b>", 19, inkDark, TextAnchor.UpperLeft);
+            Text lhMain = CaseUI.MakeText(left, "<b>STATEMENT ON VITAPULSE — CASE ZERO</b>", 19, inkDark, TextAnchor.UpperLeft);
             RectTransform lhm = lhMain.rectTransform;
             lhm.anchorMin = new Vector2(0f, 1f); lhm.anchorMax = new Vector2(0.76f, 1f); lhm.pivot = new Vector2(0f, 1f);
             lhm.sizeDelta = new Vector2(0f, 26f); lhm.anchoredPosition = new Vector2(24f, -32f);
 
-            Text lhRef = WP4UI.MakeText(left, "REF: MDHA-CZ-04\nFRIDAY · FINAL", 10, inkSubtle, TextAnchor.UpperRight);
+            Text lhRef = CaseUI.MakeText(left, "REF: MDHA-CZ-04\nFRIDAY · FINAL", 10, inkSubtle, TextAnchor.UpperRight);
             RectTransform lhr = lhRef.rectTransform;
             lhr.anchorMin = new Vector2(0.72f, 1f); lhr.anchorMax = new Vector2(1f, 1f); lhr.pivot = new Vector2(1f, 1f);
             lhr.sizeDelta = new Vector2(0f, 34f); lhr.anchoredPosition = new Vector2(-24f, -18f);
 
-            RectTransform lhRule = WP4UI.MakePanel(left, "LetterheadRule", new Color(burgundy.r, burgundy.g, burgundy.b, 0.78f), false);
+            RectTransform lhRule = CaseUI.MakePanel(left, "LetterheadRule", new Color(burgundy.r, burgundy.g, burgundy.b, 0.78f), false);
             lhRule.anchorMin = new Vector2(0f, 1f); lhRule.anchorMax = new Vector2(1f, 1f); lhRule.pivot = new Vector2(0.5f, 1f);
             lhRule.sizeDelta = new Vector2(-48f, 2f); lhRule.anchoredPosition = new Vector2(0f, -64f);
 
             // 3 Structured Finding Cards
-            RectTransform findings = WP4UI.MakeEmpty(left, "Findings");
+            RectTransform findings = CaseUI.MakeEmpty(left, "Findings");
             findings.anchorMin = new Vector2(0f, 0f);
             findings.anchorMax = new Vector2(1f, 1f);
             findings.offsetMin = new Vector2(24f, 82f);
             findings.offsetMax = new Vector2(-24f, -76f);
-            VerticalLayoutGroup fv = WP4UI.AddVertical(findings.gameObject, 10, 0);
+            VerticalLayoutGroup fv = CaseUI.AddVertical(findings.gameObject, 10, 0);
             fv.childControlHeight = true;
             fv.childForceExpandHeight = true;
 
@@ -1741,20 +2004,20 @@ namespace HealthFiles.Day4
             publishOpenText        = CreateFindingBox(findings, "? WHAT IS STILL OPEN",     new Color(0.604f, 0.396f, 0.094f, 1f), cardPaper, inkDark);
 
             // Bottom Clickora Disclosure Strip
-            RectTransform clickBox = WP4UI.MakePanel(left, "ClickoraBox", new Color(burgundy.r, burgundy.g, burgundy.b, 0.11f), false);
+            RectTransform clickBox = CaseUI.MakePanel(left, "ClickoraBox", new Color(burgundy.r, burgundy.g, burgundy.b, 0.11f), false);
             clickBox.anchorMin = new Vector2(0f, 0f); clickBox.anchorMax = new Vector2(1f, 0f); clickBox.pivot = new Vector2(0.5f, 0f);
             clickBox.sizeDelta = new Vector2(-48f, 54f); clickBox.anchoredPosition = new Vector2(0f, 16f);
             Outline cOl = clickBox.gameObject.AddComponent<Outline>();
             cOl.effectColor = new Color(burgundy.r, burgundy.g, burgundy.b, 0.50f);
             cOl.effectDistance = new Vector2(1.5f, -1.5f);
 
-            RectTransform cTag = WP4UI.MakePanel(clickBox, "Tag", burgundy, false);
+            RectTransform cTag = CaseUI.MakePanel(clickBox, "Tag", burgundy, false);
             cTag.anchorMin = cTag.anchorMax = new Vector2(0f, 0.5f); cTag.pivot = new Vector2(0f, 0.5f);
             cTag.sizeDelta = new Vector2(96f, 24f); cTag.anchoredPosition = new Vector2(10f, 0f);
-            Text ctTxt = WP4UI.MakeText(cTag, "<b>WHO PROFITS</b>", 10, goldGlow, TextAnchor.MiddleCenter);
-            WP4UI.Fill(ctTxt.rectTransform);
+            Text ctTxt = CaseUI.MakeText(cTag, "<b>WHO PROFITS</b>", 10, goldGlow, TextAnchor.MiddleCenter);
+            CaseUI.Fill(ctTxt.rectTransform);
 
-            Text cBody = WP4UI.MakeText(clickBox,
+            Text cBody = CaseUI.MakeText(clickBox,
                 "<b>Clickora Media</b> ran the paid hype for VitaPulse and earns from the panic via NovaSleep's SAFE20 affiliate programme.",
                 12, inkDark, TextAnchor.MiddleLeft);
             RectTransform cbRt = cBody.rectTransform;
@@ -1763,42 +2026,42 @@ namespace HealthFiles.Day4
             publishClickoraBox = clickBox.gameObject;
 
             // ---- RIGHT 38%: Dark Burgundy/Gold Broadcast Dispatch Console ----
-            RectTransform right = WP4UI.MakeEmpty(body, "DispatchConsole");
+            RectTransform right = CaseUI.MakeEmpty(body, "DispatchConsole");
             right.anchorMin = new Vector2(0.62f, 0f);
             right.anchorMax = new Vector2(1f, 1f);
             right.offsetMin = new Vector2(22f, 22f);
             right.offsetMax = new Vector2(-22f, -22f);
 
             // Live Broadcast Countdown Card
-            RectTransform clockCard = WP4UI.MakePanel(right, "ClockCard", new Color(0f, 0f, 0f, 0.36f), false);
+            RectTransform clockCard = CaseUI.MakePanel(right, "ClockCard", new Color(0f, 0f, 0f, 0.36f), false);
             clockCard.anchorMin = new Vector2(0f, 1f); clockCard.anchorMax = new Vector2(1f, 1f); clockCard.pivot = new Vector2(0.5f, 1f);
             clockCard.sizeDelta = new Vector2(0f, 118f); clockCard.anchoredPosition = Vector2.zero;
             Outline ccOl = clockCard.gameObject.AddComponent<Outline>();
             ccOl.effectColor = new Color(goldBrass.r, goldBrass.g, goldBrass.b, 0.60f);
             ccOl.effectDistance = new Vector2(1.5f, -1.5f);
 
-            Text ccEye = WP4UI.MakeText(clockCard, "<b>BROADCAST COUNTDOWN</b>", 10, goldBrass, TextAnchor.UpperCenter);
+            Text ccEye = CaseUI.MakeText(clockCard, "<b>BROADCAST COUNTDOWN</b>", 10, goldBrass, TextAnchor.UpperCenter);
             RectTransform cce = ccEye.rectTransform;
             cce.anchorMin = new Vector2(0f, 1f); cce.anchorMax = new Vector2(1f, 1f); cce.pivot = new Vector2(0.5f, 1f);
             cce.sizeDelta = new Vector2(0f, 18f); cce.anchoredPosition = new Vector2(0f, -12f);
 
-            publishClockText = WP4UI.MakeText(clockCard, "09:35", 42, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            publishClockText = CaseUI.MakeText(clockCard, "09:35", 42, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
             RectTransform cct = publishClockText.rectTransform;
             cct.anchorMin = new Vector2(0f, 0.28f); cct.anchorMax = new Vector2(1f, 0.82f);
             cct.offsetMin = cct.offsetMax = Vector2.zero;
 
-            publishClockSubText = WP4UI.MakeText(clockCard, "", 12, new Color(0.61f, 0.89f, 0.77f, 1f), TextAnchor.LowerCenter);
+            publishClockSubText = CaseUI.MakeText(clockCard, "", 12, new Color(0.61f, 0.89f, 0.77f, 1f), TextAnchor.LowerCenter);
             RectTransform ccs = publishClockSubText.rectTransform;
             ccs.anchorMin = new Vector2(0f, 0f); ccs.anchorMax = new Vector2(1f, 0.30f);
             ccs.offsetMin = new Vector2(8f, 10f); ccs.offsetMax = new Vector2(-8f, 0f);
 
             // 2x2 Investigation Scorecard
-            Text scHdr = WP4UI.MakeText(right, "<b>CASE ZERO SUMMARY</b>", 11, new Color(0.85f, 0.77f, 0.63f, 1f), TextAnchor.MiddleLeft);
+            Text scHdr = CaseUI.MakeText(right, "<b>CASE ZERO SUMMARY</b>", 11, new Color(0.85f, 0.77f, 0.63f, 1f), TextAnchor.MiddleLeft);
             RectTransform sch = scHdr.rectTransform;
             sch.anchorMin = new Vector2(0f, 1f); sch.anchorMax = new Vector2(1f, 1f); sch.pivot = new Vector2(0.5f, 1f);
             sch.sizeDelta = new Vector2(0f, 22f); sch.anchoredPosition = new Vector2(0f, -142f);
 
-            RectTransform grid = WP4UI.MakeEmpty(right, "ScoreGrid");
+            RectTransform grid = CaseUI.MakeEmpty(right, "ScoreGrid");
             grid.anchorMin = new Vector2(0f, 1f); grid.anchorMax = new Vector2(1f, 1f); grid.pivot = new Vector2(0.5f, 1f);
             grid.sizeDelta = new Vector2(0f, 196f); grid.anchoredPosition = new Vector2(0f, -170f);
             GridLayoutGroup glg = grid.gameObject.AddComponent<GridLayoutGroup>();
@@ -1813,7 +2076,7 @@ namespace HealthFiles.Day4
             publishRumorVal  = CreateMetricTile(grid, "RUMOR METER",    goldGlow);
 
             // Climactic Gold-Framed Burgundy Stamp & Publish Button
-            Button publish = WP4UI.MakeButton(right, "STAMP & PUBLISH  →", new Color(0.490f, 0.118f, 0.169f, 1f), new Color(0.985f, 0.949f, 0.894f, 1f), Publish, 62f, 20);
+            Button publish = CaseUI.MakeButton(right, "PUBLISH TO MEDORA LIVE  →",new Color(0.490f, 0.118f, 0.169f, 1f), new Color(0.985f, 0.949f, 0.894f, 1f), Publish, 62f, 20);
             RectTransform pr = publish.GetComponent<RectTransform>();
             pr.anchorMin = new Vector2(0f, 0f); pr.anchorMax = new Vector2(1f, 0f); pr.pivot = new Vector2(0.5f, 0f);
             pr.sizeDelta = new Vector2(0f, 64f); pr.anchoredPosition = new Vector2(0f, 28f);
@@ -1823,7 +2086,7 @@ namespace HealthFiles.Day4
             publishButtonLabel = publish.GetComponentInChildren<Text>();
             publishButtonLabel.fontStyle = FontStyle.Bold;
 
-            Text authNote = WP4UI.MakeText(right, "Authorized by Digital Health Investigator · Room 504", 11, new Color(0.73f, 0.65f, 0.56f, 1f), TextAnchor.MiddleCenter);
+            Text authNote = CaseUI.MakeText(right, "Authorized by Digital Health Investigator · Room 504", 11, new Color(0.73f, 0.65f, 0.56f, 1f), TextAnchor.MiddleCenter);
             RectTransform an = authNote.rectTransform;
             an.anchorMin = new Vector2(0f, 0f); an.anchorMax = new Vector2(1f, 0f); an.pivot = new Vector2(0.5f, 0f);
             an.sizeDelta = new Vector2(0f, 22f); an.anchoredPosition = Vector2.zero;
@@ -1833,23 +2096,23 @@ namespace HealthFiles.Day4
 
         private static Text CreateFindingBox(RectTransform parent, string heading, Color accent, Color bg, Color ink)
         {
-            RectTransform card = WP4UI.MakePanel(parent, "Finding_" + heading, bg, false);
-            LayoutElement le = WP4UI.SetLayout(card.gameObject, 110f);
+            RectTransform card = CaseUI.MakePanel(parent, "Finding_" + heading, bg, false);
+            LayoutElement le = CaseUI.SetLayout(card.gameObject, 110f);
             le.flexibleHeight = 1f;
             Outline ol = card.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0.847f, 0.796f, 0.714f, 1f);
             ol.effectDistance = new Vector2(1f, -1f);
 
-            RectTransform stripe = WP4UI.MakePanel(card, "Stripe", accent, false);
+            RectTransform stripe = CaseUI.MakePanel(card, "Stripe", accent, false);
             stripe.anchorMin = new Vector2(0f, 0f); stripe.anchorMax = new Vector2(0f, 1f);
             stripe.pivot = new Vector2(0f, 0.5f); stripe.sizeDelta = new Vector2(4.5f, 0f);
 
-            Text hdr = WP4UI.MakeText(card, $"<b>{heading}</b>", 11, accent, TextAnchor.UpperLeft);
+            Text hdr = CaseUI.MakeText(card, $"<b>{heading}</b>", 11, accent, TextAnchor.UpperLeft);
             RectTransform hrt = hdr.rectTransform;
             hrt.anchorMin = new Vector2(0f, 1f); hrt.anchorMax = new Vector2(1f, 1f); hrt.pivot = new Vector2(0.5f, 1f);
             hrt.sizeDelta = new Vector2(-24f, 20f); hrt.anchoredPosition = new Vector2(4f, -8f);
 
-            Text body = WP4UI.MakeText(card, "", 13, ink, TextAnchor.UpperLeft);
+            Text body = CaseUI.MakeText(card, "", 13, ink, TextAnchor.UpperLeft);
             RectTransform brt = body.rectTransform;
             brt.anchorMin = Vector2.zero; brt.anchorMax = Vector2.one;
             brt.offsetMin = new Vector2(16f, 8f); brt.offsetMax = new Vector2(-12f, -28f);
@@ -1861,17 +2124,17 @@ namespace HealthFiles.Day4
 
         private static Text CreateMetricTile(RectTransform parent, string label, Color valueColor)
         {
-            RectTransform tile = WP4UI.MakePanel(parent, "Tile_" + label, new Color(1f, 1f, 1f, 0.06f), false);
+            RectTransform tile = CaseUI.MakePanel(parent, "Tile_" + label, new Color(1f, 1f, 1f, 0.06f), false);
             Outline ol = tile.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(1f, 1f, 1f, 0.12f);
             ol.effectDistance = new Vector2(1f, -1f);
 
-            Text lbl = WP4UI.MakeText(tile, label, 10, new Color(0.79f, 0.72f, 0.61f, 1f), TextAnchor.UpperLeft, FontStyle.Bold);
+            Text lbl = CaseUI.MakeText(tile, label, 10, new Color(0.79f, 0.72f, 0.61f, 1f), TextAnchor.UpperLeft, FontStyle.Bold);
             RectTransform lrt = lbl.rectTransform;
             lrt.anchorMin = new Vector2(0f, 1f); lrt.anchorMax = new Vector2(1f, 1f); lrt.pivot = new Vector2(0.5f, 1f);
             lrt.sizeDelta = new Vector2(-20f, 18f); lrt.anchoredPosition = new Vector2(0f, -12f);
 
-            Text val = WP4UI.MakeText(tile, "—", 22, valueColor, TextAnchor.LowerLeft);
+            Text val = CaseUI.MakeText(tile, "—", 22, valueColor, TextAnchor.LowerLeft);
             RectTransform vrt = val.rectTransform;
             vrt.anchorMin = Vector2.zero; vrt.anchorMax = Vector2.one;
             vrt.offsetMin = new Vector2(10f, 12f); vrt.offsetMax = new Vector2(-10f, -32f);
@@ -1885,82 +2148,82 @@ namespace HealthFiles.Day4
             Color goldGlow  = new Color(0.949f, 0.788f, 0.420f, 1f);
             Color studioBg  = new Color(0.055f, 0.086f, 0.153f, 1f); // #0E1627
 
-            RectTransform dim = WP4UI.MakePanel(canvas.transform, "Day4_EndingPanel", new Color(0.015f, 0.018f, 0.025f, 0.94f));
-            WP4UI.Fill(dim);
+            RectTransform dim = CaseUI.MakePanel(canvas.transform, "Day4_EndingPanel", new Color(0.015f, 0.018f, 0.025f, 0.72f));
+            CaseUI.Fill(dim);
             endingPanel = dim.gameObject;
 
             // Metallic Broadcast TV Bezel
-            RectTransform tv = WP4UI.MakePanel(dim, "TVBezel", new Color(0.11f, 0.12f, 0.14f, 1f));
-            WP4UI.Center(tv, new Vector2(1100f, 600f), new Vector2(0f, 24f));
+            RectTransform tv = CaseUI.MakePanel(dim, "TVBezel", new Color(0.11f, 0.12f, 0.14f, 1f));
+            CaseUI.Center(tv, new Vector2(1100f, 600f), new Vector2(0f, 24f));
             Outline tvOl = tv.gameObject.AddComponent<Outline>();
             tvOl.effectColor = new Color(0.24f, 0.26f, 0.30f, 1f);
             tvOl.effectDistance = new Vector2(2f, -2f);
 
             // Tiny green power LED on bottom-right bezel
-            RectTransform led = WP4UI.MakePanel(tv, "PowerLED", new Color(0.25f, 0.90f, 0.55f, 1f), false);
+            RectTransform led = CaseUI.MakePanel(tv, "PowerLED", new Color(0.25f, 0.90f, 0.55f, 1f), false);
             led.anchorMin = led.anchorMax = new Vector2(1f, 0f); led.pivot = new Vector2(1f, 0f);
             led.sizeDelta = new Vector2(10f, 4f); led.anchoredPosition = new Vector2(-22f, 5f);
 
             // Inner Broadcast Studio Screen
-            RectTransform screen = WP4UI.MakePanel(tv, "StudioScreen", studioBg);
-            WP4UI.Fill(screen, 14f);
+            RectTransform screen = CaseUI.MakePanel(tv, "StudioScreen", studioBg);
+            CaseUI.Fill(screen, 14f);
             screen.gameObject.AddComponent<RectMask2D>();
 
             // 1) Top Broadcast Bug Bar (56px)
-            RectTransform topBar = WP4UI.MakePanel(screen, "BroadcastTopBar", new Color(0f, 0f, 0f, 0.38f), false);
-            WP4UI.TopBand(topBar, 56f);
-            RectTransform topRule = WP4UI.MakePanel(topBar, "TopRule", new Color(1f, 1f, 1f, 0.12f), false);
-            WP4UI.BottomBand(topRule, 1f);
+            RectTransform topBar = CaseUI.MakePanel(screen, "BroadcastTopBar", new Color(0f, 0f, 0f, 0.38f), false);
+            CaseUI.TopBand(topBar, 56f);
+            RectTransform topRule = CaseUI.MakePanel(topBar, "TopRule", new Color(1f, 1f, 1f, 0.12f), false);
+            CaseUI.BottomBand(topRule, 1f);
 
-            RectTransform logo = WP4UI.MakePanel(topBar, "Logo", new Color(0.78f, 0.10f, 0.12f, 1f), false);
+            RectTransform logo = CaseUI.MakePanel(topBar, "Logo", new Color(0.78f, 0.10f, 0.12f, 1f), false);
             logo.anchorMin = logo.anchorMax = new Vector2(0f, 0.5f); logo.pivot = new Vector2(0f, 0.5f);
             logo.sizeDelta = new Vector2(174f, 32f); logo.anchoredPosition = new Vector2(22f, 0f);
-            Text lt = WP4UI.MakeText(logo, "●  <b>MEDORA LIVE</b>", 15, Color.white, TextAnchor.MiddleCenter);
-            WP4UI.Fill(lt.rectTransform);
+            Text lt = CaseUI.MakeText(logo, "●  <b>MEDORA LIVE</b>", 15, Color.white, TextAnchor.MiddleCenter);
+            CaseUI.Fill(lt.rectTransform);
 
-            Text editionTxt = WP4UI.MakeText(topBar, "12:00 NOON EDITION  ·  CH 04", 13, new Color(0.78f, 0.83f, 0.90f, 1f), TextAnchor.MiddleLeft);
+            Text editionTxt = CaseUI.MakeText(topBar, "12:00 NOON EDITION  ·  CH 04", 13, new Color(0.78f, 0.83f, 0.90f, 1f), TextAnchor.MiddleLeft);
             RectTransform edRt = editionTxt.rectTransform;
             edRt.anchorMin = new Vector2(0f, 0f); edRt.anchorMax = new Vector2(0.55f, 1f);
             edRt.offsetMin = new Vector2(210f, 0f); edRt.offsetMax = Vector2.zero;
 
-            RectTransform tagBox = WP4UI.MakePanel(topBar, "EndingTagBadge", burgundy, false);
+            RectTransform tagBox = CaseUI.MakePanel(topBar, "EndingTagBadge", burgundy, false);
             tagBox.anchorMin = tagBox.anchorMax = new Vector2(1f, 0.5f); tagBox.pivot = new Vector2(1f, 0.5f);
             tagBox.sizeDelta = new Vector2(316f, 32f); tagBox.anchoredPosition = new Vector2(-22f, 0f);
             Outline tbOl = tagBox.gameObject.AddComponent<Outline>();
             tbOl.effectColor = goldBrass;
             tbOl.effectDistance = new Vector2(1.5f, -1.5f);
             endingTagBg = tagBox.GetComponent<Image>();
-            endingTag = WP4UI.MakeText(tagBox, "", 13, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
-            WP4UI.Fill(endingTag.rectTransform, 4f);
+            endingTag = CaseUI.MakeText(tagBox, "", 13, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            CaseUI.Fill(endingTag.rectTransform, 4f);
 
             // 2) Center Split Broadcast Graphics (above 44px ticker)
-            RectTransform stage = WP4UI.MakeEmpty(screen, "BroadcastStage");
+            RectTransform stage = CaseUI.MakeEmpty(screen, "BroadcastStage");
             stage.anchorMin = Vector2.zero; stage.anchorMax = Vector2.one;
             stage.offsetMin = new Vector2(22f, 62f); stage.offsetMax = new Vector2(-22f, -72f);
 
             // Left 62%: Main Lower-Third News Desk + Live City Rumor Bar
-            RectTransform leftCol = WP4UI.MakeEmpty(stage, "NewsDeskCol");
+            RectTransform leftCol = CaseUI.MakeEmpty(stage, "NewsDeskCol");
             leftCol.anchorMin = new Vector2(0f, 0f); leftCol.anchorMax = new Vector2(0.62f, 1f);
             leftCol.offsetMin = Vector2.zero; leftCol.offsetMax = new Vector2(-14f, 0f);
 
-            RectTransform storyCard = WP4UI.MakePanel(leftCol, "StoryCard", new Color(1f, 1f, 1f, 0.06f), false);
+            RectTransform storyCard = CaseUI.MakePanel(leftCol, "StoryCard", new Color(1f, 1f, 1f, 0.06f), false);
             storyCard.anchorMin = new Vector2(0f, 0f); storyCard.anchorMax = new Vector2(1f, 1f);
             storyCard.offsetMin = new Vector2(0f, 58f); storyCard.offsetMax = Vector2.zero;
             Outline scOl = storyCard.gameObject.AddComponent<Outline>();
             scOl.effectColor = new Color(1f, 1f, 1f, 0.12f);
             scOl.effectDistance = new Vector2(1f, -1f);
 
-            RectTransform accentBar = WP4UI.MakePanel(storyCard, "AccentStripe", burgundy, false);
+            RectTransform accentBar = CaseUI.MakePanel(storyCard, "AccentStripe", burgundy, false);
             accentBar.anchorMin = new Vector2(0f, 0f); accentBar.anchorMax = new Vector2(0f, 1f);
             accentBar.pivot = new Vector2(0f, 0.5f); accentBar.sizeDelta = new Vector2(6f, 0f);
             endingAccentStripe = accentBar.GetComponent<Image>();
 
-            Text specEye = WP4UI.MakeText(storyCard, "<b>SPECIAL REPORT  ·  PUBLIC HEALTH DESK</b>", 11, goldGlow, TextAnchor.UpperLeft);
+            Text specEye = CaseUI.MakeText(storyCard, "<b>SPECIAL REPORT  ·  PUBLIC HEALTH DESK</b>", 11, goldGlow, TextAnchor.UpperLeft);
             RectTransform seRt = specEye.rectTransform;
             seRt.anchorMin = new Vector2(0f, 1f); seRt.anchorMax = new Vector2(1f, 1f); seRt.pivot = new Vector2(0.5f, 1f);
             seRt.sizeDelta = new Vector2(-44f, 20f); seRt.anchoredPosition = new Vector2(6f, -22f);
 
-            endingHeadline = WP4UI.MakeText(storyCard, "", 28, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
+            endingHeadline = CaseUI.MakeText(storyCard, "", 28, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
             RectTransform eh = endingHeadline.rectTransform;
             eh.anchorMin = new Vector2(0f, 1f); eh.anchorMax = new Vector2(1f, 1f); eh.pivot = new Vector2(0.5f, 1f);
             eh.sizeDelta = new Vector2(-44f, 92f); eh.anchoredPosition = new Vector2(6f, -48f);
@@ -1968,38 +2231,38 @@ namespace HealthFiles.Day4
             endingHeadline.resizeTextMinSize = 20;
             endingHeadline.resizeTextMaxSize = 28;
 
-            endingBody = WP4UI.MakeText(storyCard, "", 16, new Color(0.86f, 0.90f, 0.95f, 1f), TextAnchor.UpperLeft);
+            endingBody = CaseUI.MakeText(storyCard, "", 16, new Color(0.86f, 0.90f, 0.95f, 1f), TextAnchor.UpperLeft);
             RectTransform eb = endingBody.rectTransform;
             eb.anchorMin = Vector2.zero; eb.anchorMax = Vector2.one;
             eb.offsetMin = new Vector2(28f, 20f); eb.offsetMax = new Vector2(-20f, -150f);
 
             // Live City Rumor Strip
-            RectTransform rumorStrip = WP4UI.MakePanel(leftCol, "RumorStrip", new Color(0f, 0f, 0f, 0.36f), false);
-            WP4UI.BottomBand(rumorStrip, 44f);
+            RectTransform rumorStrip = CaseUI.MakePanel(leftCol, "RumorStrip", new Color(0f, 0f, 0f, 0.36f), false);
+            CaseUI.BottomBand(rumorStrip, 44f);
             Outline rsOl = rumorStrip.gameObject.AddComponent<Outline>();
             rsOl.effectColor = new Color(1f, 1f, 1f, 0.12f);
             rsOl.effectDistance = new Vector2(1f, -1f);
 
-            endingRumorText = WP4UI.MakeText(rumorStrip, "CITY RUMOR METER: <b>0%</b>", 12, new Color(0.82f, 0.87f, 0.94f, 1f), TextAnchor.MiddleLeft);
+            endingRumorText = CaseUI.MakeText(rumorStrip, "CITY RUMOR METER: <b>0%</b>", 12, new Color(0.82f, 0.87f, 0.94f, 1f), TextAnchor.MiddleLeft);
             RectTransform ert = endingRumorText.rectTransform;
             ert.anchorMin = new Vector2(0f, 0f); ert.anchorMax = new Vector2(0.36f, 1f);
             ert.offsetMin = new Vector2(14f, 0f); ert.offsetMax = Vector2.zero;
 
-            RectTransform rTrack = WP4UI.MakePanel(rumorStrip, "RumorTrack", new Color(1f, 1f, 1f, 0.12f), false);
+            RectTransform rTrack = CaseUI.MakePanel(rumorStrip, "RumorTrack", new Color(1f, 1f, 1f, 0.12f), false);
             rTrack.anchorMin = new Vector2(0.37f, 0.5f); rTrack.anchorMax = new Vector2(0.66f, 0.5f);
             rTrack.sizeDelta = new Vector2(0f, 10f);
-            endingRumorBarFill = WP4UI.MakePanel(rTrack, "Fill", new Color(0.22f, 0.63f, 0.41f, 1f), false);
+            endingRumorBarFill = CaseUI.MakePanel(rTrack, "Fill", new Color(0.22f, 0.63f, 0.41f, 1f), false);
             endingRumorBarFill.anchorMin = Vector2.zero; endingRumorBarFill.anchorMax = new Vector2(0.5f, 1f);
             endingRumorBarFill.offsetMin = endingRumorBarFill.offsetMax = Vector2.zero;
             endingRumorBarImg = endingRumorBarFill.GetComponent<Image>();
 
-            endingTrendText = WP4UI.MakeText(rumorStrip, "", 12, goldGlow, TextAnchor.MiddleRight);
+            endingTrendText = CaseUI.MakeText(rumorStrip, "", 12, goldGlow, TextAnchor.MiddleRight);
             RectTransform ett = endingTrendText.rectTransform;
             ett.anchorMin = new Vector2(0.67f, 0f); ett.anchorMax = new Vector2(1f, 1f);
             ett.offsetMin = Vector2.zero; ett.offsetMax = new Vector2(-14f, 0f);
 
             // Right 38%: Broadcast Metrics Overlay
-            RectTransform rightCol = WP4UI.MakePanel(stage, "MetricsOverlay", new Color(0f, 0f, 0f, 0.42f), false);
+            RectTransform rightCol = CaseUI.MakePanel(stage, "MetricsOverlay", new Color(0f, 0f, 0f, 0.42f), false);
             rightCol.anchorMin = new Vector2(0.62f, 0f); rightCol.anchorMax = new Vector2(1f, 1f);
             rightCol.offsetMin = new Vector2(6f, 0f); rightCol.offsetMax = Vector2.zero;
             Outline rcOl = rightCol.gameObject.AddComponent<Outline>();
@@ -2007,30 +2270,30 @@ namespace HealthFiles.Day4
             rcOl.effectDistance = new Vector2(1.5f, -1.5f);
 
             // Score + Big Gold Grade Medallion
-            Text scEye = WP4UI.MakeText(rightCol, "<b>DAY 4 SCORE</b>", 11, goldBrass, TextAnchor.UpperLeft);
+            Text scEye = CaseUI.MakeText(rightCol, "<b>DAY 4 SCORE</b>", 11, goldBrass, TextAnchor.UpperLeft);
             RectTransform sce = scEye.rectTransform;
             sce.anchorMin = new Vector2(0f, 1f); sce.anchorMax = new Vector2(0.7f, 1f); sce.pivot = new Vector2(0f, 1f);
             sce.sizeDelta = new Vector2(0f, 18f); sce.anchoredPosition = new Vector2(20f, -20f);
 
-            endingTotalText = WP4UI.MakeText(rightCol, "<b>0</b> / 100", 36, Color.white, TextAnchor.MiddleLeft);
+            endingTotalText = CaseUI.MakeText(rightCol, "<b>0</b> / 100", 36, Color.white, TextAnchor.MiddleLeft);
             RectTransform etot = endingTotalText.rectTransform;
             etot.anchorMin = new Vector2(0f, 1f); etot.anchorMax = new Vector2(0.72f, 1f); etot.pivot = new Vector2(0f, 1f);
             etot.sizeDelta = new Vector2(0f, 48f); etot.anchoredPosition = new Vector2(20f, -38f);
 
-            RectTransform gradeMed = WP4UI.MakePanel(rightCol, "GradeMedallion", burgundy, false);
+            RectTransform gradeMed = CaseUI.MakePanel(rightCol, "GradeMedallion", burgundy, false);
             gradeMed.anchorMin = gradeMed.anchorMax = new Vector2(1f, 1f); gradeMed.pivot = new Vector2(1f, 1f);
             gradeMed.sizeDelta = new Vector2(66f, 66f); gradeMed.anchoredPosition = new Vector2(-20f, -20f);
             Outline gmOl = gradeMed.gameObject.AddComponent<Outline>();
             gmOl.effectColor = goldGlow;
             gmOl.effectDistance = new Vector2(2f, -2f);
-            Text gmLbl = WP4UI.MakeText(gradeMed, "<b>GRADE</b>", 9, goldGlow, TextAnchor.UpperCenter);
+            Text gmLbl = CaseUI.MakeText(gradeMed, "<b>GRADE</b>", 9, goldGlow, TextAnchor.UpperCenter);
             RectTransform gmlRt = gmLbl.rectTransform;
             gmlRt.anchorMin = new Vector2(0f, 0.72f); gmlRt.anchorMax = new Vector2(1f, 0.96f); gmlRt.offsetMin = gmlRt.offsetMax = Vector2.zero;
-            endingGradeText = WP4UI.MakeText(gradeMed, "<b>A</b>", 30, Color.white, TextAnchor.MiddleCenter);
+            endingGradeText = CaseUI.MakeText(gradeMed, "<b>A</b>", 30, Color.white, TextAnchor.MiddleCenter);
             RectTransform gmtRt = endingGradeText.rectTransform;
             gmtRt.anchorMin = new Vector2(0f, 0.04f); gmtRt.anchorMax = new Vector2(1f, 0.78f); gmtRt.offsetMin = gmtRt.offsetMax = Vector2.zero;
 
-            RectTransform mRule = WP4UI.MakePanel(rightCol, "MetricRule", new Color(1f, 1f, 1f, 0.12f), false);
+            RectTransform mRule = CaseUI.MakePanel(rightCol, "MetricRule", new Color(1f, 1f, 1f, 0.12f), false);
             mRule.anchorMin = new Vector2(0f, 1f); mRule.anchorMax = new Vector2(1f, 1f); mRule.pivot = new Vector2(0.5f, 1f);
             mRule.sizeDelta = new Vector2(-40f, 1f); mRule.anchoredPosition = new Vector2(0f, -104f);
 
@@ -2039,42 +2302,42 @@ namespace HealthFiles.Day4
             CreateEndingBar(rightCol, "REPORT DRAFT",   -204f, new Color(0.22f, 0.63f, 0.41f, 1f), out endingReportVal, out endingReportFill);
             CreateEndingBar(rightCol, "VITO REBUTTAL",  -276f, new Color(0.38f, 0.65f, 0.98f, 1f), out endingVitoVal,   out endingVitoFill);
 
-            RectTransform mBotRule = WP4UI.MakePanel(rightCol, "MetricBotRule", new Color(1f, 1f, 1f, 0.12f), false);
+            RectTransform mBotRule = CaseUI.MakePanel(rightCol, "MetricBotRule", new Color(1f, 1f, 1f, 0.12f), false);
             mBotRule.anchorMin = new Vector2(0f, 0f); mBotRule.anchorMax = new Vector2(1f, 0f); mBotRule.pivot = new Vector2(0.5f, 0f);
             mBotRule.sizeDelta = new Vector2(-40f, 1f); mBotRule.anchoredPosition = new Vector2(0f, 50f);
 
-            endingPublishedText = WP4UI.MakeText(rightCol, "", 13, new Color(0.76f, 0.82f, 0.90f, 1f), TextAnchor.MiddleCenter);
+            endingPublishedText = CaseUI.MakeText(rightCol, "", 13, new Color(0.76f, 0.82f, 0.90f, 1f), TextAnchor.MiddleCenter);
             RectTransform epRt = endingPublishedText.rectTransform;
             epRt.anchorMin = new Vector2(0f, 0f); epRt.anchorMax = new Vector2(1f, 0f); epRt.pivot = new Vector2(0.5f, 0f);
             epRt.sizeDelta = new Vector2(-24f, 44f); epRt.anchoredPosition = new Vector2(0f, 4f);
 
             // 3) Dual-Layer Breaking News Ticker at Bottom of TV Screen
-            RectTransform band = WP4UI.MakePanel(screen, "TickerBand", new Color(0.58f, 0.07f, 0.11f, 1f), false);
-            WP4UI.BottomBand(band, 42f, 0f);
-            RectTransform bandTrim = WP4UI.MakePanel(band, "TickerTrim", new Color(goldGlow.r, goldGlow.g, goldGlow.b, 0.60f), false);
-            WP4UI.TopBand(bandTrim, 2f);
+            RectTransform band = CaseUI.MakePanel(screen, "TickerBand", new Color(0.58f, 0.07f, 0.11f, 1f), false);
+            CaseUI.BottomBand(band, 42f, 0f);
+            RectTransform bandTrim = CaseUI.MakePanel(band, "TickerTrim", new Color(goldGlow.r, goldGlow.g, goldGlow.b, 0.60f), false);
+            CaseUI.TopBand(bandTrim, 2f);
 
-            RectTransform brkTag = WP4UI.MakePanel(band, "BreakingTag", new Color(0.80f, 0.10f, 0.13f, 1f), false);
+            RectTransform brkTag = CaseUI.MakePanel(band, "BreakingTag", new Color(0.80f, 0.10f, 0.13f, 1f), false);
             brkTag.anchorMin = new Vector2(0f, 0f); brkTag.anchorMax = new Vector2(0f, 1f); brkTag.pivot = new Vector2(0f, 0.5f);
             brkTag.sizeDelta = new Vector2(126f, 0f);
-            Text brkTxt = WP4UI.MakeText(brkTag, "<b>BREAKING</b>", 14, Color.white, TextAnchor.MiddleCenter);
-            WP4UI.Fill(brkTxt.rectTransform);
+            Text brkTxt = CaseUI.MakeText(brkTag, "<b>BREAKING</b>", 14, Color.white, TextAnchor.MiddleCenter);
+            CaseUI.Fill(brkTxt.rectTransform);
 
-            RectTransform tickMask = WP4UI.MakeEmpty(band, "TickerMask");
+            RectTransform tickMask = CaseUI.MakeEmpty(band, "TickerMask");
             tickMask.anchorMin = Vector2.zero; tickMask.anchorMax = Vector2.one;
             tickMask.offsetMin = new Vector2(132f, 0f); tickMask.offsetMax = new Vector2(-8f, 0f);
             tickMask.gameObject.AddComponent<RectMask2D>();
 
-            tickerRect = WP4UI.MakeEmpty(tickMask, "Ticker");
+            tickerRect = CaseUI.MakeEmpty(tickMask, "Ticker");
             tickerRect.anchorMin = tickerRect.anchorMax = new Vector2(0f, 0.5f);
             tickerRect.pivot = new Vector2(0f, 0.5f);
             tickerRect.sizeDelta = new Vector2(2600f, 40f);
-            tickerText = WP4UI.MakeText(tickerRect, "", 16, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
-            WP4UI.Fill(tickerText.rectTransform);
+            tickerText = CaseUI.MakeText(tickerRect, "", 16, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            CaseUI.Fill(tickerText.rectTransform);
             tickerText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // Evening in Room 504 button below TV bezel
-            Button next = WP4UI.MakeButton(dim, "Evening in Room 504  →", new Color(0.110f, 0.369f, 0.290f, 1f), new Color(0.985f, 0.949f, 0.894f, 1f), StartEpilogue, 46f, 16);
+            Button next = CaseUI.MakeButton(dim, "Evening in Room 504  →", new Color(0.110f, 0.369f, 0.290f, 1f), new Color(0.985f, 0.949f, 0.894f, 1f), StartEpilogue, 46f, 16);
             RectTransform nr = next.GetComponent<RectTransform>();
             nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 0f); nr.pivot = new Vector2(0.5f, 0f);
             nr.sizeDelta = new Vector2(320f, 46f); nr.anchoredPosition = new Vector2(0f, 14f);
@@ -2087,21 +2350,21 @@ namespace HealthFiles.Day4
 
         private static void CreateEndingBar(RectTransform parent, string label, float topY, Color barCol, out Text valTxt, out RectTransform fillRt)
         {
-            Text lbl = WP4UI.MakeText(parent, $"<b>{label}</b>", 11, new Color(0.80f, 0.85f, 0.92f, 1f), TextAnchor.MiddleLeft);
+            Text lbl = CaseUI.MakeText(parent, $"<b>{label}</b>", 11, new Color(0.80f, 0.85f, 0.92f, 1f), TextAnchor.MiddleLeft);
             RectTransform lrt = lbl.rectTransform;
             lrt.anchorMin = new Vector2(0f, 1f); lrt.anchorMax = new Vector2(0.7f, 1f); lrt.pivot = new Vector2(0f, 1f);
             lrt.sizeDelta = new Vector2(0f, 20f); lrt.anchoredPosition = new Vector2(20f, topY);
 
-            valTxt = WP4UI.MakeText(parent, "0 / 40", 12, Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
+            valTxt = CaseUI.MakeText(parent, "0 / 40", 12, Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
             RectTransform vrt = valTxt.rectTransform;
             vrt.anchorMin = new Vector2(0.5f, 1f); vrt.anchorMax = new Vector2(1f, 1f); vrt.pivot = new Vector2(1f, 1f);
             vrt.sizeDelta = new Vector2(0f, 20f); vrt.anchoredPosition = new Vector2(-20f, topY);
 
-            RectTransform track = WP4UI.MakePanel(parent, "Track_" + label, new Color(1f, 1f, 1f, 0.12f), false);
+            RectTransform track = CaseUI.MakePanel(parent, "Track_" + label, new Color(1f, 1f, 1f, 0.12f), false);
             track.anchorMin = new Vector2(0f, 1f); track.anchorMax = new Vector2(1f, 1f); track.pivot = new Vector2(0.5f, 1f);
             track.sizeDelta = new Vector2(-40f, 10f); track.anchoredPosition = new Vector2(0f, topY - 26f);
 
-            fillRt = WP4UI.MakePanel(track, "Fill", barCol, false);
+            fillRt = CaseUI.MakePanel(track, "Fill", barCol, false);
             fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = new Vector2(0.5f, 1f);
             fillRt.offsetMin = fillRt.offsetMax = Vector2.zero;
         }
@@ -2116,131 +2379,131 @@ namespace HealthFiles.Day4
             Color inkDark    = new Color(0.118f, 0.075f, 0.082f, 1f);
             Color inkSubtle  = new Color(0.320f, 0.265f, 0.235f, 1f);
 
-            RectTransform dim = WP4UI.MakePanel(canvas.transform, "Day4_CaseClosed", new Color(0.02f, 0.02f, 0.03f, 0.95f));
-            WP4UI.Fill(dim);
+            RectTransform dim = CaseUI.MakePanel(canvas.transform, "Day4_CaseClosed", new Color(0.02f, 0.02f, 0.03f, 0.95f));
+            CaseUI.Fill(dim);
             closedPanel = dim.gameObject;
 
-            RectTransform window = WP4UI.MakePanel(dim, "Window", sheetBg);
-            WP4UI.Center(window, new Vector2(1100f, 650f));
+            RectTransform window = CaseUI.MakePanel(dim, "Window", sheetBg);
+            CaseUI.Center(window, new Vector2(1100f, 650f));
             Outline wOl = window.gameObject.AddComponent<Outline>();
             wOl.effectColor = goldBrass;
             wOl.effectDistance = new Vector2(2.5f, -2.5f);
 
             // 1) Ceremonial Burgundy & Gold Header (74px) + Angled CASE CLOSED Seal
-            RectTransform header = WP4UI.MakePanel(window, "Header", burgundy, false);
-            WP4UI.TopBand(header, 74f);
-            RectTransform hTrim = WP4UI.MakePanel(header, "HeaderTrim", goldBrass, false);
-            WP4UI.BottomBand(hTrim, 2.5f);
+            RectTransform header = CaseUI.MakePanel(window, "Header", burgundy, false);
+            CaseUI.TopBand(header, 74f);
+            RectTransform hTrim = CaseUI.MakePanel(header, "HeaderTrim", goldBrass, false);
+            CaseUI.BottomBand(hTrim, 2.5f);
 
-            Text hTitle = WP4UI.MakeText(header, "<b>THE HEALTH FILES: CASE ZERO</b>", 24, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.UpperLeft);
+            Text hTitle = CaseUI.MakeText(header, "<b>THE HEALTH FILES: CASE ZERO</b>", 24, new Color(0.985f, 0.949f, 0.894f, 1f), TextAnchor.UpperLeft);
             RectTransform ht = hTitle.rectTransform;
             ht.anchorMin = new Vector2(0f, 1f); ht.anchorMax = new Vector2(0.78f, 1f); ht.pivot = new Vector2(0f, 1f);
             ht.sizeDelta = new Vector2(0f, 32f); ht.anchoredPosition = new Vector2(26f, -12f);
 
-            Text hSub = WP4UI.MakeText(header,
+            Text hSub = CaseUI.MakeText(header,
                 "HALLWAY TV, FOR THE FIRST TIME ALL WEEK:  <b>MEDORA WEATHER</b>  ·  Rain clearing tonight. Sunny on Saturday.",
                 13, new Color(0.92f, 0.85f, 0.74f, 1f), TextAnchor.LowerLeft);
             RectTransform hs = hSub.rectTransform;
             hs.anchorMin = new Vector2(0f, 0f); hs.anchorMax = new Vector2(0.78f, 0.42f);
             hs.offsetMin = new Vector2(26f, 10f); hs.offsetMax = Vector2.zero;
 
-            RectTransform seal = WP4UI.MakePanel(header, "CaseClosedSeal", new Color(0.29f, 0.08f, 0.12f, 1f), false);
+            RectTransform seal = CaseUI.MakePanel(header, "CaseClosedSeal", new Color(0.29f, 0.08f, 0.12f, 1f), false);
             seal.anchorMin = seal.anchorMax = new Vector2(1f, 0.5f); seal.pivot = new Vector2(1f, 0.5f);
             seal.sizeDelta = new Vector2(174f, 38f); seal.anchoredPosition = new Vector2(-24f, 1f);
             seal.localRotation = Quaternion.Euler(0f, 0f, -2.6f);
             Outline sOl = seal.gameObject.AddComponent<Outline>();
             sOl.effectColor = goldGlow;
             sOl.effectDistance = new Vector2(2f, -2f);
-            Text sTxt = WP4UI.MakeText(seal, "<b>CASE CLOSED</b>", 16, goldGlow, TextAnchor.MiddleCenter);
-            WP4UI.Fill(sTxt.rectTransform);
+            Text sTxt = CaseUI.MakeText(seal, "<b>CASE CLOSED</b>", 16, goldGlow, TextAnchor.MiddleCenter);
+            CaseUI.Fill(sTxt.rectTransform);
 
             // 2) Top Row: Executive Rank Seal (Left 42%) + DHLI Literacy Profile (Right 58%)
-            RectTransform topRow = WP4UI.MakeEmpty(window, "TopSummary");
+            RectTransform topRow = CaseUI.MakeEmpty(window, "TopSummary");
             topRow.anchorMin = new Vector2(0f, 1f); topRow.anchorMax = new Vector2(1f, 1f); topRow.pivot = new Vector2(0.5f, 1f);
             topRow.sizeDelta = new Vector2(-52f, 134f); topRow.anchoredPosition = new Vector2(0f, -92f);
 
             // Left Card: Investigator Seal
-            RectTransform rankCard = WP4UI.MakePanel(topRow, "RankCard", cardBg, false);
+            RectTransform rankCard = CaseUI.MakePanel(topRow, "RankCard", cardBg, false);
             rankCard.anchorMin = new Vector2(0f, 0f); rankCard.anchorMax = new Vector2(0.42f, 1f);
             rankCard.offsetMin = Vector2.zero; rankCard.offsetMax = new Vector2(-8f, 0f);
             Outline rkOl = rankCard.gameObject.AddComponent<Outline>();
             rkOl.effectColor = new Color(0.847f, 0.796f, 0.714f, 1f);
             rkOl.effectDistance = new Vector2(1f, -1f);
-            RectTransform rkStripe = WP4UI.MakePanel(rankCard, "Stripe", burgundy, false);
+            RectTransform rkStripe = CaseUI.MakePanel(rankCard, "Stripe", burgundy, false);
             rkStripe.anchorMin = new Vector2(0f, 0f); rkStripe.anchorMax = new Vector2(0f, 1f);
             rkStripe.pivot = new Vector2(0f, 0.5f); rkStripe.sizeDelta = new Vector2(5f, 0f);
 
-            RectTransform med = WP4UI.MakePanel(rankCard, "EndingMedallion", burgundy, false);
+            RectTransform med = CaseUI.MakePanel(rankCard, "EndingMedallion", burgundy, false);
             med.anchorMin = med.anchorMax = new Vector2(0f, 0.5f); med.pivot = new Vector2(0f, 0.5f);
             med.sizeDelta = new Vector2(82f, 82f); med.anchoredPosition = new Vector2(20f, 0f);
             Outline mOl = med.gameObject.AddComponent<Outline>();
             mOl.effectColor = goldBrass;
             mOl.effectDistance = new Vector2(2f, -2f);
-            closedEndBadgeText = WP4UI.MakeText(med, "<b>END A</b>", 11, goldGlow, TextAnchor.UpperCenter);
+            closedEndBadgeText = CaseUI.MakeText(med, "<b>END A</b>", 11, goldGlow, TextAnchor.UpperCenter);
             RectTransform ceb = closedEndBadgeText.rectTransform;
             ceb.anchorMin = new Vector2(0f, 0.72f); ceb.anchorMax = new Vector2(1f, 0.96f); ceb.offsetMin = ceb.offsetMax = Vector2.zero;
-            closedGradeBigText = WP4UI.MakeText(med, "<b>S</b>", 38, Color.white, TextAnchor.MiddleCenter);
+            closedGradeBigText = CaseUI.MakeText(med, "<b>S</b>", 38, Color.white, TextAnchor.MiddleCenter);
             RectTransform cgb = closedGradeBigText.rectTransform;
             cgb.anchorMin = new Vector2(0f, 0.04f); cgb.anchorMax = new Vector2(1f, 0.78f); cgb.offsetMin = cgb.offsetMax = Vector2.zero;
 
-            closedRankText = WP4UI.MakeText(rankCard, "<b>LEAD EVIDENCE ANALYST</b>", 12, burgundy, TextAnchor.UpperLeft);
+            closedRankText = CaseUI.MakeText(rankCard, "<b>LEAD EVIDENCE ANALYST</b>", 12, burgundy, TextAnchor.UpperLeft);
             RectTransform crt = closedRankText.rectTransform;
             crt.anchorMin = new Vector2(0f, 0.68f); crt.anchorMax = new Vector2(1f, 0.90f);
             crt.offsetMin = new Vector2(118f, 0f); crt.offsetMax = new Vector2(-12f, 0f);
 
-            closedScoreText = WP4UI.MakeText(rankCard, "<b>Report Score: 90 / 100</b>", 18, inkDark, TextAnchor.MiddleLeft);
+            closedScoreText = CaseUI.MakeText(rankCard, "<b>Report Score: 90 / 100</b>", 18, inkDark, TextAnchor.MiddleLeft);
             RectTransform cst = closedScoreText.rectTransform;
             cst.anchorMin = new Vector2(0f, 0.36f); cst.anchorMax = new Vector2(1f, 0.68f);
             cst.offsetMin = new Vector2(118f, 0f); cst.offsetMax = new Vector2(-12f, 0f);
 
-            closedSummarySubText = WP4UI.MakeText(rankCard, "", 12, inkSubtle, TextAnchor.LowerLeft);
+            closedSummarySubText = CaseUI.MakeText(rankCard, "", 12, inkSubtle, TextAnchor.LowerLeft);
             RectTransform css = closedSummarySubText.rectTransform;
             css.anchorMin = new Vector2(0f, 0.12f); css.anchorMax = new Vector2(1f, 0.38f);
             css.offsetMin = new Vector2(118f, 0f); css.offsetMax = new Vector2(-12f, 0f);
 
             // Right Card: DHLI Profile Bars
-            RectTransform dhliCard = WP4UI.MakePanel(topRow, "DhliCard", cardBg, false);
+            RectTransform dhliCard = CaseUI.MakePanel(topRow, "DhliCard", cardBg, false);
             dhliCard.anchorMin = new Vector2(0.42f, 0f); dhliCard.anchorMax = new Vector2(1f, 1f);
             dhliCard.offsetMin = new Vector2(8f, 0f); dhliCard.offsetMax = Vector2.zero;
             Outline dOl = dhliCard.gameObject.AddComponent<Outline>();
             dOl.effectColor = new Color(0.847f, 0.796f, 0.714f, 1f);
             dOl.effectDistance = new Vector2(1f, -1f);
 
-            Text dhliHdr = WP4UI.MakeText(dhliCard, "<b>DHLI DIGITAL HEALTH LITERACY PROFILE</b>", 11, burgundy, TextAnchor.UpperLeft);
+            Text dhliHdr = CaseUI.MakeText(dhliCard, "<b>DHLI DIGITAL HEALTH LITERACY PROFILE</b>", 11, burgundy, TextAnchor.UpperLeft);
             RectTransform dhlH = dhliHdr.rectTransform;
             dhlH.anchorMin = new Vector2(0f, 1f); dhlH.anchorMax = new Vector2(0.68f, 1f); dhlH.pivot = new Vector2(0f, 1f);
             dhlH.sizeDelta = new Vector2(0f, 20f); dhlH.anchoredPosition = new Vector2(16f, -12f);
 
-            closedModeText = WP4UI.MakeText(dhliCard, "<b>Balanced Investigator</b>", 11, new Color(0.110f, 0.369f, 0.290f, 1f), TextAnchor.UpperRight);
+            closedModeText = CaseUI.MakeText(dhliCard, "<b>Balanced Investigator</b>", 11, new Color(0.110f, 0.369f, 0.290f, 1f), TextAnchor.UpperRight);
             RectTransform cmt = closedModeText.rectTransform;
             cmt.anchorMin = new Vector2(0.62f, 1f); cmt.anchorMax = new Vector2(1f, 1f); cmt.pivot = new Vector2(1f, 1f);
             cmt.sizeDelta = new Vector2(0f, 20f); cmt.anchoredPosition = new Vector2(-16f, -12f);
 
-            RectTransform barRow = WP4UI.MakeEmpty(dhliCard, "DhliBars");
+            RectTransform barRow = CaseUI.MakeEmpty(dhliCard, "DhliBars");
             barRow.anchorMin = new Vector2(0f, 0.34f); barRow.anchorMax = new Vector2(1f, 0.74f);
             barRow.offsetMin = new Vector2(16f, 0f); barRow.offsetMax = new Vector2(-16f, 0f);
-            HorizontalLayoutGroup bHlg = WP4UI.AddHorizontal(barRow.gameObject, 16);
+            HorizontalLayoutGroup bHlg = CaseUI.AddHorizontal(barRow.gameObject, 16);
             bHlg.childControlHeight = true; bHlg.childForceExpandHeight = true;
 
             CreateDhliBar(barRow, "Reliability", burgundy,                           out dhliRelVal,  out dhliRelFill);
             CreateDhliBar(barRow, "Privacy",     new Color(0.102f, 0.271f, 0.400f, 1f), out dhliPrivVal, out dhliPrivFill);
             CreateDhliBar(barRow, "Navigation",  new Color(0.110f, 0.369f, 0.290f, 1f), out dhliNavVal,  out dhliNavFill);
 
-            closedTipText = WP4UI.MakeText(dhliCard, "", 12, inkSubtle, TextAnchor.LowerLeft);
+            closedTipText = CaseUI.MakeText(dhliCard, "", 12, inkSubtle, TextAnchor.LowerLeft);
             RectTransform ctRt = closedTipText.rectTransform;
             ctRt.anchorMin = new Vector2(0f, 0f); ctRt.anchorMax = new Vector2(1f, 0.34f);
             ctRt.offsetMin = new Vector2(16f, 10f); ctRt.offsetMax = new Vector2(-16f, 0f);
 
             // 3) Middle Row: THE CITIZENS OF MEDORA — 5 Framed Portrait Epilogue Cards
-            Text citHdr = WP4UI.MakeText(window, "<b>THE CITIZENS OF MEDORA  —  EPILOGUE</b>", 12, burgundy, TextAnchor.MiddleLeft);
+            Text citHdr = CaseUI.MakeText(window, "<b>THE CITIZENS OF MEDORA  —  EPILOGUE</b>", 12, burgundy, TextAnchor.MiddleLeft);
             RectTransform chRt = citHdr.rectTransform;
             chRt.anchorMin = new Vector2(0f, 1f); chRt.anchorMax = new Vector2(1f, 1f); chRt.pivot = new Vector2(0.5f, 1f);
             chRt.sizeDelta = new Vector2(-52f, 22f); chRt.anchoredPosition = new Vector2(0f, -246f);
 
-            RectTransform citRow = WP4UI.MakeEmpty(window, "CitizenCards");
+            RectTransform citRow = CaseUI.MakeEmpty(window, "CitizenCards");
             citRow.anchorMin = new Vector2(0f, 0f); citRow.anchorMax = new Vector2(1f, 1f);
             citRow.offsetMin = new Vector2(26f, 102f); citRow.offsetMax = new Vector2(-26f, -274f);
-            HorizontalLayoutGroup cHlg = WP4UI.AddHorizontal(citRow.gameObject, 12);
+            HorizontalLayoutGroup cHlg = CaseUI.AddHorizontal(citRow.gameObject, 12);
             cHlg.childControlHeight = true; cHlg.childForceExpandHeight = true;
 
             closedCitizenCards.Clear();
@@ -2250,11 +2513,11 @@ namespace HealthFiles.Day4
             }
 
             // 4) Footer: Editorial Credits + Actions
-            RectTransform footRule = WP4UI.MakePanel(window, "FooterRule", new Color(0.847f, 0.796f, 0.714f, 1f), false);
+            RectTransform footRule = CaseUI.MakePanel(window, "FooterRule", new Color(0.847f, 0.796f, 0.714f, 1f), false);
             footRule.anchorMin = new Vector2(0f, 0f); footRule.anchorMax = new Vector2(1f, 0f); footRule.pivot = new Vector2(0.5f, 0f);
             footRule.sizeDelta = new Vector2(-52f, 1.5f); footRule.anchoredPosition = new Vector2(0f, 84f);
 
-            Text credits = WP4UI.MakeText(window,
+            Text credits = CaseUI.MakeText(window,
                 "<b>PoliMi eHealth Methods &amp; Applications 2026/27  ·  Group 12</b>\n" +
                 "Persona lines generated offline with an LLM and reviewed by the team.  ·  All people, apps &amp; websites are fictional.  ·  <i>\"Don't believe anything yet.\"</i>",
                 11, inkSubtle, TextAnchor.MiddleLeft);
@@ -2263,7 +2526,7 @@ namespace HealthFiles.Day4
             credRt.sizeDelta = new Vector2(0f, 56f); credRt.anchoredPosition = new Vector2(26f, 16f);
 
             // Back to the title screen (new game or Choose a Day). "Stay in the office" left the player stuck with nothing to do.
-            Button stayBtn = WP4UI.MakeButton(window, "Main menu", new Color(0.937f, 0.906f, 0.847f, 1f), inkDark, MainMenuOverlay.ReturnToTitle, 42f, 14);
+            Button stayBtn = CaseUI.MakeButton(window, "Main menu", new Color(0.937f, 0.906f, 0.847f, 1f), inkDark, MainMenuOverlay.ReturnToTitle, 42f, 14);
             RectTransform stBtnRt = stayBtn.GetComponent<RectTransform>();
             stBtnRt.anchorMin = stBtnRt.anchorMax = new Vector2(1f, 0f); stBtnRt.pivot = new Vector2(1f, 0f);
             stBtnRt.sizeDelta = new Vector2(174f, 42f); stBtnRt.anchoredPosition = new Vector2(-206f, 22f);
@@ -2271,7 +2534,7 @@ namespace HealthFiles.Day4
             sbOl.effectColor = goldBrass;
             sbOl.effectDistance = new Vector2(1.5f, -1.5f);
 
-            Button quitBtn = WP4UI.MakeButton(window, "Quit the game", new Color(0.110f, 0.369f, 0.290f, 1f), Color.white, QuitGame, 42f, 14);
+            Button quitBtn = CaseUI.MakeButton(window, "Quit the game", new Color(0.110f, 0.369f, 0.290f, 1f), Color.white, QuitGame, 42f, 14);
             RectTransform qBtnRt = quitBtn.GetComponent<RectTransform>();
             qBtnRt.anchorMin = qBtnRt.anchorMax = new Vector2(1f, 0f); qBtnRt.pivot = new Vector2(1f, 0f);
             qBtnRt.sizeDelta = new Vector2(168f, 42f); qBtnRt.anchoredPosition = new Vector2(-26f, 22f);
@@ -2281,65 +2544,65 @@ namespace HealthFiles.Day4
 
         private static void CreateDhliBar(RectTransform parent, string domain, Color col, out Text valTxt, out RectTransform fillRt)
         {
-            RectTransform box = WP4UI.MakeEmpty(parent, "Dhli_" + domain);
-            WP4UI.SetLayout(box.gameObject, 44f, flexibleWidth: 1f);
+            RectTransform box = CaseUI.MakeEmpty(parent, "Dhli_" + domain);
+            CaseUI.SetLayout(box.gameObject, 44f, flexibleWidth: 1f);
 
-            Text lbl = WP4UI.MakeText(box, $"<b>{domain}</b>", 12, new Color(0.16f, 0.12f, 0.13f, 1f), TextAnchor.UpperLeft);
+            Text lbl = CaseUI.MakeText(box, $"<b>{domain}</b>", 12, new Color(0.16f, 0.12f, 0.13f, 1f), TextAnchor.UpperLeft);
             RectTransform lrt = lbl.rectTransform;
             lrt.anchorMin = new Vector2(0f, 0.45f); lrt.anchorMax = new Vector2(0.68f, 1f); lrt.offsetMin = lrt.offsetMax = Vector2.zero;
 
-            valTxt = WP4UI.MakeText(box, "<b>0%</b>", 12, col, TextAnchor.UpperRight);
+            valTxt = CaseUI.MakeText(box, "<b>0%</b>", 12, col, TextAnchor.UpperRight);
             RectTransform vrt = valTxt.rectTransform;
             vrt.anchorMin = new Vector2(0.60f, 0.45f); vrt.anchorMax = new Vector2(1f, 1f); vrt.offsetMin = vrt.offsetMax = Vector2.zero;
 
-            RectTransform track = WP4UI.MakePanel(box, "Track", new Color(0.89f, 0.85f, 0.78f, 1f), false);
+            RectTransform track = CaseUI.MakePanel(box, "Track", new Color(0.89f, 0.85f, 0.78f, 1f), false);
             track.anchorMin = new Vector2(0f, 0.14f); track.anchorMax = new Vector2(1f, 0.38f);
             track.offsetMin = track.offsetMax = Vector2.zero;
 
-            fillRt = WP4UI.MakePanel(track, "Fill", col, false);
+            fillRt = CaseUI.MakePanel(track, "Fill", col, false);
             fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = new Vector2(0.5f, 1f);
             fillRt.offsetMin = fillRt.offsetMax = Vector2.zero;
         }
 
         private static CitizenCardRefs CreateCitizenCard(RectTransform parent, Color bg, Color goldBrass, Color inkDark, Color inkSubtle)
         {
-            RectTransform card = WP4UI.MakePanel(parent, "CitizenCard", bg, false);
-            WP4UI.SetLayout(card.gameObject, 240f, flexibleWidth: 1f);
+            RectTransform card = CaseUI.MakePanel(parent, "CitizenCard", bg, false);
+            CaseUI.SetLayout(card.gameObject, 240f, flexibleWidth: 1f);
             Outline ol = card.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0.847f, 0.796f, 0.714f, 1f);
             ol.effectDistance = new Vector2(1f, -1f);
 
-            RectTransform topStripe = WP4UI.MakePanel(card, "TopStripe", new Color(0.110f, 0.369f, 0.290f, 1f), false);
-            WP4UI.TopBand(topStripe, 4.5f);
+            RectTransform topStripe = CaseUI.MakePanel(card, "TopStripe", new Color(0.110f, 0.369f, 0.290f, 1f), false);
+            CaseUI.TopBand(topStripe, 4.5f);
 
             // Framed square portrait (top-left, never stretched)
-            RectTransform pFrame = WP4UI.MakePanel(card, "PortraitFrame", goldBrass, false);
+            RectTransform pFrame = CaseUI.MakePanel(card, "PortraitFrame", goldBrass, false);
             pFrame.anchorMin = pFrame.anchorMax = new Vector2(0f, 1f); pFrame.pivot = new Vector2(0f, 1f);
             pFrame.sizeDelta = new Vector2(64f, 64f); pFrame.anchoredPosition = new Vector2(14f, -18f);
 
             GameObject pGo = new GameObject("Portrait", typeof(RectTransform));
             pGo.transform.SetParent(pFrame, false);
             RectTransform prt = pGo.GetComponent<RectTransform>();
-            WP4UI.Fill(prt, 2f);
+            CaseUI.Fill(prt, 2f);
             RawImage pImg = pGo.AddComponent<RawImage>();
             pImg.color = new Color(0.92f, 0.88f, 0.82f, 1f);
             pImg.raycastTarget = false;
 
             // Status Pill (top-right: ✓ SAFE / ✕ RISK)
-            RectTransform badge = WP4UI.MakePanel(card, "StatusBadge", new Color(0.110f, 0.369f, 0.290f, 1f), false);
+            RectTransform badge = CaseUI.MakePanel(card, "StatusBadge", new Color(0.110f, 0.369f, 0.290f, 1f), false);
             badge.anchorMin = badge.anchorMax = new Vector2(1f, 1f); badge.pivot = new Vector2(1f, 1f);
             badge.sizeDelta = new Vector2(68f, 22f); badge.anchoredPosition = new Vector2(-12f, -20f);
-            Text bTxt = WP4UI.MakeText(badge, "<b>✓ SAFE</b>", 10, Color.white, TextAnchor.MiddleCenter);
-            WP4UI.Fill(bTxt.rectTransform);
+            Text bTxt = CaseUI.MakeText(badge, "<b>✓ SAFE</b>", 10, Color.white, TextAnchor.MiddleCenter);
+            CaseUI.Fill(bTxt.rectTransform);
 
             // Citizen Name
-            Text nameTxt = WP4UI.MakeText(card, "<b>Citizen</b>", 15, inkDark, TextAnchor.UpperLeft);
+            Text nameTxt = CaseUI.MakeText(card, "<b>Citizen</b>", 15, inkDark, TextAnchor.UpperLeft);
             RectTransform nrt = nameTxt.rectTransform;
             nrt.anchorMin = new Vector2(0f, 1f); nrt.anchorMax = new Vector2(1f, 1f); nrt.pivot = new Vector2(0.5f, 1f);
             nrt.sizeDelta = new Vector2(-28f, 24f); nrt.anchoredPosition = new Vector2(0f, -94f);
 
             // Epilogue Outcome Sentence
-            Text bodyTxt = WP4UI.MakeText(card, "", 13, inkSubtle, TextAnchor.UpperLeft);
+            Text bodyTxt = CaseUI.MakeText(card, "", 13, inkSubtle, TextAnchor.UpperLeft);
             RectTransform brt = bodyTxt.rectTransform;
             brt.anchorMin = Vector2.zero; brt.anchorMax = Vector2.one;
             brt.offsetMin = new Vector2(14f, 14f); brt.offsetMax = new Vector2(-14f, -120f);

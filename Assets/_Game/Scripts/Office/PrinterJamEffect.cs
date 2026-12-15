@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Visual Paper-Jam indicator on the 3D Office Printer.
+    /// Visual Paper-Jam indicator on the 3D Office Printer.
     /// Blinks an orange/red error LED and subtly shakes the jammed paper sticking out of the tray
     /// until the player clears the jam in the mini-game.
     /// </summary>
@@ -83,6 +83,66 @@ namespace HealthFiles
                 inter.displayLabel = "Office Printer (Online — Ready)";
             }
             OnJamCleared?.Invoke();
+        }
+
+        // ------------------------------------------------------------------ the page prints slowly
+
+        private Transform printedPaper;
+        public bool HasPrintoutReady { get; private set; }
+        public bool IsPrinting { get; private set; }
+
+        /// <summary>After a jam: the printer hums for a moment and the page slides out. Then it waits in the tray.</summary>
+        public void PrintPage(float seconds, System.Action onReady)
+        {
+            StartCoroutine(PrintRoutine(seconds, onReady));
+        }
+
+        private System.Collections.IEnumerator PrintRoutine(float seconds, System.Action onReady)
+        {
+            IsPrinting = true;
+            InteractableObject inter = GetComponent<InteractableObject>();
+            if (inter != null) inter.displayLabel = "Office Printer (Printing...)";
+            if (printedPaper == null && jammedPaperTransform != null)
+            {
+                printedPaper = Instantiate(jammedPaperTransform.gameObject, jammedPaperTransform.parent).transform;
+                printedPaper.name = "PrintedPage";
+            }
+            Vector3 fullScale = jammedPaperTransform != null ? jammedPaperTransform.localScale : Vector3.one;
+            if (printedPaper != null)
+            {
+                printedPaper.gameObject.SetActive(true);
+                printedPaper.localPosition = paperBaseLocalPos;
+                printedPaper.localRotation = paperBaseLocalRot;
+            }
+            float t = 0f;
+            while (t < seconds)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, t / seconds);
+                if (printedPaper != null)
+                    printedPaper.localScale = new Vector3(fullScale.x, fullScale.y, fullScale.z) * Mathf.Lerp(0.15f, 1f, k);
+                if (ledRenderer != null)
+                {
+                    bool blink = Mathf.FloorToInt(Time.time * 8f) % 2 == 0;
+                    Color c = blink ? new Color(0.18f, 0.90f, 0.36f) : new Color(0.05f, 0.25f, 0.10f);
+                    if (ledRenderer.material.HasProperty("_BaseColor")) ledRenderer.material.SetColor("_BaseColor", c);
+                }
+                yield return null;
+            }
+            if (printedPaper != null) printedPaper.localScale = fullScale;
+            IsPrinting = false;
+            HasPrintoutReady = true;
+            if (inter != null) inter.displayLabel = "Office Printer (Printout ready)";
+            onReady?.Invoke();
+        }
+
+        /// <summary>The player picked the page up.</summary>
+        public void TakePrintout()
+        {
+            HasPrintoutReady = false;
+            if (printedPaper != null) printedPaper.gameObject.SetActive(false);
+            InteractableObject inter = GetComponent<InteractableObject>();
+            if (inter != null) inter.displayLabel = "Office Printer (Online — Ready)";
         }
 
         public void TriggerJamAgain()

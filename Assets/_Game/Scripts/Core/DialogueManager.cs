@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP3: Loads pre-generated Hugging Face LLM persona dialogues produced by WP1
+    /// Loads pre-generated Hugging Face LLM persona dialogues produced by dialogue pipeline
     /// from Resources/Data/{npc}_lines.json (alex_lines.json, sofia_lines.json, daniel_lines.json).
     /// </summary>
     public class DialogueManager : MonoBehaviour
@@ -36,13 +36,13 @@ namespace HealthFiles
             if (asset == null)
             {
                 if (!optional)
-                    Debug.LogWarning($"[WP3] Dialogue JSON not found at Resources/{resourcePath}.json");
+                    Debug.LogWarning($"[HealthFiles] Dialogue JSON not found at Resources/{resourcePath}.json");
                 return;
             }
 
             NpcDialogueLine[] parsed = JsonArrayHelper.FromJson<NpcDialogueLine>(asset.text);
             linesByNpc[npcKey.ToLowerInvariant()] = new List<NpcDialogueLine>(parsed);
-            Debug.Log($"[WP3] Loaded {parsed.Length} LLM persona lines for '{npcKey}'.");
+            Debug.Log($"[HealthFiles] Loaded {parsed.Length} LLM persona lines for '{npcKey}'.");
         }
 
         public bool HasNpc(string npc)

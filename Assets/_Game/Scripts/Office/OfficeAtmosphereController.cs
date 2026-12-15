@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Story-driven Daylight Progression (09:00 Morning -> 13:00 Afternoon -> 16:00 Sunset -> 18:00 Evening Twilight),
+    /// Story-driven Daylight Progression (09:00 Morning -> 13:00 Afternoon -> 16:00 Sunset -> 18:00 Evening Twilight),
     /// automatic Corridor & Room 505 Meeting Room evening lights, Room 504 manual Ceiling Light Switch,
     /// plus subtle, soothing in-game Office Ambience audio (automatically muted on the Main Menu!).
     /// </summary>

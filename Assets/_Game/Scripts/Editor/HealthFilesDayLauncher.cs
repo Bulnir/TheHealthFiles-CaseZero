@@ -1,6 +1,6 @@
 #if UNITY_EDITOR
 using HealthFiles;
-using HealthFiles.WP4;
+using HealthFiles.Day2;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;

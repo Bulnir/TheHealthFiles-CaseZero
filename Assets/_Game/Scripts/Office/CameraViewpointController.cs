@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Effortless Point-and-Click Detective Office Camera Controller.
+    /// Effortless Point-and-Click Detective Office Camera Controller.
     /// - Gentle, automatic Mouse Parallax (no buttons held! Moving the mouse subtly tilts/pans your view).
     /// - Clean Left / Right chair-turn navigation (screen arrows or Q/E keys) cycling naturally around the room:
     ///   Printer <-> EvidenceBoard <-> Cabinet <-> Desk <-> Bookshelf.
@@ -59,6 +59,25 @@ namespace HealthFiles
         public string CurrentViewpointId => currentTarget != null ? currentTarget.viewpointId : "";
         /// <summary>True while a cinematic / menu camera pose overrides the room viewpoints.</summary>
         public bool HasOverridePose => hasOverridePose;
+
+        /// <summary>
+        /// full-screen panels (Day 4 board, report, publish, ending, café cards...) register a check here.
+        /// While any returns true the camera does not drift with the mouse behind the panel.
+        /// </summary>
+        public static readonly List<Func<bool>> UiLocks = new List<Func<bool>>();
+
+        private static bool AnyUiLock()
+        {
+            for (int i = UiLocks.Count - 1; i >= 0; i--)
+            {
+                Func<bool> f = UiLocks[i];
+                if (f == null) { UiLocks.RemoveAt(i); continue; }
+                try { if (f()) return true; }
+                catch (MissingReferenceException) { UiLocks.RemoveAt(i); }
+                catch (NullReferenceException) { UiLocks.RemoveAt(i); }
+            }
+            return false;
+        }
 
         private void Awake()
         {
@@ -111,7 +130,7 @@ namespace HealthFiles
             // Compute gentle mouse-position parallax (zero buttons held!) when not locked by a modal or zoomed into PC
             float targetYaw = 0f;
             float targetPitch = 0f;
-            bool allowParallax = !IsCameraLockedByModal && CurrentViewpointId != "Computer";
+            bool allowParallax = !IsCameraLockedByModal && CurrentViewpointId != "Computer" && !AnyUiLock();
 
             if (allowParallax && Screen.width > 0 && Screen.height > 0)
             {
@@ -282,7 +301,7 @@ namespace HealthFiles
             CameraViewpoint found = viewpoints.Find(v => v != null && v.viewpointId == viewpointId);
             if (found == null)
             {
-                Debug.LogWarning($"[WP2] Viewpoint not found: {viewpointId}");
+                Debug.LogWarning($"[HealthFiles] Viewpoint not found: {viewpointId}");
                 return;
             }
 

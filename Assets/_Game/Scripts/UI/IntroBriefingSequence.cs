@@ -38,7 +38,7 @@ namespace HealthFiles
         private RectTransform stampRect;
         private Image progressFill;
 
-        private const float TotalSeconds = 24f;
+        private const float TotalSeconds = 28f;
         private float elapsed;
 
         public static void Play(Action finishedCallback)
@@ -80,6 +80,7 @@ namespace HealthFiles
             BuildCity();
             BuildPhone();
             BuildTitle();
+            BuildSubtitles();
 
             // Progress line + skip button (bottom)
             var track = NewRect("ProgressTrack", transform); track.anchorMin = track.anchorMax = Vector2.zero; track.pivot = Vector2.zero;
@@ -287,34 +288,31 @@ namespace HealthFiles
 
         private IEnumerator RunSequence()
         {
-            yield return Fade(rootGroup, 0f, 1f, 0.4f);
+            yield return Fade(rootGroup, 0f, 1f, 0.3f);
 
+            // the narrator (the original voice of the game) tells the opening, straight through, ~28 s.
             // SHOT 1 — the city at night
-            yield return Fade(cityGroup, 0f, 1f, 1.2f);
-            yield return TypeLine(cityClock, "MEDORA  ·  SUNDAY  ·  23:47", 0.035f);
-            yield return TypeLine(cityCaption, "A new app promises perfect sleep. A million people in Medora have already downloaded it.", 0.028f);
-            yield return Hold(1.6f);
+            StartCoroutine(TypeLine(cityClock, "MEDORA  ·  SUNDAY  ·  23:47", 0.02f));
+            yield return Fade(cityGroup, 0f, 1f, 0.6f);
+            yield return Say("Intro/narration_1", "Medora, 2026. Health advice now spreads faster than any virus.", cityCaption, 0.1f);
+            yield return Say("Intro/narration_2", "A new app called VitaPulse promises perfect health... and a million people are about to trust it.", cityCaption, 0.1f);
             // The last light on the 5th floor of the Health Authority switches on.
             if (!skipRequested && focusWindow != null) Case01AudioSynth.Instance?.PlayVerifyTick();
-            yield return TypeLine(cityCaption, "Tonight, the rumors started. Someone on the fifth floor is still awake.", 0.028f, true);
-            yield return Hold(2.2f);
-            yield return Fade(cityGroup, 1f, 0f, 0.8f);
+            StartCoroutine(LightTheWindow());
+            yield return Say("Intro/narration_6", "Tonight, the rumours started. And someone on the fifth floor is still awake.", cityCaption, 0.1f);
+            cityCaption.text = "";
+            yield return Fade(cityGroup, 1f, 0f, 0.45f);
 
-            // SHOT 2 — the phone
+            // SHOT 2 — the phone: the messages pop in while the narrator keeps talking
             phoneGroup.alpha = 1f;
-            yield return Slide(phoneRect, new Vector2(0f, -1100f), new Vector2(0f, -20f), 0.9f);
-
-            var n1 = AddNotification("VitaPulse", "VitaPulse Band", "Sleep perfectly from tonight. Join 1,000,000 happy users. Code SAFE20 for 20% off!", new Color(0.30f, 0.75f, 0.60f, 1f));
-            yield return Notify(n1, 2.4f);
-            var n2 = AddNotification("Messages", "Family chat (Forwarded many times)", "URGENT!! VitaPulse SELLS your sleep data to insurers!!! Send to everyone you love", new Color(0.85f, 0.35f, 0.30f, 1f));
-            yield return Notify(n2, 2.6f);
-            var n3 = AddNotification("Messages", "E. Ferretti · MDHA", "Welcome to the team. Room 504, 9:00 tomorrow. Before you trust anything: check who said it, and what proof they have.", Gold);
-            yield return Notify(n3, 3.6f);
-            yield return Fade(phoneGroup, 1f, 0f, 0.7f);
+            yield return Slide(phoneRect, new Vector2(0f, -1100f), new Vector2(0f, -20f), 0.55f);
+            StartCoroutine(PhoneMessages());
+            yield return Say("Intro/narration_3", "You've just joined the Digital Health Investigation Office. Room 504.", subtitleText, 0.2f);
+            yield return Hold(0.5f);
+            yield return Fade(phoneGroup, 1f, 0f, 0.45f);
 
             // SHOT 3 — the title
-            yield return Fade(titleGroup, 0f, 1f, 0.9f);
-            yield return Hold(1.0f);
+            yield return Fade(titleGroup, 0f, 1f, 0.5f);
             if (!skipRequested)
             {
                 stampRect.gameObject.SetActive(true);
@@ -327,7 +325,8 @@ namespace HealthFiles
                 }
                 stampRect.localScale = Vector3.one;
             }
-            yield return Hold(2.0f);
+            yield return Say("Intro/narration_5", "Director Ferretti is waiting. Your first case starts now.", subtitleText, 0.2f);
+            subtitleBand.SetActive(false);
 
             // Fade to black (not to transparent): the Day Arrival screen takes over from a black frame.
             var blackGo = new GameObject("FadeToBlack", typeof(RectTransform), typeof(Image));
@@ -341,6 +340,65 @@ namespace HealthFiles
             }
             blackImg.color = Color.black;
             Finish();
+        }
+
+        // ------------------------------------------------------------ narrator + subtitles
+
+        private AudioSource narrator;
+        private Text subtitleText;
+        private GameObject subtitleBand;
+
+        private void BuildSubtitles()
+        {
+            var band = NewRect("SubtitleBand", transform);
+            band.anchorMin = band.anchorMax = new Vector2(0.5f, 0f); band.pivot = new Vector2(0.5f, 0f);
+            band.anchoredPosition = new Vector2(0f, 120f); band.sizeDelta = new Vector2(1500f, 92f);
+            band.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.62f);
+            subtitleText = NewText("Subtitle", band, serif, 32, Cream, TextAnchor.MiddleCenter);
+            Stretch(subtitleText.rectTransform);
+            subtitleText.rectTransform.offsetMin = new Vector2(30f, 6f); subtitleText.rectTransform.offsetMax = new Vector2(-30f, -6f);
+            subtitleBand = band.gameObject;
+            subtitleBand.SetActive(false);
+            narrator = gameObject.AddComponent<AudioSource>();
+            narrator.playOnAwake = false;
+            narrator.spatialBlend = 0f;
+        }
+
+        /// <summary>Plays a narrator clip and shows its line (in the city caption, or in the subtitle band).</summary>
+        private IEnumerator Say(string clipPath, string line, Text target, float tail = 0.45f)
+        {
+            if (skipRequested) yield break;
+            if (target == subtitleText) subtitleBand.SetActive(true);
+            target.text = line;
+            AudioClip clip = Resources.Load<AudioClip>(clipPath);
+            float length = clip != null ? clip.length + tail : Mathf.Max(2.5f, line.Length * 0.06f);
+            if (clip != null && (SoundManager.Instance == null || !SoundManager.Instance.IsMuted))
+            {
+                narrator.volume = GameSettings.Sfx;
+                narrator.clip = clip;
+                narrator.Play();
+            }
+            for (float t = 0f; t < length && !skipRequested; t += Time.unscaledDeltaTime) { Tick(); yield return null; }
+            if (skipRequested && narrator != null) narrator.Stop();
+        }
+
+        private IEnumerator PhoneMessages()
+        {
+            var n1 = AddNotification("VitaPulse", "VitaPulse Band", "Sleep perfectly from tonight. Join 1,000,000 happy users. Code SAFE20 for 20% off!", new Color(0.30f, 0.75f, 0.60f, 1f));
+            yield return Notify(n1, 0.9f);
+            var n2 = AddNotification("Messages", "Family chat (Forwarded many times)", "URGENT!! VitaPulse SELLS your sleep data to insurers!!! Send to everyone you love", new Color(0.85f, 0.35f, 0.30f, 1f));
+            yield return Notify(n2, 0.9f);
+            var n3 = AddNotification("Messages", "E. Ferretti · MDHA", "Welcome to the team. Room 504, 9:00 tomorrow. Before you trust anything: check who said it, and what proof they have.", Gold);
+            yield return Notify(n3, 0.2f);
+        }
+
+        private IEnumerator LightTheWindow()
+        {
+            for (float t = 0f; t < 1.2f && focusWindow != null; t += Time.unscaledDeltaTime)
+            {
+                var c = focusWindow.color; c.a = Mathf.Clamp01(t / 1.2f); focusWindow.color = c;
+                yield return null;
+            }
         }
 
         private void Tick()

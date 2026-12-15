@@ -4,8 +4,8 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP3: Central mission state machine connecting WP2's 3D office interactions to WP3 (Alex),
-    /// WP4 (Sofia), and WP5 (Daniel + Final Board).
+    /// Central mission state machine connecting the 3D office's 3D office interactions to Case 01 (Alex),
+    /// Day 2 (Sofia), and Day 3 (Daniel + Final Board).
     /// </summary>
     public class MissionManager : MonoBehaviour
     {
@@ -73,7 +73,7 @@ namespace HealthFiles
         }
 
         /// <summary>
-        /// Main entry point called by WP2's InteractableObject whenever the player clicks a 3D object.
+        /// Main entry point called by the 3D office's InteractableObject whenever the player clicks a 3D object.
         /// Frozen Interactable IDs:
         /// - bookshelf_manual
         /// - desk_phone
@@ -91,7 +91,7 @@ namespace HealthFiles
             {
                 if (OfficeAtmosphereController.Instance != null && !OfficeAtmosphereController.Instance.IsOfficeCeilingLightOn)
                 {
-                    NotifyStatus("The office is dark: switch on the ceiling lights first (turn left, next to the door).");
+                    NotifyStatus("It's too dark. Switch on the lights first.");
                     return;
                 }
                 if (DailyBriefClipboard.HasBrief)
@@ -108,13 +108,13 @@ namespace HealthFiles
             // Day 4 (Final Day): while the final day runs, the phone, board, computer and door open its steps.
             if (HealthFiles.Day4.FinalDayController.Instance != null &&
                 HealthFiles.Day4.FinalDayController.Instance.TryHandleInteractable(interactableId)) return;
-            // WP5 (Daniel, Case 03): while Daniel's case runs, the desk phone and the manual open his steps.
-            if (HealthFiles.WP5.DanielCaseController.Instance != null &&
-                HealthFiles.WP5.DanielCaseController.Instance.TryHandleInteractable(interactableId)) return;
+            // Day 3 (Daniel, Case 03): while Daniel's case runs, the desk phone and the manual open his steps.
+            if (HealthFiles.Day3.DanielCaseController.Instance != null &&
+                HealthFiles.Day3.DanielCaseController.Instance.TryHandleInteractable(interactableId)) return;
             
-            // WP4 (Sofia, Case 02): while Sofia's case runs, the desk phone, computer and manual open her steps.
-            if (HealthFiles.WP4.SofiaCaseController.Instance != null &&
-                HealthFiles.WP4.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
+            // Day 2 (Sofia, Case 02): while Sofia's case runs, the desk phone, computer and manual open her steps.
+            if (HealthFiles.Day2.SofiaCaseController.Instance != null &&
+                HealthFiles.Day2.SofiaCaseController.Instance.TryHandleInteractable(interactableId)) return;
 
             // Day 0 (Monday Tutorial): while Day 0 orientation runs, intercept 3D clicks for tour/manual/quiz/File 1.
             if (Day0TutorialController.Instance != null &&
@@ -187,7 +187,7 @@ namespace HealthFiles
                 case "office_water_cooler":
                 case "desk_trash_can":
                 case "office_window":
-                    // Handled visually & audibly by WP2 SlidingDrawer / OfficePropInteractions.
+                    // Handled visually & audibly by 3D office SlidingDrawer / OfficePropInteractions.
                     break;
                 case "desk_computer":
                     HandleComputerClick();
@@ -591,7 +591,7 @@ namespace HealthFiles
         }
 
         /// <summary>
-        /// Reusable Objection validation API for WP3 (Alex) and WP4 (Sofia).
+        /// Reusable Objection validation API for Case 01 (Alex) and Day 2 (Sofia).
         /// </summary>
         public bool TrySubmitObjection(string presentedEvidenceId, out string npcResponse, out string adaptiveHint)
         {

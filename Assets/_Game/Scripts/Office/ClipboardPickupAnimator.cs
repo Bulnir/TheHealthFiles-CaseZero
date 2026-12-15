@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Smoothly lifts the 3D Mail Delivery Log clipboard off the desk toward the player's hands
+    /// Smoothly lifts the 3D Mail Delivery Log clipboard off the desk toward the player's hands
     /// when inspected, and sets it gently back down on the desk when closed!
     /// </summary>
     public class ClipboardPickupAnimator : MonoBehaviour

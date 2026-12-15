@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP3: Single shared Evidence Inventory used by ALL cases (Alex, Sofia, Daniel, Final Board).
+    /// Single shared Evidence Inventory used by ALL cases (Alex, Sofia, Daniel, Final Board).
     /// Loads all frozen evidence definitions from Resources/Data/evidence_register.json.
     /// </summary>
     public class EvidenceManager : MonoBehaviour
@@ -37,7 +37,7 @@ namespace HealthFiles
             TextAsset asset = Resources.Load<TextAsset>("Data/evidence_register");
             if (asset == null)
             {
-                Debug.LogError("[WP3] Missing Resources/Data/evidence_register.json!");
+                Debug.LogError("[HealthFiles] Missing Resources/Data/evidence_register.json!");
                 return;
             }
 
@@ -50,7 +50,7 @@ namespace HealthFiles
                 }
             }
 
-            Debug.Log($"[WP3] Loaded {registry.Count} official evidence definitions from evidence_register.json.");
+            Debug.Log($"[HealthFiles] Loaded {registry.Count} official evidence definitions from evidence_register.json.");
         }
 
         public EvidenceItem GetDefinition(string evidenceId)
@@ -71,12 +71,12 @@ namespace HealthFiles
 
             if (!registry.TryGetValue(evidenceId, out EvidenceItem item))
             {
-                Debug.LogWarning($"[WP3] Unknown evidence ID requested: {evidenceId}");
+                Debug.LogWarning($"[HealthFiles] Unknown evidence ID requested: {evidenceId}");
                 return false;
             }
 
             collected.Add(item);
-            Debug.Log($"[WP3] Evidence collected: {item.id} ({item.title})");
+            Debug.Log($"[HealthFiles] Evidence collected: {item.id} ({item.title})");
             OnEvidenceCollected?.Invoke(item);
             OnInventoryChanged?.Invoke();
             return true;

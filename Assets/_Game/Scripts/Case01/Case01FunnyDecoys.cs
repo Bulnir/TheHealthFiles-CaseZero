@@ -33,7 +33,7 @@ namespace HealthFiles
                         cta = "CLAIM MY PRIZE (.exe)",
                         sideTitle = "WINNERS TODAY",
                         sideBody = "Maria from Milan  ✓\nMaria from Milan  ✓\nMaria from Milan  ✓\n\n<i>Will YOU be next?</i>",
-                        footer = "© 2019 VitalPulse Inc.  ·  Not affilated with VitaPulse",
+                        footer = "© 2019 VitalPulse Inc.  ·  Not affilated with VitaPulse  ·  Traffic by CLK Media Network",
                         tell = "The same 'winner' three times, a 2019 copyright, and 'VitaPuIse' spelled with a capital I.",
                         navColor = new Color(0.86f, 0.15f, 0.47f, 1f),
                         heroColor = new Color(1f, 0.95f, 0.55f, 1f)
@@ -51,7 +51,7 @@ namespace HealthFiles
                         cta = "DOWNLOAD HEART FIX",
                         sideTitle = "TRUSTED BY",
                         sideBody = "<b>9,999,999</b> users\n★★★★★  4.99 / 5\n<size=12>(3 reviews)</size>",
-                        footer = "Disclaimer: Dr. Reel Doctor is a stage name.",
+                        footer = "Disclaimer: Dr. Reel Doctor is a stage name.  ·  Traffic by CLK Media Network",
                         tell = "'200% healthy', a 'doctor' without a real name, and almost 10 million users but only 3 reviews.",
                         navColor = new Color(0.10f, 0.40f, 0.20f, 1f),
                         heroColor = new Color(0.92f, 0.98f, 0.90f, 1f)

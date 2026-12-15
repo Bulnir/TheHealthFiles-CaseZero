@@ -30,7 +30,18 @@ namespace HealthFiles
             public bool resolved;
             public bool reportedPhishing;
             public bool fellForTrap;
+            public List<HealthFiles.PC.PcMailLink> links;
+            public List<HealthFiles.PC.PcMailAttachment> attachments;
         }
+
+        /// <summary>Days 2-4: the player clicked the trap button of a phishing mail (reason).</summary>
+        public static event Action<string> OnDayPhishingTrap;
+        /// <summary>Days 2-4: a mail link or attachment was opened (mailId).</summary>
+        public static event Action<string> OnMailLinkOpened;
+
+        private Transform mailLinksParent;
+        private RectTransform filesListArea;
+        private int seededDay = -1;
 
         private readonly List<EmailEntry> allInbox = new List<EmailEntry>();
         private readonly List<EmailEntry> visibleInbox = new List<EmailEntry>();
@@ -275,7 +286,7 @@ namespace HealthFiles
             visibleInbox.Add(allInbox[1]);
 
             chatFeed.Add("<color=#67E8F9><b>[08:50] Marco (IT):</b></color> Morning! I emailed you the details for today's first Defender update. Check them before you install anything.");
-            chatFeed.Add("<color=#A7F3D0><b>[08:54] Giulia (Policy):</b></color> Watch out on HealthFind search results too—sponsored typosquat clones like <i>v1tapulse</i> are everywhere today.");
+            chatFeed.Add("<color=#A7F3D0><b>[08:54] Paola (Policy):</b></color> Watch out on HealthFind search results too—sponsored typosquat clones like <i>v1tapulse</i> are everywhere today.");
             chatUnread = true;
         }
 
@@ -403,6 +414,199 @@ namespace HealthFiles
             chatUnread = true;
             RefreshChatUI();
             Case01DesktopOS.Instance?.RefreshSystemTrayAndBadges();
+        }
+
+        // ================= DAYS 2-4 =================
+
+        /// <summary>Replaces Mail, Chat, Notes and Case Files with the given day's content (Days 2-4).</summary>
+        public void SeedDay(int day)
+        {
+            if (day < 2) return;
+            seededDay = day;
+            openedLinkMails.Clear();
+            HealthFiles.PC.PcGuideArrow.EnsureExists();
+            allInbox.Clear();
+            visibleInbox.Clear();
+            chatFeed.Clear();
+            chatStage = 0;
+            selectedMailIndex = 0;
+            foreach (HealthFiles.PC.PcMailDef d in HealthFiles.PC.PcDayContent.Mails(day))
+            {
+                var e = new EmailEntry
+                {
+                    id = d.Id,
+                    senderName = d.SenderName,
+                    senderEmail = d.SenderEmail,
+                    subject = d.Subject,
+                    timeLabel = d.Time,
+                    body = d.Body,
+                    isPhishing = d.IsPhishing,
+                    trapButtonLabel = d.TrapLabel,
+                    links = new List<HealthFiles.PC.PcMailLink>(d.Links),
+                    attachments = new List<HealthFiles.PC.PcMailAttachment>(d.Attachments)
+                };
+                allInbox.Add(e);
+                if (d.StartVisible) visibleInbox.Insert(0, e);
+            }
+            foreach (string line in HealthFiles.PC.PcDayContent.Chat(day)) chatFeed.Add(line);
+            chatUnread = chatFeed.Count > 0;
+            usedReplyA = true; usedReplyB = true; // Day 1 quick replies are about Day 1 updates
+            if (chatReplyABtn != null) chatReplyABtn.gameObject.SetActive(false);
+            if (chatReplyBBtn != null) chatReplyBBtn.gameObject.SetActive(false);
+            if (chatStatusText != null) chatStatusText.text = "#floor5-analysts";
+
+            autoNotes.Clear();
+            autoNotes.Add($"INVESTIGATOR LOG  ·  DAY {day}");
+            autoNotes.Add("----------------------------------------------------------------");
+            RefreshMailUI();
+            RefreshChatUI();
+            RefreshNotesUI();
+            RefreshFilesForDay();
+            Case01DesktopOS.Instance?.RefreshSystemTrayAndBadges();
+        }
+
+        public int SeededDay => seededDay;
+
+        private readonly HashSet<string> openedLinkMails = new HashSet<string>();
+        private RectTransform firstLinkButton;
+
+        /// <summary>newest visible mail whose link/attachment has not been opened yet ("" when none).</summary>
+        public string PendingLinkMailId
+        {
+            get
+            {
+                foreach (EmailEntry e in visibleInbox)
+                {
+                    bool hasTarget = (e.links != null && e.links.Count > 0) || (e.attachments != null && e.attachments.Count > 0);
+                    if (hasTarget && !openedLinkMails.Contains(e.id) && !e.isPhishing) return e.id;
+                }
+                return "";
+            }
+        }
+
+        public string SenderOf(string id)
+        {
+            EmailEntry e = visibleInbox.Find(m => m.id == id);
+            return e != null ? e.senderName : "";
+        }
+
+        /// <summary>The first link/attachment button of the selected mail (for the guide arrow).</summary>
+        public RectTransform FirstLinkButton => firstLinkButton != null && firstLinkButton.gameObject.activeInHierarchy ? firstLinkButton : null;
+
+        public void MarkLinkOpened(string mailId)
+        {
+            if (!string.IsNullOrEmpty(mailId)) openedLinkMails.Add(mailId);
+        }
+
+        public bool HasMail(string id) => visibleInbox.Exists(m => m.id == id);
+
+        /// <summary>Shows a hidden mail of today's inbox (with an OS notification while the PC is open).</summary>
+        public void UnlockMail(string id, bool toast = true)
+        {
+            EmailEntry found = allInbox.Find(e => e.id == id);
+            if (found == null || visibleInbox.Contains(found)) return;
+            visibleInbox.Insert(0, found);
+            selectedMailIndex = 0;
+            RefreshMailUI();
+            Case01DesktopOS os = Case01DesktopOS.Instance;
+            os?.RefreshSystemTrayAndBadges();
+            if (toast && os != null && os.IsOpen)
+            {
+                Case01AudioSynth.Instance?.PlayPopupSpawn();
+                os.ShowOSToast($"New mail: {found.senderName}", found.subject, false, () => os.OpenApp("mail"));
+            }
+            else if (toast)
+            {
+                SoundManager.Instance?.Play("ui_click", 0.4f);
+            }
+        }
+
+        /// <summary>Opens Mail with a given message selected.</summary>
+        public void SelectMail(string id)
+        {
+            int idx = visibleInbox.FindIndex(m => m.id == id);
+            if (idx < 0) return;
+            selectedMailIndex = idx;
+            visibleInbox[idx].read = true;
+            RefreshMailUI();
+        }
+
+        public void PushChat(string line) => PushCustomChatLine(line);
+
+        private void RebuildMailLinks(EmailEntry cur)
+        {
+            if (mailLinksParent == null) return;
+            for (int i = mailLinksParent.childCount - 1; i >= 0; i--) Destroy(mailLinksParent.GetChild(i).gameObject);
+            if (cur == null) return;
+            string mailId = cur.id;
+            if (cur.links != null)
+            {
+                foreach (HealthFiles.PC.PcMailLink l in cur.links)
+                {
+                    HealthFiles.PC.PcMailLink link = l;
+                    Button b = MakeButton(mailLinksParent, "Link_" + link.Label, $"<color=#7CC4FF>🔗  <i>{link.Label}</i></color>",
+                        new Color(0.12f, 0.17f, 0.26f, 1f), new Color(0.49f, 0.77f, 1f, 1f), 15, () =>
+                        {
+                            SoundManager.Instance?.Play("ui_click", 0.45f);
+                            MarkLinkOpened(mailId);
+                            OnMailLinkOpened?.Invoke(mailId);
+                            HealthFiles.PC.PcSiteRegistry.Open(link.SiteId, link.PageId);
+                        });
+                    Text t = b.GetComponentInChildren<Text>();
+                    t.alignment = TextAnchor.MiddleLeft;
+                    t.fontStyle = FontStyle.Normal;
+                    b.GetComponent<RectTransform>().sizeDelta = new Vector2(Mathf.Max(320f, link.Label.Length * 9.5f + 70f), 40f);
+                    if (firstLinkButton == null) firstLinkButton = b.GetComponent<RectTransform>();
+                }
+            }
+            if (cur.attachments != null)
+            {
+                foreach (HealthFiles.PC.PcMailAttachment a in cur.attachments)
+                {
+                    HealthFiles.PC.PcMailAttachment att = a;
+                    Button b = MakeButton(mailLinksParent, "Att_" + att.FileName, $"📎  <b>{att.FileName}</b>   <color=#94A3B8>{att.Size}</color>",
+                        new Color(0.16f, 0.20f, 0.27f, 1f), new Color(0.90f, 0.93f, 0.97f, 1f), 14, () =>
+                        {
+                            SoundManager.Instance?.Play("ui_click", 0.45f);
+                            MarkLinkOpened(mailId);
+                            OnMailLinkOpened?.Invoke(mailId);
+                            Case01DesktopOS os = Case01DesktopOS.Instance;
+                            if (os != null && os.HasHostedApp(att.AppId)) os.OpenApp(att.AppId);
+                            else os?.ShowOSToast("Can't open the file", "There is no app for this file yet.", false, null);
+                        });
+                    Text t = b.GetComponentInChildren<Text>();
+                    t.alignment = TextAnchor.MiddleLeft;
+                    t.fontStyle = FontStyle.Normal;
+                    Outline ol = b.gameObject.AddComponent<Outline>();
+                    ol.effectColor = new Color(0.34f, 0.42f, 0.54f, 0.8f); ol.effectDistance = new Vector2(1f, -1f);
+                    b.GetComponent<RectTransform>().sizeDelta = new Vector2(300f, 44f);
+                    if (firstLinkButton == null) firstLinkButton = b.GetComponent<RectTransform>();
+                }
+            }
+        }
+
+        /// <summary>Case Files on Days 2-4: today's dossier and every evidence card collected so far.</summary>
+        public void RefreshFilesForDay()
+        {
+            if (filesListArea == null || seededDay < 2) return;
+            for (int i = filesListArea.childCount - 1; i >= 0; i--) Destroy(filesListArea.GetChild(i).gameObject);
+            AddExplorerColumnHeader(filesListArea);
+            string dossier = seededDay == 2 ? "Case_02_Sofia_Romano.dossier" : seededDay == 3 ? "Case_03_Daniel_Conti.dossier" : "Case_Zero_Final_Report.dossier";
+            AddExplorerFileRow(filesListArea, "files", new Color(0.64f, 0.46f, 0.14f, 1f), dossier, "Case Dossier", "Today", "Open", null);
+            AddExplorerFileRow(filesListArea, "notes", new Color(0.24f, 0.48f, 0.72f, 1f), "CaseNotes.txt", "Text Document", "Live Log", "4 KB", () => Case01DesktopOS.Instance?.OpenApp("notes"));
+            AddExplorerFileRow(filesListArea, "policy", new Color(0.76f, 0.24f, 0.26f, 1f), "VitaPulse_Privacy_Policy_v4.2.pdf", "PDF Document", "Oct 2026", "142 KB", () => Case01DesktopOS.Instance?.OpenApp("policy"));
+            EvidenceManager em = EvidenceManager.Instance;
+            if (em == null) return;
+            foreach (EvidenceItem item in em.CollectedEvidence)
+            {
+                EvidenceItem ev = item;
+                AddExplorerFileRow(filesListArea, "lock_ok", new Color(0.39f, 0.12f, 0.17f, 1f), $"Evidence  ·  {ev.title}", "Evidence Card", "Collected", "Open", () =>
+                {
+                    SoundManager.Instance?.Play("paper_rustle", 0.5f);
+                    string info = !string.IsNullOrEmpty(ev.summary) ? ev.summary : (!string.IsNullOrEmpty(ev.claim) ? ev.claim : "Evidence card.");
+                    Case01DesktopOS.Instance?.ShowOSToast(ev.title, info, false, null);
+                });
+            }
         }
 
         public void AppendCaseNote(string note)
@@ -558,6 +762,15 @@ namespace HealthFiles
             mailBodyText = MakeText(bodyContent, "MailBody", "", 16, new Color(0.88f, 0.91f, 0.95f, 1f), TextAnchor.UpperLeft, false);
             mailBodyText.lineSpacing = 1.30f;
 
+            GameObject linksGo = new GameObject("MailLinks", typeof(RectTransform));
+            linksGo.transform.SetParent(bodyContent, false);
+            VerticalLayoutGroup linksLay = linksGo.AddComponent<VerticalLayoutGroup>();
+            linksLay.padding = new RectOffset(0, 0, 14, 4); linksLay.spacing = 10;
+            linksLay.childControlWidth = false; linksLay.childForceExpandWidth = false;
+            linksLay.childControlHeight = false; linksLay.childForceExpandHeight = false;
+            linksGo.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            mailLinksParent = linksGo.transform;
+
             mailStatusText = MakeText(rightPane, "MailStatus", "", 14, new Color(0.44f, 0.90f, 0.72f, 1f), TextAnchor.MiddleLeft, true);
             LayoutElement msLe = mailStatusText.gameObject.AddComponent<LayoutElement>();
             msLe.preferredHeight = 30f; msLe.minHeight = 26f; msLe.flexibleHeight = 0f;
@@ -658,6 +871,7 @@ namespace HealthFiles
                     $"<b>{cur.senderName}</b>  <color={domainCol}>({cur.senderEmail})</color>   <color=#94A3B8>•  {cur.timeLabel}</color>\n" +
                     $"<color=#94A3B8>To: investigator@dhio.europa.eu</color>";
                 mailBodyText.text = cur.body;
+                RebuildMailLinks(cur);
 
                 bool showPhishBtns = cur.isPhishing && !cur.resolved;
                 mailTrapBtn.gameObject.SetActive(showPhishBtns);
@@ -699,6 +913,16 @@ namespace HealthFiles
                 cur.resolved = true;
                 cur.fellForTrap = true;
                 RefreshMailUI();
+                if (CampaignStateManager.Instance != null && CampaignStateManager.Instance.ActiveDay >= 2)
+                {
+                    // Days 2-4 have no Day 1 infection clock: the day controller counts it as a mistake.
+                    SoundManager.Instance?.Play("wrong_buzz", 0.6f);
+                    Case01DesktopOS.Instance?.ShakeDesktop(8f, 0.25f);
+                    PersonalizationManager.Instance?.RecordMistake(DhliDomain.Privacy, 4);
+                    Case01DesktopOS.Instance?.ShowOSToast("That was a fake email", $"{cur.senderEmail} is not the real sender. Next time, check the address and report it.", true, null);
+                    OnDayPhishingTrap?.Invoke($"Clicked a fake email from {cur.senderEmail}.");
+                    return;
+                }
                 Case01ThreatController.Instance?.TriggerInfection($"Opened spoofed email payload from {cur.senderEmail}!");
             }
         }
@@ -717,6 +941,12 @@ namespace HealthFiles
                 PersonalizationManager.Instance?.RecordCorrectAction(DhliDomain.Privacy, 5);
                 Case01BreachMinigame.Instance?.AddThreatLog($"Reported phishing domain: {cur.senderEmail} (+5 Privacy DHLI).");
                 AppendCaseNote($"PHISHING BLOCKED: Reported spoofed domain {cur.senderEmail}.");
+                CampaignStateManager cs = CampaignStateManager.Instance;
+                if (cs != null && cs.ActiveDay >= 2)
+                {
+                    cs.AddBonus(cs.ActiveDay, 1, "fake email reported");
+                    Case01DesktopOS.Instance?.ShowOSToast("+1 BONUS  ·  FAKE EMAIL REPORTED", $"{cur.senderEmail} is blocked now.", false, null);
+                }
                 RefreshMailUI();
             }
             else
@@ -893,6 +1123,7 @@ namespace HealthFiles
         private void BuildFilesApp(Transform parent)
         {
             RectTransform listArea = BuildExplorerShell(parent, "FilesRoot", "This PC   ›   DHIO-WS12   ›   Case Files", activeNav: "files", out _);
+            filesListArea = listArea;
 
             AddExplorerColumnHeader(listArea);
             AddExplorerFileRow(listArea, "browser",   new Color(0.20f, 0.52f, 0.86f, 1f), "Case_01_VitaPulse_Audit_Portal.url", "Internet Shortcut",  "Today 09:00", "Open",   () => Case01DesktopOS.Instance?.OpenApp("browser"));

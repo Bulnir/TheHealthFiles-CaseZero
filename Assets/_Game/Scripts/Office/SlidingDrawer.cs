@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Smoothly slides a 3D archive cabinet drawer open/closed when clicked.
+    /// Smoothly slides a 3D archive cabinet drawer open/closed when clicked.
     /// - Keeps all inner item colliders disabled while closed so they NEVER block clicking the drawer.
     /// - Closes any other open drawer and auto-closes whenever the player leaves the Cabinet viewpoint.
     /// - Updates its hover label and exposes static helpers so HUD / Esc can cleanly close an open drawer.

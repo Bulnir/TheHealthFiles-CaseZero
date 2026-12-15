@@ -15,7 +15,7 @@ using UnityEngine.InputSystem.UI;
 namespace HealthFiles.EditorTools
 {
     /// <summary>
-    /// 1-Click Modern Glass-Walled 3D Detective Office Builder (WP2 + WP3).
+    /// 1-Click Modern Glass-Walled 3D Detective Office Builder .
     /// Menu: HealthFiles -> 1. Build Realistic 3D Detective Office (Demo Ready)
     ///
     /// Features:
@@ -71,7 +71,7 @@ namespace HealthFiles.EditorTools
             RenderSettings.ambientEquatorColor = new Color(0.42f, 0.44f, 0.48f);
             RenderSettings.ambientGroundColor = new Color(0.24f, 0.22f, 0.20f);
 
-            GameObject lightRoot = new GameObject("--- LIGHTING (WP2) ---");
+            GameObject lightRoot = new GameObject("--- LIGHTING ---");
             CreateDirectionalLight(lightRoot.transform, "SunLight", new Vector3(38f, -125f, 0f), new Color(1f, 0.96f, 0.89f), 1.10f);
             CreatePointLight(lightRoot.transform, "CeilingGlow", new Vector3(0f, 2.98f, 0.6f), new Color(1f, 0.96f, 0.90f), 6.8f, 6.0f);
             // DeskLampGlow intentionally off so desk paper & PC tower never suffer white specular glare!
@@ -80,7 +80,7 @@ namespace HealthFiles.EditorTools
             CreatePointLight(lightRoot.transform, "AcrossRoomLight", new Vector3(0.4f, 2.85f, 8.2f), new Color(1f, 0.94f, 0.82f), 9.2f, 5.2f);
 
             // 2. Modern Full-Glass Office Architecture + Living Corridor + Across-the-Hall Meeting Room + City View
-            GameObject roomRoot = new GameObject("--- OFFICE 3D (WP2) ---");
+            GameObject roomRoot = new GameObject("--- OFFICE 3D ---");
             BuildModernOfficeShell(roomRoot.transform);
             BuildLivingCorridorAndAcrossOffice(roomRoot.transform);
 
@@ -226,7 +226,7 @@ namespace HealthFiles.EditorTools
             PlacePrefabClean(roomRoot.transform, "CeilingFixtureB", P_CeilingLight, new Vector3(1.1f, 3.12f, 0.6f), 0.14f, 0f);
 
             // 12. Camera Viewpoints (including editable VP_Drawer1/2/3 + wider mouse-look on Bookshelf so sofa & window show!)
-            GameObject vpRoot = new GameObject("--- VIEWPOINTS (WP2) ---");
+            GameObject vpRoot = new GameObject("--- VIEWPOINTS ---");
             CameraViewpoint vpBookshelf = CreateViewpoint(vpRoot.transform, "Bookshelf", "Bookshelf", new Vector3(1.55f, 1.24f, 1.80f), new Vector3(2.96f, 1.18f, 1.80f));
             vpBookshelf.customParallaxMaxYaw = 34f; // Lets you smoothly glance right toward the visitor sofa & panoramic city window!
 
@@ -270,8 +270,8 @@ namespace HealthFiles.EditorTools
             esObj.AddComponent<StandaloneInputModule>();
 #endif
 
-            // 15. Core Systems Object (WP2 + WP3)
-            GameObject sysObj = new GameObject("--- SYSTEMS (WP2 + WP3) ---");
+            // 15. Core Systems Object 
+            GameObject sysObj = new GameObject("--- SYSTEMS ---");
             sysObj.AddComponent<SoundManager>();
             CameraViewpointController vpCtrl = sysObj.AddComponent<CameraViewpointController>();
             vpCtrl.SetViewpoints(viewpoints, camObj.transform);

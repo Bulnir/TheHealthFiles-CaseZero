@@ -361,9 +361,9 @@ namespace HealthFiles.Day4
         {
             switch (ending)
             {
-                case 'A': return "Tonight, Medora talks about evidence, not rumours. #VitaPulse has stopped trending.";
+                case 'A': return "Tonight, Medora talks about evidence, not rumours. VitaPulse has stopped trending.";
                 case 'B': return "Half of Medora listened tonight. The other half is still sharing.";
-                default: return "Tonight the two rumours are still running. Monday, you start again.";
+                default: return "Tonight, the two rumours are still running. On Monday, you start again.";
             }
         }
 
@@ -384,31 +384,31 @@ namespace HealthFiles.Day4
             // SHOT 1: Medora on Friday evening. Room 504's light goes out.
             yield return Fade(cityGroup, 0f, 1f, 1.2f);
             yield return TypeLine(cityClock, "MEDORA  ·  FRIDAY  ·  19:42", 0.035f);
-            yield return TypeLine(cityCaption, "Five days ago, a million people trusted an app because everyone else did.", 0.026f);
-            yield return Hold(1.4f);
+            // the narrator from the opening closes the story; the caption is the subtitle.
+            yield return Say("Outro/outro_1", "Five days ago, a million people trusted an app... because everyone else did.", cityCaption);
             if (!skipRequested && focusWindow != null)
             {
                 Case01AudioSynth.Instance?.PlayVerifyTick();
                 focusWindow.color = new Color(WindowLit.r, WindowLit.g, WindowLit.b, 0.05f); // the fifth floor goes dark
             }
-            yield return TypeLine(cityCaption, CityLine(), 0.026f);
-            yield return Hold(2.2f);
+            yield return Say("Outro/outro_city_" + char.ToLowerInvariant(ending == 'A' || ending == 'B' ? ending : 'C'), CityLine(), cityCaption);
+            yield return Hold(0.6f);
             yield return Fade(cityGroup, 1f, 0f, 0.8f);
 
             // SHOT 2: the people of the week write to you
             phoneGroup.alpha = 1f;
-            yield return Slide(phoneRect, new Vector2(120f, -1100f), new Vector2(120f, -10f), 0.9f);
+            yield return Slide(phoneRect, new Vector2(120f, -1100f), new Vector2(120f, -10f), 0.45f);
             foreach (Message m in messages)
             {
                 var card = AddNotification(m.sender, m.text, m.good ? GoodGreen : BadRed, m.good ? "✓ checks now" : "✕ not yet");
-                yield return Notify(card, 1.7f);
+                yield return Notify(card, 0.85f);
             }
             if (!string.IsNullOrEmpty(ferrettiText))
             {
                 var f = AddNotification("E. Ferretti  ·  MDHA", ferrettiText, Gold, "");
-                yield return Notify(f, 2.6f);
+                yield return Notify(f, 1.3f);
             }
-            yield return Fade(phoneGroup, 1f, 0f, 0.7f);
+            yield return Fade(phoneGroup, 1f, 0f, 0.35f);
 
             // SHOT 3: the title and the stamp
             endingLabel.text = EndingText();
@@ -427,8 +427,8 @@ namespace HealthFiles.Day4
                 stampRect.localScale = Vector3.one;
             }
             yield return Hold(0.8f);
-            yield return TypeLine(mondayLine, "Case One arrives on Monday.", 0.04f);
-            yield return Hold(1.8f);
+            yield return Say("Outro/outro_closed", "Case closed.", mondayLine);
+            yield return Hold(0.8f);
             yield return Fade(titleGroup, 1f, 0f, 0.6f);
 
             // SHOT 4: credits (held long enough to read every name)
@@ -656,6 +656,31 @@ namespace HealthFiles.Day4
             rt.anchoredPosition = to;
         }
 
+        private AudioSource narrator;
+
+        /// <summary>plays a narrator clip (Resources path) and shows its line as the subtitle.</summary>
+        private IEnumerator Say(string clipPath, string line, Text target)
+        {
+            if (skipRequested) { target.text = line; yield break; }
+            target.text = line;
+            if (narrator == null)
+            {
+                narrator = gameObject.AddComponent<AudioSource>();
+                narrator.playOnAwake = false;
+                narrator.spatialBlend = 0f;
+            }
+            AudioClip clip = Resources.Load<AudioClip>(clipPath);
+            float length = clip != null ? clip.length + 0.5f : Mathf.Max(2.5f, line.Length * 0.06f);
+            if (clip != null && (SoundManager.Instance == null || !SoundManager.Instance.IsMuted))
+            {
+                narrator.volume = GameSettings.Sfx;
+                narrator.clip = clip;
+                narrator.Play();
+            }
+            for (float t = 0f; t < length && !skipRequested; t += Time.unscaledDeltaTime) { Tick(); yield return null; }
+            if (skipRequested) narrator.Stop();
+        }
+
         private IEnumerator TypeLine(Text target, string line, float perChar)
         {
             target.text = "";
@@ -673,9 +698,9 @@ namespace HealthFiles.Day4
             Case01AudioSynth.Instance?.PlayPopupSpawn();
             var rt = (RectTransform)card.transform;
             Vector2 end = rt.anchoredPosition, start = end + new Vector2(0f, 40f);
-            for (float t = 0f; t < 0.3f && !skipRequested; t += Time.unscaledDeltaTime)
+            for (float t = 0f; t < 0.15f && !skipRequested; t += Time.unscaledDeltaTime)
             {
-                float k = t / 0.3f;
+                float k = t / 0.15f;
                 card.alpha = k;
                 rt.anchoredPosition = Vector2.Lerp(start, end, k);
                 Tick();

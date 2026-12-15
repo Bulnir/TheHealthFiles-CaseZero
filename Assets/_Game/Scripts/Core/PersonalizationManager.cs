@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP3 Personalization System (Directly addresses Project Requirements Section II: Personalization Techniques).
+    /// Case 01 Personalization System (Directly addresses Project Requirements Section II: Personalization Techniques).
     /// Tracks player accuracy across the 3 Digital Health Literacy Instrument (DHLI) dimensions
     /// represented by the personas: Reliability (Alex), Privacy (Sofia), Navigation (Daniel).
     /// Automatically activates adaptive scaffolding hints when a player makes mistakes in a specific domain.

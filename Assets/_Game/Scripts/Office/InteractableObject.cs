@@ -5,15 +5,15 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Attach to any clickable 3D object in the Investigation Office (Phone, Computer, Cabinet,
+    /// Attach to any clickable 3D object in the Investigation Office (Phone, Computer, Cabinet,
     /// Sliding Drawers, Mail Log, Bookshelf, Printer, Evidence Board, etc.).
-    /// Highlights on mouse hover and notifies WP3's MissionManager using its unique interactableId.
+    /// Highlights on mouse hover and notifies the case system's MissionManager using its unique interactableId.
     /// </summary>
     [RequireComponent(typeof(Collider))]
     public class InteractableObject : MonoBehaviour
     {
-        [Header("WP2 -> WP3 Contract")]
-        [Tooltip("Frozen ID consumed by WP3 MissionManager (e.g. desk_phone, bookshelf_manual, cabinet_alex_letter).")]
+        [Header("Interaction Contract")]
+        [Tooltip("Frozen ID consumed by Case 01 MissionManager (e.g. desk_phone, bookshelf_manual, cabinet_alex_letter).")]
         public string interactableId = "object_id";
 
         [Tooltip("Label displayed on screen when hovering over this object.")]
@@ -140,7 +140,7 @@ namespace HealthFiles
                 SoundManager.Instance?.Play("ui_click", 0.55f);
             }
 
-            Debug.Log($"[WP2] Clicked interactable: {interactableId} ({displayLabel})");
+            Debug.Log($"[HealthFiles] Clicked interactable: {interactableId} ({displayLabel})");
             OnAnyObjectClicked?.Invoke(this);
 
             if (MissionManager.Instance != null)

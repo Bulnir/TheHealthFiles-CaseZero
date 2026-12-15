@@ -15742,7 +15742,7 @@ GameObject:
   m_Component:
   - component: {fileID: 80629850}
   m_Layer: 0
-  m_Name: --- OFFICE 3D (WP2) ---
+  m_Name: --- OFFICE 3D ---
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -98367,7 +98367,7 @@ GameObject:
   - component: {fileID: 540768107}
   - component: {fileID: 540768106}
   m_Layer: 0
-  m_Name: --- SYSTEMS (WP2 + WP3) ---
+  m_Name: --- SYSTEMS ---
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -184749,7 +184749,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1008783075}
   m_Layer: 0
-  m_Name: --- VIEWPOINTS (WP2) ---
+  m_Name: --- VIEWPOINTS ---
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -201325,7 +201325,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1101506123}
   m_Layer: 0
-  m_Name: --- LIGHTING (WP2) ---
+  m_Name: --- LIGHTING ---
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

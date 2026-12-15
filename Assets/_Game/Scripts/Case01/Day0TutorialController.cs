@@ -414,7 +414,7 @@ namespace HealthFiles
             }
         }
 
-        /// <summary>Used by WP4's "Play Sofia in Office" or Case 01 Replay to bypass Day 0 cleanly.</summary>
+        /// <summary>Used by Day 2's "Play Sofia in Office" or Case 01 Replay to bypass Day 0 cleanly.</summary>
         public void ForceSkipDay0()
         {
             if (walkCinematicRoutine != null)
@@ -1891,7 +1891,7 @@ namespace HealthFiles
                 trH.childForceExpandWidth = false; trH.childForceExpandHeight = true;
 
                 Text tag = MakeText(tagRow.transform, headingFont, 14, FontStyle.Bold, tierCols[i], TextAnchor.MiddleLeft, 22f);
-                tag.text = $"●  {tierTags[i]}";
+                tag.text = "●"; // no A / B / C letters, just the colour dot
                 tag.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
                 Text arrowCue = MakeText(tagRow.transform, uiFont, 15, FontStyle.Bold, new Color(0.50f, 0.25f, 0.30f, 0.65f), TextAnchor.MiddleRight, 22f);

@@ -3,8 +3,8 @@ using System;
 namespace HealthFiles
 {
     /// <summary>
-    /// Shared data contracts aligned with WP1's Evidence Register and LLM JSON outputs.
-    /// Do NOT rename JSON field names without updating WP1's Python pipeline.
+    /// Shared data contracts aligned with the dialogue pipeline's Evidence Register and LLM JSON outputs.
+    /// Do NOT rename JSON field names without updating the dialogue pipeline's Python pipeline.
     /// </summary>
     [Serializable]
     public class EvidenceItem
@@ -20,7 +20,7 @@ namespace HealthFiles
     }
 
     /// <summary>
-    /// Exact JSON schema produced by WP1's Hugging Face pipeline (alex_lines.json, sofia_lines.json, daniel_lines.json, luca_lines.json, marta_lines.json).
+    /// Exact JSON schema produced by the dialogue pipeline's Hugging Face pipeline (alex_lines.json, sofia_lines.json, daniel_lines.json, luca_lines.json, marta_lines.json).
     /// </summary>
     [Serializable]
     public class NpcDialogueLine
@@ -40,7 +40,7 @@ namespace HealthFiles
     }
 
     /// <summary>
-    /// Frozen mission progression states shared across WP2, WP3 (Alex), WP4 (Sofia), and WP5 (Daniel + Finale).
+    /// Frozen mission progression states shared across 3D office, Case 01 (Alex), Day 2 (Sofia), and Day 3 (Daniel + Finale).
     /// </summary>
     public enum MissionState
     {
@@ -51,9 +51,9 @@ namespace HealthFiles
         Alex_InspectBlogAndPolicy,
         Alex_ObjectionCall,
         Alex_PinPolicyClause,
-        Sofia_Ready,       // WP4 starts here
-        Daniel_Ready,      // WP5 starts here
-        FinalBoard_Ready,  // WP5 finale
+        Sofia_Ready,       // Day 2 starts here
+        Daniel_Ready,      // Day 3 starts here
+        FinalBoard_Ready,  // Day 3 finale
         CaseClosed
     }
 }

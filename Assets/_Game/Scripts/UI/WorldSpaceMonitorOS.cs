@@ -15,7 +15,7 @@ namespace HealthFiles
     }
 
     /// <summary>
-    /// WP3 + WP2: Realistic World-Space PC Desktop ('HealthOS') mounted directly onto the 3D Monitor!
+    /// Core & Office: Realistic World-Space PC Desktop ('HealthOS') mounted directly onto the 3D Monitor!
     /// Features:
     /// - Smooth gradient desktop wallpaper + transparent hoverable desktop icons with procedurally drawn graphics:
     ///   This PC, Browser, Case Files (Explorer), Mail, PrivacyPolicy.pdf, Notes.txt, Recycle Bin

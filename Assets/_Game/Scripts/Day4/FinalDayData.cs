@@ -134,7 +134,7 @@ namespace HealthFiles.Day4
             {
                 Text = "VitaPulse sells all users' medical records.",
                 Correct = Pile.UnsupportedClaim,
-                Why = "Section 4.2 says \"may share with partners\", not \"sells records\". Sharing is not selling (Rule #6).",
+                Why = "Section 4.2 says \"may share with partners\", not \"sells records\". Sharing is not selling (Rule 6).",
                 HintCards = "Section 4.2, the anonymous blog",
                 PanicIfVerified = true
             },
@@ -251,7 +251,7 @@ namespace HealthFiles.Day4
 
         public const string FerrettiClickora =
             "(From the doorway, coffee in hand)\n\nThe same agency on both sides of the story. That's why it never calmed down.\n\n" +
-            "Now write it down. The meeting room screen is yours: eight statements, three piles. What we can prove, what we can't, what's still open.";
+            "Now write it down. Eight statements, three piles. What we can prove, what we can't, what's still open.";
 
         public const string FerrettiClosing =
             "Case Zero is done. Case One arrives Monday.\n\nGo home, Investigator. And don't believe anything yet.";

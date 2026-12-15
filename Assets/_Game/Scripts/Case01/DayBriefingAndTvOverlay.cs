@@ -349,17 +349,15 @@ namespace HealthFiles
         {
             OfficeAtmosphereController atmos = OfficeAtmosphereController.Instance;
             float waited = 0f;
-            float nextReminder = 0f;
+            // the instruction lives in the top-left guide, not in the middle of the screen.
+            if (atmos != null && !atmos.IsOfficeCeilingLightOn)
+                CaseZeroHUD.PushGuide("lights", "Switch on the lights||The switch is next to the door, on your left");
             while (atmos != null && !atmos.IsOfficeCeilingLightOn && waited < 120f)
             {
-                if (waited >= nextReminder)
-                {
-                    MissionManager.Instance?.NotifyStatus("Good morning. The office is dark: switch on the lights (the switch is next to the door, turn left).");
-                    nextReminder = waited + 20f;
-                }
                 waited += Time.unscaledDeltaTime;
                 yield return null;
             }
+            CaseZeroHUD.PopGuide("lights");
             // Never block the day: after two minutes the lights come on by themselves.
             if (atmos != null && !atmos.IsOfficeCeilingLightOn) atmos.SetOfficeCeilingLights(true);
             yield return new WaitForSecondsRealtime(0.4f);
@@ -492,6 +490,15 @@ namespace HealthFiles
                 AddSofiaShiftStats(d, doneCount, totalCount);
             }
 
+            // optional curiosity points and the Clickora trail on Days 2-3
+            if (day >= 2 && cs != null)
+            {
+                string bonus = cs.BuildBonusSummary(day);
+                string trail = cs.ClueCount > 0 ? $"Clickora trail {cs.ClueCount}/{CampaignStateManager.ClickoraClueTotal}" : "";
+                if (!string.IsNullOrEmpty(bonus) || !string.IsNullOrEmpty(trail))
+                    d.bonusLine = string.IsNullOrEmpty(bonus) ? trail : (string.IsNullOrEmpty(trail) ? bonus : bonus + "     ·     " + trail);
+            }
+
             // End-of-day difficulty review (one step at most, announced here)
             PersonalizationManager pm = PersonalizationManager.Instance;
             if (pm != null) d.difficultyLine = pm.AdjustTierAtDayEnd(grade);
@@ -500,7 +507,7 @@ namespace HealthFiles
 
         private static void AddSofiaShiftStats(DayReportData d, int done, int total)
         {
-            var shift = HealthFiles.WP4.SofiaShift.Instance;
+            var shift = HealthFiles.Day2.SofiaShift.Instance;
             d.stats.Add(new DayReportData.Stat { value = done, suffix = "/" + total, label = "goals done" });
             d.stats.Add(new DayReportData.Stat { value = shift != null ? shift.Mistakes : 0, suffix = "", label = "mistakes" });
             d.stats.Add(new DayReportData.Stat { value = CampaignStateManager.Instance != null ? Mathf.RoundToInt(CampaignStateManager.Instance.RumorMeter) : 0, suffix = "%", label = "rumor level" });

@@ -15,7 +15,7 @@ namespace HealthFiles
     /// Features bespoke anti-aliased icons (Case01IconLibrary), dark-glass taskbar with active pills,
     /// live LAN/Module/Defender system tray, Windows-11 Start Menu, and seamless 3D office transitions.
     /// </summary>
-    public class Case01DesktopOS : MonoBehaviour
+    public partial class Case01DesktopOS : MonoBehaviour
     {
         public static Case01DesktopOS Instance { get; private set; }
 
@@ -190,7 +190,13 @@ namespace HealthFiles
                 RefreshSystemTrayAndBadges();
             }
 
-            if (isTransitioning) return;
+            if (isTransitioning)
+            {
+                // a stopped transition coroutine must never leave HealthOS deaf to Esc.
+                if (transitionRoutine == null && Time.unscaledTime - lastTransitionStart > 1.5f) { isTransitioning = false; opening = false; }
+                else return;
+            }
+            MonitorHostedApps();
 
             bool esc = false;
 #if ENABLE_INPUT_SYSTEM
@@ -201,21 +207,40 @@ namespace HealthFiles
             if (esc)
             {
                 LastEscapeConsumedFrame = Time.frameCount;
-                if (calendarFlyoutObj != null && calendarFlyoutObj.activeSelf)
+                // a second Esc within 0.8 s always leaves the PC, whatever card or field used the first one
+                // (only Vito's Day 4 takeover still holds the screen on purpose).
+                bool doubleTap = Time.unscaledTime - lastEscTime < 0.8f;
+                lastEscTime = Time.unscaledTime;
+                bool laterDayEsc = CampaignStateManager.Instance != null && CampaignStateManager.Instance.ActiveDay >= 2;
+                if (doubleTap && laterDayEsc && !IsTakeoverActive)
+                {
+                    Debug.Log("[HealthOS] Esc (double): back to the desk.");
+                    if (startMenuObj != null) startMenuObj.SetActive(false);
+                    CloseToOffice(returnToDesk: true);
+                    return;
+                }
+                if (calendarFlyoutObj != null && calendarFlyoutObj.activeInHierarchy)
                 {
                     calendarFlyoutObj.SetActive(false);
                     SoundManager.Instance?.Play("ui_click", 0.35f);
                 }
-                else if (startMenuObj != null && startMenuObj.activeSelf)
+                else if (startMenuObj != null && startMenuObj.activeInHierarchy)
                 {
                     startMenuObj.SetActive(false);
                     SoundManager.Instance?.Play("ui_click", 0.35f);
                 }
-                else if (ActiveAppId == "browser" && Case01WorkstationUI.Instance != null && Case01WorkstationUI.Instance.TryConsumeEscape())
+                else if (TryConsumeDayEscape())
                 {
+                    // Vito's chat / takeover / a hosted app card used the key.
+                    Debug.Log("[HealthOS] Esc used by a Day 2-4 card (Vito, profile card...). Press Esc again to leave.");
+                }
+                else if (ActiveAppId == "browser" && Case01WorkstationUI.Instance != null &&
+                         (laterDayEsc ? Case01WorkstationUI.Instance.TryConsumeEscapeLight() : Case01WorkstationUI.Instance.TryConsumeEscape()))
+                {
+                    Debug.Log("[HealthOS] Esc used by the browser (popover / page card). Press Esc again to leave.");
                     SoundManager.Instance?.Play("ui_click", 0.30f);
                 }
-                else if (ExternalAppCount > 0)
+                else if (ExternalAppCount > 0 && (CampaignStateManager.Instance == null || CampaignStateManager.Instance.ActiveDay < 2))
                 {
                     // A Day 2-3 app is on top: it closes with its own button, the desktop stays behind it.
                 }
@@ -299,8 +324,19 @@ namespace HealthFiles
 
         public void CloseToOffice(bool returnToDesk = true, bool triggerPhoneAfter = false)
         {
-            if (!IsOpen || isTransitioning) return;
-            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.BlocksPcExit)
+            if (!IsOpen || isTransitioning)
+            {
+                if (IsOpen) Debug.Log("[HealthOS] Close ignored: the PC is still opening/closing.");
+                return;
+            }
+            if (IsTakeoverActive)
+            {
+                SoundManager.Instance?.Play("ui_click", 0.3f);
+                ShowOSToast("Screen locked", "VitaPulse Companion has taken over this screen. Answer Vito first.", false, null);
+                return;
+            }
+            if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.BlocksPcExit &&
+                (CampaignStateManager.Instance == null || CampaignStateManager.Instance.ActiveDay < 1))
             {
                 SoundManager.Instance?.Play("ui_click", 0.3f);
                 ShowOSToast("Tutorial in progress", "Finish the tutorial to log off.", false, null);
@@ -312,6 +348,7 @@ namespace HealthFiles
 
         private IEnumerator OpenRoutine(bool external = false)
         {
+            lastTransitionStart = Time.unscaledTime;
             isTransitioning = true;
             opening = true;
             if (shakeRoutine != null) { StopCoroutine(shakeRoutine); shakeRoutine = null; }
@@ -366,10 +403,15 @@ namespace HealthFiles
             isTransitioning = false;
             opening = false;
             transitionRoutine = null;
+
+            Action after = pendingAfterOpen;
+            pendingAfterOpen = null;
+            after?.Invoke();
         }
 
         private IEnumerator CloseRoutine(bool returnToDesk, bool triggerPhoneAfter, bool keepCameraOverride = false)
         {
+            lastTransitionStart = Time.unscaledTime;
             isTransitioning = true;
             opening = false;
             DismissOSToast();
@@ -436,13 +478,14 @@ namespace HealthFiles
 
             if (appWindowTitleIcon != null)
             {
-                appWindowTitleIcon.sprite = Case01IconLibrary.GetIcon(appId);
-                appWindowTitleIcon.color = GetAppAccent(appId);
+                appWindowTitleIcon.sprite = Case01IconLibrary.GetIcon(HostedIconFor(appId));
+                appWindowTitleIcon.color = HostedAccentFor(appId);
             }
-            appWindowTitleText.text = GetWindowTitle(appId);
+            appWindowTitleText.text = HostedTitleFor(appId);
 
             if (appId == "browser") Case01WorkstationUI.Instance?.RefreshAll();
-            else if (appId == "defender") Case01BreachMinigame.Instance?.RefreshView();
+            else if (appId == "defender") { Case01BreachMinigame.Instance?.RefreshView(); OnDefenderOpenedForDay(); }
+            else if (TryOpenHostedApp(appId)) { }
             else Case01DesktopApps.Instance?.OnAppOpened(appId);
 
             RefreshSystemTrayAndBadges();
@@ -483,6 +526,8 @@ namespace HealthFiles
         public string GetMirrorAppLabel()
         {
             if (string.IsNullOrEmpty(ActiveAppId)) return "HEALTHOS DESKTOP";
+            string hostedLabel = HostedMirrorLabel();
+            if (!string.IsNullOrEmpty(hostedLabel)) return hostedLabel;
             switch (ActiveAppId)
             {
                 case "browser": return "HEALTHWIRE BROWSER";
@@ -806,6 +851,7 @@ namespace HealthFiles
             RectTransform winBody = MakePanel(win, "WindowBody", new Color(0.07f, 0.09f, 0.13f, 1f), false, false);
             winBody.anchorMin = Vector2.zero; winBody.anchorMax = Vector2.one;
             winBody.offsetMin = new Vector2(8f, 8f); winBody.offsetMax = new Vector2(-8f, -52f);
+            appWindowBody = winBody;
 
             string[] appIds = { "browser", "mail", "chat", "defender", "files", "policy", "notes", "recycle" };
             foreach (string id in appIds)
@@ -1188,6 +1234,8 @@ namespace HealthFiles
 
             GameObject spacer = new GameObject("TraySpacer");
             spacer.transform.SetParent(bar, false);
+            taskbarRect = bar;
+            taskbarSpacer = spacer.transform;
             spacer.AddComponent<RectTransform>();
             LayoutElement spLe = spacer.AddComponent<LayoutElement>();
             spLe.minWidth = 0f; spLe.preferredWidth = 0f; spLe.flexibleWidth = 1f;

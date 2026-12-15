@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Continuously drifts distant clouds from off-screen right (z = -38) to behind the tall skyscrapers (z = -3),
+    /// Continuously drifts distant clouds from off-screen right (z = -38) to behind the tall skyscrapers (z = -3),
     /// enforcing a minimum spacing distance so clouds never overlap/bunch, and subtly varying each cloud's
     /// puff silhouette, altitude, depth, and size on every pass!
     /// </summary>

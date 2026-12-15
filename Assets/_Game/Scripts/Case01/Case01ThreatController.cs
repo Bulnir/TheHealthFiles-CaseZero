@@ -350,6 +350,71 @@ namespace HealthFiles
             StartCoroutine(Case01Palette.ScalePop(rt, 0.74f, 1f, 0.20f, Case01Palette.OutBack));
         }
 
+        /// <summary>
+        /// a Day 1 style fake pop-up for Days 2-4 (same card, drag bar and hover link preview).
+        /// The trap button calls onTrap (the day controller decides the cost); Dismiss calls onSafe.
+        /// </summary>
+        public GameObject SpawnDayPopup(string title, string headline, string trapLabel, string trapUrl, Action onTrap, Action onSafe)
+        {
+            if (popupLayer == null) return null;
+            GameObject card = new GameObject("DayPopup");
+            card.transform.SetParent(popupLayer, false);
+            RectTransform rt = card.AddComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(520f, 285f);
+            rt.anchoredPosition = new Vector2(220f, 60f);
+
+            Image bg = card.AddComponent<Image>();
+            bg.sprite = roundedSprite; bg.type = Image.Type.Sliced;
+            bg.color = new Color(0.14f, 0.11f, 0.13f, 0.99f);
+            Outline ol = card.AddComponent<Outline>();
+            ol.effectColor = Case01Palette.MalwareRed; ol.effectDistance = new Vector2(3f, -3f);
+
+            RectTransform tBar = MakePanel(card.transform, "TitleBar", Case01Palette.AlertCrimson, false, false);
+            tBar.anchorMin = new Vector2(0f, 1f); tBar.anchorMax = new Vector2(1f, 1f); tBar.pivot = new Vector2(0.5f, 1f);
+            tBar.sizeDelta = new Vector2(0f, 42f); tBar.anchoredPosition = Vector2.zero;
+            WindowDragHandle.Attach(tBar, rt);
+            MakeText(tBar, "Title", title, 15, Color.white, TextAnchor.MiddleLeft, true)
+                .GetComponent<RectTransform>().SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 14f, 460f);
+
+            RectTransform urlBar = MakePanel(card.transform, "HoverUrlStrip", new Color(0.08f, 0.10f, 0.13f, 1f), false, false);
+            urlBar.anchorMin = new Vector2(0f, 0f); urlBar.anchorMax = new Vector2(1f, 0f); urlBar.pivot = new Vector2(0.5f, 0f);
+            urlBar.sizeDelta = new Vector2(0f, 32f); urlBar.anchoredPosition = Vector2.zero;
+            Text hoverTxt = MakeText(urlBar, "HoverTxt", "Hover a button to see where it leads...", 14, new Color(0.75f, 0.80f, 0.88f), TextAnchor.MiddleLeft, false);
+            if (monoFont != null) hoverTxt.font = monoFont;
+            SetFill(hoverTxt.GetComponent<RectTransform>(), 12f, 2f);
+
+            Text head = MakeText(card.transform, "H", headline, 20, Case01Palette.TextLight, TextAnchor.MiddleCenter, true);
+            PlaceRect(head.GetComponent<RectTransform>(), 0.06f, 0.48f, 0.94f, 0.80f);
+
+            Button trap = MakeButton(card.transform, "Trap", trapLabel, Case01Palette.VerifiedPine, Color.white, 18, () =>
+            {
+                activePopups.Remove(card);
+                Destroy(card);
+                SoundManager.Instance?.Play("wrong_buzz", 0.7f);
+                StartCoroutine(TrainingRedFlashRoutine());
+                Case01DesktopOS.Instance?.ShakeDesktop(9f, 0.25f);
+                onTrap?.Invoke();
+            });
+            AttachHover(trap, hoverTxt, trapUrl, true);
+            PlaceRect(trap.GetComponent<RectTransform>(), 0.06f, 0.18f, 0.64f, 0.42f);
+
+            Button safe = MakeButton(card.transform, "SafeDismiss", "Dismiss", new Color(0.28f, 0.31f, 0.36f, 1f), Case01Palette.TextLight, 16, () =>
+            {
+                activePopups.Remove(card);
+                Destroy(card);
+                SoundManager.Instance?.Play("ui_click", 0.5f);
+                onSafe?.Invoke();
+            });
+            AttachHover(safe, hoverTxt, "healthos://close-safe", false);
+            PlaceRect(safe.GetComponent<RectTransform>(), 0.68f, 0.18f, 0.94f, 0.42f);
+
+            activePopups.Add(card);
+            card.transform.SetAsLastSibling();
+            Case01AudioSynth.Instance?.PlayPopupSpawn();
+            StartCoroutine(Case01Palette.ScalePop(rt, 0.74f, 1f, 0.20f, Case01Palette.OutBack));
+            return card;
+        }
+
         private IEnumerator TrainingRedFlashRoutine()
         {
             if (crimsonEdgeVignette == null || crimsonEdgeGroup == null) yield break;

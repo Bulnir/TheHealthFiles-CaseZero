@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Tactile micro-interactions for everyday office props (zero conflict with WP3!):
+    /// Tactile micro-interactions for everyday office props (zero conflict with Case 01!):
     /// - Desk Lamp: toggles directional SpotLight shining from the actual shade tip + emissive bulb glow
     /// - Coffee Mug: realistic soft wispy ParticleSystem steam + sip sound + witty detective quips
     /// - Damacana Water Cooler: glug-glug sound + rising air bubbles inside the jug + peer-reviewed hydration tip
@@ -254,7 +254,7 @@ namespace HealthFiles
                 var (_, m4) = water ? day4.ActivateWater() : day4.ActivateWindow();
                 return m4;
             }
-            var sofia = HealthFiles.WP4.SofiaShift.Instance;
+            var sofia = HealthFiles.Day2.SofiaShift.Instance;
             var sm = Case01ShiftManager.Instance;
             bool case01Running = sm != null && (sm.IsShiftRunning || sm.HasPendingSupervisorCall);
             if (!case01Running && sofia != null && sofia.IsRunning)

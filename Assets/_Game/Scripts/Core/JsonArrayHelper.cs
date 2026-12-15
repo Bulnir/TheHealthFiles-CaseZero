@@ -4,9 +4,9 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP3 Helper: Unity's JsonUtility cannot directly parse top-level JSON arrays like [ {...}, {...} ].
-    /// Because WP1's Hugging Face pipeline exports raw JSON arrays (e.g. alex_lines.json),
-    /// this tiny wrapper lets Unity read WP1's files with zero manual editing.
+    /// Case 01 Helper: Unity's JsonUtility cannot directly parse top-level JSON arrays like [ {...}, {...} ].
+    /// Because the dialogue pipeline's Hugging Face pipeline exports raw JSON arrays (e.g. alex_lines.json),
+    /// this tiny wrapper lets Unity read the dialogue pipeline's files with zero manual editing.
     /// </summary>
     public static class JsonArrayHelper
     {

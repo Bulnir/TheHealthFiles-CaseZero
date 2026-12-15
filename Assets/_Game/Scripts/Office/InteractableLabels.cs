@@ -49,6 +49,15 @@ namespace HealthFiles
                 case "office_door": return "Office Door";
                 case "tour_cabinet": return "Filing Cabinet";
                 case "tour_bookshelf": return "Bookshelf";
+                // Day 2-4 interactables
+                case "sofia_phone": return "Sofia's phone";
+                case "sofia_visitor": return "Sofia Romano";
+                case "cafe_barista": return "Barista: order a coffee";
+                case "cafe_pastry": return "Pastry case";
+                case "cafe_paper": return "Today's paper";
+                case "cafe_luca": return "Luca Ferri";
+                case "cafe_marta": return "Marta Bianchi";
+                case "printer_printout": return "Printout (ready)";
             }
 
             // Fallback: drop long bracketed hints, e.g. "Workstation PC Tower (Check Security Status)" -> "Workstation PC Tower"

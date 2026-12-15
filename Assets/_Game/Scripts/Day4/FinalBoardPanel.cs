@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using HealthFiles.WP4;
+using HealthFiles.Day2;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -107,8 +107,8 @@ namespace HealthFiles.Day4
 
         public static FinalBoardPanel Create(Transform canvasRoot)
         {
-            RectTransform dim = WP4UI.MakePanel(canvasRoot, "Day4_BoardPanel", new Color(0.05f, 0.035f, 0.025f, 0.84f));
-            WP4UI.Fill(dim);
+            RectTransform dim = CaseUI.MakePanel(canvasRoot, "Day4_BoardPanel", new Color(0.05f, 0.035f, 0.025f, 0.84f));
+            CaseUI.Fill(dim);
             FinalBoardPanel panel = dim.gameObject.AddComponent<FinalBoardPanel>();
             panel.CreateProceduralAssets();
             panel.Build(dim);
@@ -229,25 +229,25 @@ namespace HealthFiles.Day4
         private void Build(RectTransform root)
         {
             // Outer warm olive-oak frame matching the 3D Room 504 corkboard
-            RectTransform frame = WP4UI.MakePanel(root, "OakFrame", FrameOak);
-            WP4UI.Center(frame, new Vector2(WindowW, WindowH));
+            RectTransform frame = CaseUI.MakePanel(root, "OakFrame", FrameOak);
+            CaseUI.Center(frame, new Vector2(WindowW, WindowH));
             Outline frameOl = frame.gameObject.AddComponent<Outline>();
             frameOl.effectColor = FrameShadow;
             frameOl.effectDistance = new Vector2(3f, -3f);
 
             // Inner container inside the wooden frame
-            RectTransform inner = WP4UI.MakeEmpty(frame, "BoardInner");
-            WP4UI.Fill(inner, FramePad);
+            RectTransform inner = CaseUI.MakeEmpty(frame, "BoardInner");
+            CaseUI.Fill(inner, FramePad);
 
             // 1) Top Burgundy & Brass Header Plaque
-            RectTransform header = WP4UI.MakePanel(inner, "Header", Burgundy, false);
-            WP4UI.TopBand(header, HeaderH);
+            RectTransform header = CaseUI.MakePanel(inner, "Header", Burgundy, false);
+            CaseUI.TopBand(header, HeaderH);
 
-            RectTransform headerGoldLine = WP4UI.MakePanel(header, "HeaderGoldTrim", GoldBrass, false);
-            WP4UI.BottomBand(headerGoldLine, 2.5f);
+            RectTransform headerGoldLine = CaseUI.MakePanel(header, "HeaderGoldTrim", GoldBrass, false);
+            CaseUI.BottomBand(headerGoldLine, 2.5f);
 
-            Text title = WP4UI.MakeText(header,
-                "<b>VITAPULSE — CASE ZERO</b>   <color=#C29947>·</color>   <color=#EAD8BE><size=13>Select a topic on the left, then click or drag its matching evidence cards.</size></color>",
+            Text title = CaseUI.MakeText(header,
+                "<b>CASE ZERO</b>   <color=#C29947>·</color>   <color=#EAD8BE><size=13>1. Pick a topic   2. Click its cards   (hover a card to read it)</size></color>",
                 16, new Color(0.984f, 0.949f, 0.894f, 1f), TextAnchor.MiddleLeft);
             RectTransform trt = title.rectTransform;
             trt.anchorMin = new Vector2(0f, 0f);
@@ -256,7 +256,7 @@ namespace HealthFiles.Day4
             trt.offsetMax = new Vector2(-390f, 0f);
 
             // Progress pill in header
-            RectTransform pill = WP4UI.MakePanel(header, "ProgressPill", new Color(0f, 0f, 0f, 0.28f), false);
+            RectTransform pill = CaseUI.MakePanel(header, "ProgressPill", new Color(0f, 0f, 0f, 0.28f), false);
             pill.anchorMin = pill.anchorMax = new Vector2(1f, 0.5f);
             pill.pivot = new Vector2(1f, 0.5f);
             pill.sizeDelta = new Vector2(126f, 30f);
@@ -264,11 +264,22 @@ namespace HealthFiles.Day4
             Outline pillOl = pill.gameObject.AddComponent<Outline>();
             pillOl.effectColor = new Color(GoldBrass.r, GoldBrass.g, GoldBrass.b, 0.65f);
             pillOl.effectDistance = new Vector2(1f, -1f);
-            progressPillText = WP4UI.MakeText(pill, "<b>0 / 4 PROVED</b>", 12, GoldGlow, TextAnchor.MiddleCenter);
-            WP4UI.Fill(progressPillText.rectTransform, 2f);
+            progressPillText = CaseUI.MakeText(pill, "<b>0 / 4 PROVED</b>", 12, GoldGlow, TextAnchor.MiddleCenter);
+            CaseUI.Fill(progressPillText.rectTransform, 2f);
+
+            // the Clickora trail (optional clues found on Days 1-3). Click it to read the pinned notes.
+            trt.offsetMax = new Vector2(-560f, 0f);
+            Button trail = CaseUI.MakeButton(header, "", new Color(0.55f, 0.36f, 0.10f, 0.85f), GoldGlow, ShowTrailNotes, 30f, 12);
+            RectTransform tr = trail.GetComponent<RectTransform>();
+            tr.anchorMin = tr.anchorMax = new Vector2(1f, 0.5f);
+            tr.pivot = new Vector2(1f, 0.5f);
+            tr.sizeDelta = new Vector2(166f, 30f);
+            tr.anchoredPosition = new Vector2(-398f, 1f);
+            trailPillText = trail.GetComponentInChildren<Text>();
+            RefreshTrailPill();
 
             // "Board done ->" button in header
-            Button finishBtn = WP4UI.MakeButton(header, "Board done  →", ForestEmerald, Color.white, PressFinish, 32f, 13);
+            Button finishBtn = CaseUI.MakeButton(header, "Board done  →", ForestEmerald, Color.white, PressFinish, 32f, 13);
             RectTransform frt = finishBtn.GetComponent<RectTransform>();
             frt.anchorMin = frt.anchorMax = new Vector2(1f, 0.5f);
             frt.pivot = new Vector2(1f, 0.5f);
@@ -280,7 +291,7 @@ namespace HealthFiles.Day4
             finishLabel = finishBtn.GetComponentInChildren<Text>();
 
             // "Step back X" button in header
-            Button closeBtn = WP4UI.MakeButton(header, "Step back  ✕", new Color(0f, 0f, 0f, 0.28f), new Color(0.95f, 0.90f, 0.82f, 1f), Close, 32f, 12);
+            Button closeBtn = CaseUI.MakeButton(header, "Step back  ✕", new Color(0f, 0f, 0f, 0.28f), new Color(0.95f, 0.90f, 0.82f, 1f), Close, 32f, 12);
             RectTransform crt = closeBtn.GetComponent<RectTransform>();
             crt.anchorMin = crt.anchorMax = new Vector2(1f, 0.5f);
             crt.pivot = new Vector2(1f, 0.5f);
@@ -288,27 +299,27 @@ namespace HealthFiles.Day4
             crt.anchoredPosition = new Vector2(-10f, 1f);
 
             // 2) Bottom Parchment Case Loupe (Unclipped full-text magnification & feedback)
-            RectTransform loupe = WP4UI.MakePanel(inner, "CaseLoupe", LoupeBg, false);
-            WP4UI.BottomBand(loupe, LoupeH);
+            RectTransform loupe = CaseUI.MakePanel(inner, "CaseLoupe", LoupeBg, false);
+            CaseUI.BottomBand(loupe, LoupeH);
 
-            RectTransform loupeGoldLine = WP4UI.MakePanel(loupe, "LoupeGoldTrim", GoldBrass, false);
-            WP4UI.TopBand(loupeGoldLine, 2.5f);
+            RectTransform loupeGoldLine = CaseUI.MakePanel(loupe, "LoupeGoldTrim", GoldBrass, false);
+            CaseUI.TopBand(loupeGoldLine, 2.5f);
 
-            loupeText = WP4UI.MakeText(loupe, "", 14, InkDark, TextAnchor.MiddleLeft);
+            loupeText = CaseUI.MakeText(loupe, "", 14, InkDark, TextAnchor.MiddleLeft);
             RectTransform lrt = loupeText.rectTransform;
             lrt.anchorMin = new Vector2(0f, 0f);
             lrt.anchorMax = new Vector2(1f, 1f);
             lrt.offsetMin = new Vector2(18f, 4f);
             lrt.offsetMax = new Vector2(-132f, -4f);
 
-            RectTransform loupeDiv = WP4UI.MakePanel(loupe, "LoupeDivider", new Color(GoldBrass.r, GoldBrass.g, GoldBrass.b, 0.65f), false);
+            RectTransform loupeDiv = CaseUI.MakePanel(loupe, "LoupeDivider", new Color(GoldBrass.r, GoldBrass.g, GoldBrass.b, 0.65f), false);
             loupeDiv.anchorMin = new Vector2(1f, 0.18f);
             loupeDiv.anchorMax = new Vector2(1f, 0.82f);
             loupeDiv.pivot = new Vector2(1f, 0.5f);
             loupeDiv.sizeDelta = new Vector2(2f, 0f);
             loupeDiv.anchoredPosition = new Vector2(-118f, 0f);
 
-            Text loupeLabel = WP4UI.MakeText(loupe, "<b>CASE LOUPE</b>", 11, Burgundy, TextAnchor.MiddleCenter);
+            Text loupeLabel = CaseUI.MakeText(loupe, "<b>CASE LOUPE</b>", 11, Burgundy, TextAnchor.MiddleCenter);
             RectTransform llrt = loupeLabel.rectTransform;
             llrt.anchorMin = new Vector2(1f, 0f);
             llrt.anchorMax = new Vector2(1f, 1f);
@@ -317,7 +328,7 @@ namespace HealthFiles.Day4
             llrt.anchoredPosition = new Vector2(-2f, 0f);
 
             // 3) Center Honey Cork Stage (between Loupe and Header)
-            cork = WP4UI.MakePanel(inner, "CorkStage", CorkHoney);
+            cork = CaseUI.MakePanel(inner, "CorkStage", CorkHoney);
             cork.anchorMin = new Vector2(0f, 0f);
             cork.anchorMax = new Vector2(1f, 1f);
             cork.pivot = new Vector2(0.5f, 0.5f);
@@ -328,7 +339,7 @@ namespace HealthFiles.Day4
             GameObject grainGo = new GameObject("CorkGrain", typeof(RectTransform));
             grainGo.transform.SetParent(cork, false);
             RectTransform grt = grainGo.GetComponent<RectTransform>();
-            WP4UI.Fill(grt);
+            CaseUI.Fill(grt);
             RawImage grainImg = grainGo.AddComponent<RawImage>();
             grainImg.texture = corkGrainTex;
             grainImg.uvRect = new Rect(0f, 0f, 5.2f, 2.5f);
@@ -341,17 +352,17 @@ namespace HealthFiles.Day4
             AddInnerEdgeShade(cork, "RightShade",  new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-8f, 0f), Vector2.zero);
 
             // CRITICAL LAYER ORDER: StringLayer BEHIND TopicLayer & CardLayer so yarn NEVER slashes over card text!
-            stringLayer = WP4UI.MakeEmpty(cork, "StringLayer");
-            WP4UI.Fill(stringLayer);
+            stringLayer = CaseUI.MakeEmpty(cork, "StringLayer");
+            CaseUI.Fill(stringLayer);
 
-            topicLayer = WP4UI.MakeEmpty(cork, "TopicLayer");
-            WP4UI.Fill(topicLayer);
+            topicLayer = CaseUI.MakeEmpty(cork, "TopicLayer");
+            CaseUI.Fill(topicLayer);
 
-            cardLayer = WP4UI.MakeEmpty(cork, "CardLayer");
-            WP4UI.Fill(cardLayer);
+            cardLayer = CaseUI.MakeEmpty(cork, "CardLayer");
+            CaseUI.Fill(cardLayer);
 
             // Live drag line (on top while actively dragging)
-            dragLine = WP4UI.MakePanel(cork, "DragString", new Color(0.78f, 0.09f, 0.11f, 0.90f), false);
+            dragLine = CaseUI.MakePanel(cork, "DragString", new Color(0.78f, 0.09f, 0.11f, 0.90f), false);
             dragLine.pivot = new Vector2(0f, 0.5f);
             dragLine.anchorMin = dragLine.anchorMax = new Vector2(0.5f, 0.5f);
             dragLineImage = dragLine.GetComponent<Image>();
@@ -362,7 +373,7 @@ namespace HealthFiles.Day4
 
         private static void AddInnerEdgeShade(RectTransform parent, string name, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax)
         {
-            RectTransform rt = WP4UI.MakePanel(parent, name, new Color(0.24f, 0.14f, 0.05f, 0.24f), false);
+            RectTransform rt = CaseUI.MakePanel(parent, name, new Color(0.24f, 0.14f, 0.05f, 0.24f), false);
             rt.anchorMin = aMin;
             rt.anchorMax = aMax;
             rt.offsetMin = oMin;
@@ -371,17 +382,17 @@ namespace HealthFiles.Day4
 
         private void BuildClickoraBanner()
         {
-            RectTransform banner = WP4UI.MakePanel(cork, "ClickoraBanner", new Color(0.14f, 0.05f, 0.07f, 0.94f), false);
+            RectTransform banner = CaseUI.MakePanel(cork, "ClickoraBanner", new Color(0.14f, 0.05f, 0.07f, 0.94f), false);
             banner.anchorMin = banner.anchorMax = new Vector2(0.5f, 0.5f);
             banner.sizeDelta = new Vector2(580f, 138f);
             Outline ol = banner.gameObject.AddComponent<Outline>();
             ol.effectColor = GoldBrass;
             ol.effectDistance = new Vector2(3f, -3f);
 
-            Text t = WP4UI.MakeText(banner,
+            Text t = CaseUI.MakeText(banner,
                 "<size=50><b>CLICKORA</b></size>\n<size=15><color=#F6EFE2>Same agency, both sides: the paid hype and the paid fear.</color></size>",
                 20, GoldGlow, TextAnchor.MiddleCenter);
-            WP4UI.Fill(t.rectTransform, 10f);
+            CaseUI.Fill(t.rectTransform, 10f);
             clickoraBanner = banner.gameObject;
             clickoraBanner.SetActive(false);
         }
@@ -390,9 +401,9 @@ namespace HealthFiles.Day4
         public void Populate(bool guidedMode)
         {
             guided = guidedMode;
-            WP4UI.Clear(topicLayer);
-            WP4UI.Clear(cardLayer);
-            WP4UI.Clear(stringLayer);
+            CaseUI.Clear(topicLayer);
+            CaseUI.Clear(cardLayer);
+            CaseUI.Clear(stringLayer);
             cards.Clear();
             plaques.Clear();
             linkedByTopic.Clear();
@@ -461,7 +472,7 @@ namespace HealthFiles.Day4
 
         private void BuildCaseNotePostIt(RectTransform parent, Vector2 pos)
         {
-            RectTransform note = WP4UI.MakePanel(parent, "CaseNote_PostIt", PostItYellow, false);
+            RectTransform note = CaseUI.MakePanel(parent, "CaseNote_PostIt", PostItYellow, false);
             note.anchorMin = note.anchorMax = new Vector2(0.5f, 0.5f);
             note.sizeDelta = new Vector2(CardW, CardH);
             note.anchoredPosition = pos;
@@ -486,7 +497,7 @@ namespace HealthFiles.Day4
             pImg.sprite = pinBrassSprite;
             pImg.raycastTarget = false;
 
-            Text header = WP4UI.MakeText(note, "<b>CASE NOTE</b>", 11, Burgundy, TextAnchor.UpperLeft);
+            Text header = CaseUI.MakeText(note, "<b>CASE NOTE</b>", 11, Burgundy, TextAnchor.UpperLeft);
             RectTransform hrt = header.rectTransform;
             hrt.anchorMin = new Vector2(0f, 1f);
             hrt.anchorMax = new Vector2(1f, 1f);
@@ -494,7 +505,7 @@ namespace HealthFiles.Day4
             hrt.sizeDelta = new Vector2(-20f, 20f);
             hrt.anchoredPosition = new Vector2(0f, -24f);
 
-            Text body = WP4UI.MakeText(note,
+            Text body = CaseUI.MakeText(note,
                 "4 files on this board are background clues and stay unlinked.\n\n<i>Hover any card to magnify it in the Case Loupe below.</i>",
                 12, new Color(0.26f, 0.19f, 0.09f, 1f), TextAnchor.UpperLeft);
             RectTransform brt = body.rectTransform;
@@ -506,10 +517,35 @@ namespace HealthFiles.Day4
 
         // ------------------------------------------------------------------ open / close
 
+        private Text trailPillText;
+
+        private void RefreshTrailPill()
+        {
+            if (trailPillText == null) return;
+            int n = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ClueCount : 0;
+            trailPillText.text = $"<b>CLICKORA TRAIL  {n} / {CampaignStateManager.ClickoraClueTotal}</b>";
+        }
+
+        private void ShowTrailNotes()
+        {
+            SoundManager.Instance?.Play("paper_rustle", 0.5f);
+            CampaignStateManager cs = CampaignStateManager.Instance;
+            if (loupeText == null) return;
+            if (cs == null || cs.ClueCount == 0)
+            {
+                loupeText.text = "<b>CLICKORA TRAIL</b>   No extra clues pinned this week. Curious investigators find small Clickora traces on websites, certificates and file details.";
+                return;
+            }
+            var sb = new System.Text.StringBuilder("<b>CLICKORA TRAIL</b>   ");
+            foreach (string id in cs.FoundClues) sb.Append(HealthFiles.PC.ClickoraClues.Describe(id)).Append(".   ");
+            loupeText.text = sb.ToString();
+        }
+
         public void Open()
         {
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
+            RefreshTrailPill();
             finishWarned = false;
             hoveredCard = null;
             RefreshVisualState();
@@ -830,7 +866,7 @@ namespace HealthFiles.Day4
                 float u = 1f - t;
                 Vector2 pt = (u * u) * start + (2f * u * t) * mid + (t * t) * end;
 
-                RectTransform seg = WP4UI.MakePanel(stringLayer, "YarnSeg", YarnActive, false);
+                RectTransform seg = CaseUI.MakePanel(stringLayer, "YarnSeg", YarnActive, false);
                 seg.pivot = new Vector2(0f, 0.5f);
                 seg.anchorMin = seg.anchorMax = new Vector2(0.5f, 0.5f);
                 PlaceLine(seg, prev, pt, 3.2f);
@@ -924,7 +960,7 @@ namespace HealthFiles.Day4
 
         private IEnumerator SnapBack(Vector2 from, Vector2 to)
         {
-            RectTransform line = WP4UI.MakePanel(cork, "SnapString", new Color(0.85f, 0.14f, 0.14f, 0.92f), false);
+            RectTransform line = CaseUI.MakePanel(cork, "SnapString", new Color(0.85f, 0.14f, 0.14f, 0.92f), false);
             line.pivot = new Vector2(0f, 0.5f);
             line.anchorMin = line.anchorMax = new Vector2(0.5f, 0.5f);
             line.SetAsLastSibling();
@@ -1005,7 +1041,7 @@ namespace HealthFiles.Day4
                 Sprite brassPin,
                 Sprite pipSprite)
             {
-                RectTransform border = WP4UI.MakePanel(parent, "Topic_" + conn.Key, GoldBrass);
+                RectTransform border = CaseUI.MakePanel(parent, "Topic_" + conn.Key, GoldBrass);
                 border.anchorMin = border.anchorMax = new Vector2(0.5f, 0.5f);
                 border.sizeDelta = new Vector2(PlaqueW, PlaqueH);
                 border.anchoredPosition = pos;
@@ -1023,23 +1059,23 @@ namespace HealthFiles.Day4
                 plaque.brassPin = brassPin;
                 plaque.baseProves = conn.Proves;
 
-                RectTransform bg = WP4UI.MakePanel(border, "Bg", ParchmentWait, false);
-                WP4UI.Fill(bg, 2.5f);
+                RectTransform bg = CaseUI.MakePanel(border, "Bg", ParchmentWait, false);
+                CaseUI.Fill(bg, 2.5f);
                 plaque.bgImg = bg.GetComponent<Image>();
 
                 // Letter Medallion (A / B / C / D)
-                RectTransform badge = WP4UI.MakePanel(bg, "LetterBadge", Burgundy, false);
+                RectTransform badge = CaseUI.MakePanel(bg, "LetterBadge", Burgundy, false);
                 badge.anchorMin = badge.anchorMax = new Vector2(0f, 1f);
                 badge.pivot = new Vector2(0f, 1f);
                 badge.sizeDelta = new Vector2(24f, 24f);
                 badge.anchoredPosition = new Vector2(10f, -10f);
                 plaque.badgeImg = badge.GetComponent<Image>();
 
-                plaque.badgeText = WP4UI.MakeText(badge, $"<b>{conn.Key}</b>", 13, Color.white, TextAnchor.MiddleCenter);
-                WP4UI.Fill(plaque.badgeText.rectTransform);
+                plaque.badgeText = CaseUI.MakeText(badge, $"<b>{conn.Key}</b>", 13, Color.white, TextAnchor.MiddleCenter);
+                CaseUI.Fill(plaque.badgeText.rectTransform);
 
                 // Topic Title
-                plaque.titleText = WP4UI.MakeText(bg, $"<b>{conn.Title.ToUpperInvariant()}</b>", 13, InkDark, TextAnchor.MiddleLeft);
+                plaque.titleText = CaseUI.MakeText(bg, $"<b>{conn.Title.ToUpperInvariant()}</b>", 13, InkDark, TextAnchor.MiddleLeft);
                 RectTransform trt = plaque.titleText.rectTransform;
                 trt.anchorMin = new Vector2(0f, 1f);
                 trt.anchorMax = new Vector2(1f, 1f);
@@ -1048,7 +1084,7 @@ namespace HealthFiles.Day4
                 trt.anchoredPosition = new Vector2(40f, -10f);
 
                 // Progress Pips (top-right)
-                RectTransform pipRow = WP4UI.MakeEmpty(bg, "Pips");
+                RectTransform pipRow = CaseUI.MakeEmpty(bg, "Pips");
                 pipRow.anchorMin = pipRow.anchorMax = new Vector2(1f, 1f);
                 pipRow.pivot = new Vector2(1f, 1f);
                 pipRow.sizeDelta = new Vector2(62f, 24f);
@@ -1070,12 +1106,12 @@ namespace HealthFiles.Day4
                 }
 
                 // Completed "✓ OK" label (replaces pips when done)
-                plaque.doneBadgeText = WP4UI.MakeText(pipRow, "<b>✓ OK</b>", 12, GoldGlow, TextAnchor.MiddleRight);
-                WP4UI.Fill(plaque.doneBadgeText.rectTransform);
+                plaque.doneBadgeText = CaseUI.MakeText(pipRow, "<b>✓ OK</b>", 12, GoldGlow, TextAnchor.MiddleRight);
+                CaseUI.Fill(plaque.doneBadgeText.rectTransform);
                 plaque.doneBadgeText.gameObject.SetActive(false);
 
                 // Prompt sentence
-                plaque.bodyText = WP4UI.MakeText(bg, conn.Proves, 12, InkSubtle, TextAnchor.UpperLeft);
+                plaque.bodyText = CaseUI.MakeText(bg, conn.Proves, 12, InkSubtle, TextAnchor.UpperLeft);
                 RectTransform brt = plaque.bodyText.rectTransform;
                 brt.anchorMin = new Vector2(0f, 0f);
                 brt.anchorMax = new Vector2(1f, 1f);
@@ -1193,7 +1229,7 @@ namespace HealthFiles.Day4
                 string ownerTag = def != null && !string.IsNullOrEmpty(def.caseOwner) ? def.caseOwner.ToUpperInvariant() : "CLUE";
                 Color ownerCol = GetOwnerColor(ownerTag, out string ownerHex);
 
-                RectTransform border = WP4UI.MakePanel(parent, "Card_" + id, new Color(0.39f, 0.12f, 0.17f, 0.22f));
+                RectTransform border = CaseUI.MakePanel(parent, "Card_" + id, new Color(0.39f, 0.12f, 0.17f, 0.22f));
                 border.anchorMin = border.anchorMax = new Vector2(0.5f, 0.5f);
                 border.sizeDelta = new Vector2(CardW, CardH);
                 border.anchoredPosition = pos;
@@ -1217,8 +1253,8 @@ namespace HealthFiles.Day4
                 card.restPos = pos;
 
                 Color paperCol = collected ? ParchmentFresh : new Color(0.75f, 0.72f, 0.67f, 1f);
-                RectTransform paper = WP4UI.MakePanel(border, "Paper", paperCol, false);
-                WP4UI.Fill(paper, 2f);
+                RectTransform paper = CaseUI.MakePanel(border, "Paper", paperCol, false);
+                CaseUI.Fill(paper, 2f);
                 card.paperImg = paper.GetComponent<Image>();
 
                 // Glossy round pushpin at top-center
@@ -1233,46 +1269,46 @@ namespace HealthFiles.Day4
                 card.pinImg.raycastTarget = false;
 
                 // Owner Tag Pill (top-left, below pin)
-                RectTransform tagPill = WP4UI.MakePanel(paper, "OwnerPill", collected ? ownerCol : new Color(0.45f, 0.43f, 0.40f, 1f), false);
+                RectTransform tagPill = CaseUI.MakePanel(paper, "OwnerPill", collected ? ownerCol : new Color(0.45f, 0.43f, 0.40f, 1f), false);
                 tagPill.anchorMin = tagPill.anchorMax = new Vector2(0f, 1f);
                 tagPill.pivot = new Vector2(0f, 1f);
                 tagPill.sizeDelta = new Vector2(62f, 17f);
                 tagPill.anchoredPosition = new Vector2(8f, -20f);
-                Text tagTxt = WP4UI.MakeText(tagPill, $"<b>{ownerTag}</b>", 10, new Color(0.985f, 0.96f, 0.92f, 1f), TextAnchor.MiddleCenter);
-                WP4UI.Fill(tagTxt.rectTransform);
+                Text tagTxt = CaseUI.MakeText(tagPill, $"<b>{ownerTag}</b>", 10, new Color(0.985f, 0.96f, 0.92f, 1f), TextAnchor.MiddleCenter);
+                CaseUI.Fill(tagTxt.rectTransform);
 
                 // Filed Badge ("✓ A", top-right, hidden until linked)
-                RectTransform fPill = WP4UI.MakePanel(paper, "FiledPill", ForestEmerald, false);
+                RectTransform fPill = CaseUI.MakePanel(paper, "FiledPill", ForestEmerald, false);
                 fPill.anchorMin = fPill.anchorMax = new Vector2(1f, 1f);
                 fPill.pivot = new Vector2(1f, 1f);
                 fPill.sizeDelta = new Vector2(36f, 17f);
                 fPill.anchoredPosition = new Vector2(-8f, -20f);
-                card.filedPillText = WP4UI.MakeText(fPill, "<b>✓ A</b>", 10, new Color(0.985f, 0.96f, 0.92f, 1f), TextAnchor.MiddleCenter);
-                WP4UI.Fill(card.filedPillText.rectTransform);
+                card.filedPillText = CaseUI.MakeText(fPill, "<b>✓ A</b>", 10, new Color(0.985f, 0.96f, 0.92f, 1f), TextAnchor.MiddleCenter);
+                CaseUI.Fill(card.filedPillText.rectTransform);
                 card.filedPill = fPill.gameObject;
                 card.filedPill.SetActive(false);
 
                 // Crisp Bold Card Title
-                card.titleText = WP4UI.MakeText(paper, $"<b>{title}</b>", 12, InkDark, TextAnchor.UpperLeft);
+                // less text on the board. A card shows its title big and clear; what it proves appears in the
+                // Case Loupe when you hover it.
+                card.titleText = CaseUI.MakeText(paper, $"<b>{title}</b>", 15, InkDark, TextAnchor.MiddleCenter);
                 RectTransform trt = card.titleText.rectTransform;
-                trt.anchorMin = new Vector2(0f, 1f);
+                trt.anchorMin = new Vector2(0f, 0f);
                 trt.anchorMax = new Vector2(1f, 1f);
-                trt.pivot = new Vector2(0.5f, 1f);
-                trt.sizeDelta = new Vector2(-16f, 34f);
-                trt.anchoredPosition = new Vector2(0f, -41f);
+                trt.offsetMin = new Vector2(10f, 22f);
+                trt.offsetMax = new Vector2(-10f, -40f);
                 card.titleText.resizeTextForBestFit = true;
-                card.titleText.resizeTextMinSize = 10;
-                card.titleText.resizeTextMaxSize = 12;
+                card.titleText.resizeTextMinSize = 11;
+                card.titleText.resizeTextMaxSize = 16;
 
-                // Full Clue Text (FinalDayData.CardShows — preserved cleanly on every card!)
-                string shows = collected ? FinalDayData.Shows(id) : "<i>Not in your files.</i>";
-                card.showsText = WP4UI.MakeText(paper, shows, 11, InkSubtle, TextAnchor.UpperLeft);
+                string shows = collected ? "<i>hover to read</i>" : "<i>Not in your files.</i>";
+                card.showsText = CaseUI.MakeText(paper, shows, 10, InkSubtle, TextAnchor.LowerCenter);
                 RectTransform srt = card.showsText.rectTransform;
                 srt.anchorMin = new Vector2(0f, 0f);
-                srt.anchorMax = new Vector2(1f, 1f);
-                srt.offsetMin = new Vector2(8f, 6f);
-                srt.offsetMax = new Vector2(-8f, -76f);
-                card.showsText.verticalOverflow = VerticalWrapMode.Truncate;
+                srt.anchorMax = new Vector2(1f, 0f);
+                srt.pivot = new Vector2(0.5f, 0f);
+                srt.sizeDelta = new Vector2(-12f, 18f);
+                srt.anchoredPosition = new Vector2(0f, 5f);
 
                 return card;
             }
@@ -1316,8 +1352,8 @@ namespace HealthFiles.Day4
 
             public void HighlightClickora()
             {
-                if (showsText != null)
-                    showsText.text = showsText.text.Replace("Clickora", "<color=#B71C1C><b><size=13>CLICKORA</size></b></color>");
+                if (showsText != null && FinalDayData.Shows(Id).Contains("Clickora"))
+                    showsText.text = "<color=#B71C1C><b><size=12>CLICKORA</size></b></color>";
                 if (isActiveAndEnabled) StartCoroutine(Pulse());
             }
 

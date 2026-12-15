@@ -52,6 +52,8 @@ namespace HealthFiles
 
         private void Start()
         {
+            OfficeTV.EnsureExists(); // the ceiling TV hangs in Room 504 from the first day (off until Friday)
+            MusicDirector.EnsureExists(); // quiet background music (office / café)
             isEditorBuild = false;
             UpgradeCabinetDrawers();
             UpgradeBookcase();

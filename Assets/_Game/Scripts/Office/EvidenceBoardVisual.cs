@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2/WP3: Detective Cork Evidence Board with:
+    /// 3D office/Detective Cork Evidence Board with:
     /// - Central 'VITAPULSE — CASE ZERO' investigation hub with procedural EKG emblem
     /// - 14 spacious, zero-overlap WorldSpace 3D Document Evidence Cards (Alex, Sofia, Daniel, Luca, Marta)
     /// - Physical document styling per evidence type (Letter, Official Policy, Web Printout, Social Frame, Ad Clipping, Clinical Brief)
@@ -288,10 +288,37 @@ namespace HealthFiles
             hubPinLocalPos = transform.InverseTransformPoint(pin.transform.position);
         }
 
+        /// <summary>
+        /// evidence ids that wait in the case file until the player pins them (Day 3's "Pin today's evidence").
+        /// They are not put on the board when collected.
+        /// </summary>
+        public static readonly HashSet<string> DeferredIds = new HashSet<string>();
+
+        /// <summary>Puts any waiting card on the board at once (e.g. the player skipped the pinning step).</summary>
+        public void PinDeferredNow()
+        {
+            var ids = new List<string>(DeferredIds);
+            DeferredIds.Clear();
+            foreach (string id in ids) PinIfCollected(id);
+        }
+
+        private Transform PinIfCollected(string id)
+        {
+            if (pinnedIds.Contains(id)) return transform.Find("PinnedCard_" + id);
+            EvidenceManager em = EvidenceManager.Instance;
+            if (em == null || !em.HasEvidence(id)) return null;
+            EvidenceItem item = em.GetDefinition(id);
+            if (item == null) return null;
+            pinnedIds.Add(id);
+            SpawnPinnedNote(item);
+            return transform.Find("PinnedCard_" + id);
+        }
+
         private void HandleEvidenceCollected(EvidenceItem item)
         {
             if (item == null || item.id == "manual_guide" || item.id == "practice_verified" || pinnedIds.Contains(item.id))
                 return;
+            if (DeferredIds.Contains(item.id)) return; // pinned later, by the player
 
             pinnedIds.Add(item.id);
             SpawnPinnedNote(item);
@@ -310,6 +337,60 @@ namespace HealthFiles
             }
             linkedPairs.Add(pairKey);
             CreateRedString(pinA, pinB, $"Link_{idA}_{idB}", 0.0050f, new Color(0.76f, 0.09f, 0.11f));
+        }
+
+        /// <summary>
+        /// "pin today's evidence" on the real board. Each card pops forward in turn (a little bigger, a soft
+        /// gold glow), then the cards are strung together with red yarn. onDone runs at the end.
+        /// </summary>
+        public void PresentCards(string[] ids, System.Action onDone)
+        {
+            StartCoroutine(PresentRoutine(ids, onDone));
+        }
+
+        private System.Collections.IEnumerator PresentRoutine(string[] ids, System.Action onDone)
+        {
+            yield return new WaitForSeconds(0.9f); // let the camera arrive at the board
+            string previous = null;
+            foreach (string id in ids)
+            {
+                // the card is put on the board NOW (it waited in the case file), dropping in onto its pin.
+                bool fresh = DeferredIds.Remove(id) || !pinnedIds.Contains(id);
+                Transform card = PinIfCollected(id);
+                if (card == null) continue;
+                SoundManager.Instance?.Play("paper_rustle", 0.6f);
+                Vector3 baseScale = card.localScale;
+                Vector3 basePos = card.localPosition;
+                float t = 0f;
+                const float Dur = 0.55f;
+                while (t < Dur)
+                {
+                    t += Time.deltaTime;
+                    float k = Mathf.Clamp01(t / Dur);
+                    float e = 1f - Mathf.Pow(1f - k, 3f);
+                    if (fresh)
+                    {
+                        card.localScale = baseScale * Mathf.Lerp(1.35f, 1f, e);
+                        card.localPosition = basePos + new Vector3(0f, 0.06f * (1f - e), -0.30f * (1f - e));
+                    }
+                    else
+                    {
+                        float s = Mathf.Sin(k * Mathf.PI);
+                        card.localScale = baseScale * (1f + 0.18f * s);
+                    }
+                    yield return null;
+                }
+                card.localScale = baseScale;
+                card.localPosition = basePos;
+                Case01AudioSynth.Instance?.PlayStampThud();
+                yield return new WaitForSeconds(0.25f);
+                if (previous != null) LinkEvidenceCards(previous, id);
+                previous = id;
+                yield return new WaitForSeconds(0.25f);
+            }
+            SoundManager.Instance?.Play("evidence_unlock", 0.6f);
+            yield return new WaitForSeconds(0.8f);
+            onDone?.Invoke();
         }
 
         private void TryAutoLinkCrossCasePairs(string newlyPinnedId)

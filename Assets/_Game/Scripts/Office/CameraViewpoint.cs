@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Marks a fixed first-person camera position and rotation inside the Investigation Office.
+    /// Marks a fixed first-person camera position and rotation inside the Investigation Office.
     /// Attach this to an empty GameObject placed where the player's eyes should be for a given station
     /// (e.g., Desk, Computer, Cabinet, Bookshelf, Printer, EvidenceBoard).
     /// </summary>

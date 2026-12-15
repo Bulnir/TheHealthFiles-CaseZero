@@ -404,7 +404,7 @@ namespace HealthFiles
                 foreach (var o in cs.Objectives)
                 {
                     Text t = MakeText(goals, uiFont, 14, FontStyle.Normal, Ink, TextAnchor.MiddleLeft);
-                    t.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    Fit(t, 10, 14);
                     t.text = (o.Completed ? "<color=#1F5E48><b>✓</b></color>   " : "<color=#8C1D24><b>✕</b></color>   ") +
                              (o.Completed ? o.Label : $"<color=#7A6A5A>{o.Label}</color>");
                 }
@@ -443,6 +443,7 @@ namespace HealthFiles
                 Text st = MakeText(secSec, uiFont, 14, FontStyle.Normal, Ink, TextAnchor.MiddleLeft);
                 st.text = d.securityLine;
                 Fill(st.rectTransform);
+                Fit(st, 10, 14);
             }
 
             // Spacer pushes the footer to the bottom
@@ -487,7 +488,8 @@ namespace HealthFiles
             focus.text = (string.IsNullOrEmpty(d.bonusLine) ? "" : $"<color=#94631F><b>★ Bonus {d.bonusLine}</b></color>\n") +
                          (pm != null ? $"Work on next: <b>{pm.GetWeakestDomain()}</b>" : "") +
                          (string.IsNullOrEmpty(d.difficultyLine) ? "" : $"\n<color=#631F2C>{d.difficultyLine}</color>");
-            Place(focus.rectTransform, new Vector2(0f, 0f), new Vector2(0.48f, 0f), new Vector2(0f, 0f), new Vector2(0f, 46f));
+            Place(focus.rectTransform, new Vector2(0f, 0f), new Vector2(0.48f, 0f), new Vector2(0f, 0f), new Vector2(0f, 50f));
+            Fit(focus, 10, 13);
 
             // Ferretti comment
             GameObject portraitGo = new GameObject("FerrettiPortrait");
@@ -503,6 +505,7 @@ namespace HealthFiles
             Place(fName.rectTransform, new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(90f, -24f), new Vector2(0f, -6f));
             Text fLine = MakeText(footer, headingFont, 16, FontStyle.Italic, Ink, TextAnchor.UpperLeft);
             fLine.text = "\"" + d.ferrettiLine + "\"";
+            Fit(fLine, 11, 16);
             Place(fLine.rectTransform, new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(90f, -92f), new Vector2(0f, -26f));
 
             // Buttons
@@ -588,31 +591,93 @@ namespace HealthFiles
             lt.text = "BREAKING";
             Place(lt.rectTransform, Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-8f, 0f));
 
+            // the TV pictures change slowly, like a real broadcast (Ken Burns + cross-fade).
+            TvSlideshow slides = img.AddComponent<TvSlideshow>();
+            slides.Init(ri, d.tvImage, d.day);
+
             Text head = MakeText(tvRect, headingFont, 24, FontStyle.Bold, Color.white, TextAnchor.UpperLeft);
             head.text = d.tvHeadline;
-            head.gameObject.AddComponent<LayoutElement>().preferredHeight = 96f;
+            Fit(head, 16, 24);
+            head.gameObject.AddComponent<LayoutElement>().preferredHeight = 92f;
 
             Text bodyTxt = MakeText(tvRect, uiFont, 15, FontStyle.Normal, new Color(0.80f, 0.84f, 0.90f, 1f), TextAnchor.UpperLeft);
             bodyTxt.text = d.tvBody;
-            bodyTxt.lineSpacing = 1.2f;
+            bodyTxt.lineSpacing = 1.15f;
+            Fit(bodyTxt, 11, 15);
             LayoutElement ble = bodyTxt.gameObject.AddComponent<LayoutElement>();
-            ble.preferredHeight = 150f; ble.flexibleHeight = 1f;
+            ble.preferredHeight = 140f; ble.flexibleHeight = 1f;
 
             if (!string.IsNullOrEmpty(d.tomorrow))
             {
                 GameObject tom = new GameObject("Tomorrow");
                 tom.transform.SetParent(tvRect, false);
                 RectTransform tRt = tom.AddComponent<RectTransform>();
-                tom.AddComponent<LayoutElement>().preferredHeight = 68f;
+                tom.AddComponent<LayoutElement>().preferredHeight = 112f;
                 Image tImg = tom.AddComponent<Image>();
                 if (rounded != null) { tImg.sprite = rounded; tImg.type = Image.Type.Sliced; }
-                tImg.color = new Color(0.86f, 0.70f, 0.36f, 0.95f);
-                Text tl = MakeText(tRt, uiFont, 11, FontStyle.Bold, new Color(0.30f, 0.18f, 0.06f, 1f), TextAnchor.UpperLeft);
+                tImg.color = new Color(0.96f, 0.88f, 0.66f, 1f);
+                Outline tOl = tom.AddComponent<Outline>();
+                tOl.effectColor = new Color(0.86f, 0.70f, 0.36f, 1f); tOl.effectDistance = new Vector2(2f, -2f);
+                Text tl = MakeText(tRt, uiFont, 12, FontStyle.Bold, new Color(0.55f, 0.16f, 0.12f, 1f), TextAnchor.UpperLeft);
                 tl.text = "TOMORROW";
-                Place(tl.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 8f), new Vector2(-12f, -11f));
-                Text tt = MakeText(tRt, headingFont, 17, FontStyle.Bold, new Color(0.18f, 0.10f, 0.04f, 1f), TextAnchor.MiddleLeft);
+                Place(tl.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(16f, -28f), new Vector2(-12f, -8f));
+                Text tt = MakeText(tRt, headingFont, 17, FontStyle.Bold, new Color(0.14f, 0.08f, 0.04f, 1f), TextAnchor.UpperLeft);
                 tt.text = d.tomorrow;
-                Place(tt.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 10f), new Vector2(-12f, -26f));
+                Fit(tt, 12, 17);
+                Place(tt.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 10f), new Vector2(-14f, -30f));
+            }
+        }
+
+        /// <summary>shrink a text to fit its box (never spill out of cards).</summary>
+        private static void Fit(Text t, int min, int max)
+        {
+            if (t == null) return;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = min;
+            t.resizeTextMaxSize = max;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+
+        /// <summary>Slow zoom and cross-fade between the day's picture and a few news pictures.</summary>
+        private class TvSlideshow : MonoBehaviour
+        {
+            private RawImage img;
+            private readonly List<Texture2D> pics = new List<Texture2D>();
+            private float t;
+            private int index;
+
+            public void Init(RawImage target, Texture2D first, int day)
+            {
+                img = target;
+                if (first != null) pics.Add(first);
+                string[] extra = day <= 1 ? new[] { "news_studio", "news_phone" }
+                               : day == 2 ? new[] { "news_studio", "news_phone", "news_city_calm" }
+                               : new[] { "news_studio", "news_hospital", "news_crowd" };
+                foreach (string k in extra)
+                {
+                    Texture2D tex = Resources.Load<Texture2D>("News/" + k);
+                    if (tex != null) pics.Add(tex);
+                }
+            }
+
+            private void Update()
+            {
+                if (img == null || pics.Count == 0) return;
+                t += Time.unscaledDeltaTime;
+                const float Slide = 4f;
+                float k = t / Slide;
+                img.rectTransform.localScale = Vector3.one * (1.03f + 0.08f * k);
+                if (t >= Slide && pics.Count > 1)
+                {
+                    t = 0f;
+                    index = (index + 1) % pics.Count;
+                    img.texture = pics[index];
+                    AspectRatioFitter f = img.GetComponent<AspectRatioFitter>();
+                    if (f != null) f.aspectRatio = (float)pics[index].width / Mathf.Max(1, pics[index].height);
+                }
+                float fade = Mathf.Clamp01(t / 0.5f) * Mathf.Clamp01((Slide - t) / 0.5f);
+                img.color = new Color(1f, 1f, 1f, pics.Count > 1 ? Mathf.Lerp(0.35f, 1f, fade) : 1f);
             }
         }
 
@@ -639,6 +704,7 @@ namespace HealthFiles
             Text name = MakeText(rt, headingFont, 18, FontStyle.Bold, Ink, TextAnchor.UpperLeft);
             name.text = card.title;
             Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(16f, -54f), new Vector2(-12f, -22f));
+            Fit(name, 12, 18);
 
             GameObject st = new GameObject("Stamp");
             st.transform.SetParent(rt, false);
@@ -655,10 +721,12 @@ namespace HealthFiles
             Text sTxt = MakeText(sRt, uiFont, 17, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter);
             sTxt.text = card.stamp;
             Fill(sTxt.rectTransform);
+            Fit(sTxt, 11, 17);
 
             Text note = MakeText(rt, uiFont, 13, FontStyle.Italic, InkMuted, TextAnchor.LowerLeft);
             note.text = card.note;
             Place(note.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(16f, 8f), new Vector2(-12f, 28f));
+            Fit(note, 10, 13);
             return sRt;
         }
 
@@ -678,6 +746,7 @@ namespace HealthFiles
             Text l = MakeText(rt, uiFont, 13, FontStyle.Normal, InkMuted, TextAnchor.MiddleLeft);
             l.text = stat.label;
             Place(l.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(104f, 0f), new Vector2(-6f, 0f));
+            Fit(l, 10, 13);
             return val;
         }
 

@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Casts a ray from the Main Camera through the mouse cursor to hover-highlight
+    /// Casts a ray from the Main Camera through the mouse cursor to hover-highlight
     /// and click InteractableObjects inside the 3D office. Automatically ignores clicks on UI panels.
     /// </summary>
     public class OfficeRaycaster : MonoBehaviour

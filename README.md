@@ -31,7 +31,7 @@ A 3D investigation game about **digital health literacy**. You are a new investi
 - Open the scene `Assets/_Game/Scenes/OfficeScene.unity` and press **Play**. The rooms, UI and characters are built by code at runtime, so the scene looks mostly empty in the editor.
 - The **HealthFiles** menu at the top of the editor starts a specific day (*Play Main Menu, Day 0 Tutorial, Day 1 Alex Shift, Day 2 Sofia Shift, Day 3 Daniel Shift, Day 4 Final Day*).
 - **Dialogue data:** `Assets/_Game/Resources/Data/*_lines.json` (loaded by `DialogueManager`) and `evidence_register.json` (the 16 evidence items).
-- **Main code folders:** `Scripts/Core` (game state, evidence, dialogue, personalization), `Scripts/Case01` (office, computer, Day 0 and Day 1), `Scripts/WP4` (Day 2), `Scripts/WP5` (Day 3), `Scripts/Day4` (final day).
+- **Main code folders:** `Scripts/Core` (game state, evidence, dialogue, personalization), `Scripts/Case01` (office, computer, Day 0 and Day 1), `Scripts/Day2` (Day 2), `Scripts/Day3` (Day 3), `Scripts/Day4` (final day).
 - **To make the Windows build:** `File > Build Profiles > Windows > Build`. Keep the `_Data` folder next to the `.exe`.
 
 ---

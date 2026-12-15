@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Animates real-time 3D Hour, Minute, and Red Second hands on the Office Wall Clock
+    /// Animates real-time 3D Hour, Minute, and Red Second hands on the Office Wall Clock
     /// synced to the player's actual local system clock!
     /// </summary>
     public class RealTimeWallClock : MonoBehaviour
@@ -28,7 +28,7 @@ namespace HealthFiles
         /// <summary>Minutes since midnight shown on the office wall clock.</summary>
         private float GameMinutes()
         {
-            var sofia = HealthFiles.WP4.SofiaShift.Instance;
+            var sofia = HealthFiles.Day2.SofiaShift.Instance;
             if (sofia != null && sofia.IsRunning) return sofia.ClockMinutes;
 
             var sm = Case01ShiftManager.Instance;

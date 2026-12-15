@@ -138,8 +138,8 @@ namespace HealthFiles
         {
             get
             {
-                // Days 2-3 (WP4 Sofia, WP5 Daniel): their own shift clock drives the monitor and the phone display.
-                HealthFiles.WP4.SofiaShift dayShift = HealthFiles.WP4.SofiaShift.Instance;
+                // Days 2-3 (Day 2 Sofia, Day 3 Daniel): their own shift clock drives the monitor and the phone display.
+                HealthFiles.Day2.SofiaShift dayShift = HealthFiles.Day2.SofiaShift.Instance;
                 if (dayShift != null && dayShift.IsRunning) return dayShift.ClockText;
                 if (IsTrainingMode) return "TRAINING";
                 // Days 2-4 before (or after) that day's shift: show the day's own time, never Day 1's frozen clock.
@@ -148,7 +148,7 @@ namespace HealthFiles
                     return HealthFiles.Day4.FinalDayController.Instance.ClockText;
                 if (campaign != null && campaign.ActiveDay >= 2)
                 {
-                    bool dayStarted = dayShift != null && dayShift.ClockMinutes > HealthFiles.WP4.SofiaShift.StartMinutes + 0.5f;
+                    bool dayStarted = dayShift != null && dayShift.ClockMinutes > HealthFiles.Day2.SofiaShift.StartMinutes + 0.5f;
                     return dayStarted ? dayShift.ClockText : "08:55";
                 }
                 // Maps 0.0 -> 1.0 smoothly onto 09:00 -> 17:00 (8 office hours = 480 minutes), then continues into Overtime

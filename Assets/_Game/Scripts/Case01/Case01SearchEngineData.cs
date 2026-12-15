@@ -20,6 +20,9 @@ namespace HealthFiles
         public string decoyBody;
         /// <summary>Index into Case01FunnyDecoys (-1 = plain decoy).</summary>
         public int funnyTemplate = -1;
+        /// <summary>Day 2-4 result that opens a hosted site in a browser tab.</summary>
+        public string hostedSiteId;
+        public string hostedPageId;
     }
 
     /// <summary>
@@ -48,13 +51,50 @@ namespace HealthFiles
         }
 
         /// <summary>Suggestions for the active dataset (Day 0 training or Day 1).</summary>
-        public static string[] ActiveSuggestions => Case01ShiftManager.IsTrainingActive ? Day0TrainingData.AutocompleteSuggestions : AutocompleteSuggestions;
+        public static string[] ActiveSuggestions
+        {
+            get
+            {
+                if (Case01ShiftManager.IsTrainingActive) return Day0TrainingData.AutocompleteSuggestions;
+                int day = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 1;
+                return day >= 2 ? HealthFiles.PC.PcDayContent.Suggestions(day) : AutocompleteSuggestions;
+            }
+        }
 
         public static List<SearchResultDef> ExecuteSearch(string rawQuery, int currentFileIndex, out bool matchedExplicitQuery)
         {
             if (Case01ShiftManager.IsTrainingActive)
             {
                 return Day0TrainingData.ExecuteSearch(rawQuery, currentFileIndex, out matchedExplicitQuery);
+            }
+
+            int activeDay = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 1;
+            if (activeDay >= 2)
+            {
+                matchedExplicitQuery = true;
+                var dayResults = new List<SearchResultDef>();
+                foreach (HealthFiles.PC.PcSearchHit h in HealthFiles.PC.PcDayContent.Search(activeDay, rawQuery))
+                {
+                    dayResults.Add(new SearchResultDef
+                    {
+                        title = h.Title,
+                        displayUrl = h.Url,
+                        snippet = h.Snippet,
+                        isSponsored = h.Sponsored,
+                        isTyposquatDecoy = h.Fake,
+                        targetFileIndex = -1,
+                        sslIssuer = h.Fake ? "Self-Signed (Unknown CA)" : "Trusted CA",
+                        sslValid = !h.Fake,
+                        whoisAge = h.Fake ? "Registered 2 days ago" : "Several years",
+                        typosquatExplanation = h.FakeTell,
+                        decoyHeadline = h.Title,
+                        decoyBody = h.Snippet,
+                        funnyTemplate = h.FunnyTemplate,
+                        hostedSiteId = h.SiteId,
+                        hostedPageId = h.PageId
+                    });
+                }
+                return dayResults;
             }
 
             string q = (rawQuery ?? "").Trim().ToLowerInvariant();

@@ -326,7 +326,6 @@ namespace HealthFiles
             root.SetAsLastSibling();
 
             Texture2D tex = Resources.Load<Texture2D>("Backgrounds/day0_evening_exit");
-            if (tex == null) tex = Resources.Load<Texture2D>("Intro/slide_5");
             background.texture = tex;
             background.color = tex != null ? Color.white : new Color(0.10f, 0.08f, 0.12f, 1f);
             if (tex != null)

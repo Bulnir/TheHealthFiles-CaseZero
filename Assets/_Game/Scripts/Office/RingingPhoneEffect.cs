@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP2: Visually vibrates the 3D desk telephone and plays a periodic ring sound whenever
+    /// Visually vibrates the 3D desk telephone and plays a periodic ring sound whenever
     /// a phone call is waiting for the player (Supervisor, Alex, or Sofia).
     /// </summary>
     public class RingingPhoneEffect : MonoBehaviour
@@ -99,14 +99,14 @@ namespace HealthFiles
                            (Day1IntroController.Instance != null && Day1IntroController.Instance.IsBlockingPhone) ||
                            IsBeforeTodaysBrief();
 
-            // WP4 (Sofia, Case 02): in Sofia_Ready the phone rings only while Sofia's case has a call waiting.
+            // Day 2 (Sofia, Case 02): in Sofia_Ready the phone rings only while Sofia's case has a call waiting.
             bool ringNow = shouldRing;
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Sofia_Ready)
-                ringNow = HealthFiles.WP4.SofiaCaseController.Instance != null && HealthFiles.WP4.SofiaCaseController.Instance.IsPhoneRinging;
+                ringNow = HealthFiles.Day2.SofiaCaseController.Instance != null && HealthFiles.Day2.SofiaCaseController.Instance.IsPhoneRinging;
 
-            // WP5 (Daniel, Case 03): in Daniel_Ready the phone rings only while Daniel's case has a call waiting.
+            // Day 3 (Daniel, Case 03): in Daniel_Ready the phone rings only while Daniel's case has a call waiting.
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.Daniel_Ready)
-                ringNow = HealthFiles.WP5.DanielCaseController.Instance != null && HealthFiles.WP5.DanielCaseController.Instance.IsPhoneRinging;
+                ringNow = HealthFiles.Day3.DanielCaseController.Instance != null && HealthFiles.Day3.DanielCaseController.Instance.IsPhoneRinging;
 
             // Day 4 (Final Day): ring only while the final day has a call waiting (morning calls, epilogue).
             if (MissionManager.Instance != null && MissionManager.Instance.CurrentState == MissionState.FinalBoard_Ready)

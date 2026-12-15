@@ -11,14 +11,14 @@ using UnityEngine.InputSystem;
 namespace HealthFiles
 {
     /// <summary>
-    /// WP3 + WP2 Unified Detective HUD for The Health Files: Case Zero:
+    /// Core & Office Unified Detective HUD for The Health Files: Case Zero:
     /// - Aged Parchment Editorial Dossier UI with Georgia/Segoe UI/Consolas typography & crisp 9-slice rounded corners
     /// - Investigator Badge Setup (3-question DHLI onboarding) + Color-Coded DHLI Skill Bars + Investigator Rank
     /// - 2-Column Case Dossier Pause & Options Menu (Esc / Menu) with Volume, Mute, Display & Controls
-    /// - Effortless Left / Right Screen Turn Arrows (◄ / ►) + 'Back to Desk' pill (WP2)
-    /// - Live 3D WorldSpace Monitor OS (zooms directly onto the 3D monitor glass — WP2)
-    /// - Interactive Two-Page Open Book Reader + Sticky Notes, Printer Paper-Jam Mini-Game & Physical Clipboard (WP2)
-    /// - Click-to-Skip Phone Typewriter + Character Voice Blips + Case 01 Complete Summary Modal (WP3)
+    /// - Effortless Left / Right Screen Turn Arrows (◄ / ►) + 'Back to Desk' pill
+    /// - Live 3D WorldSpace Monitor OS (zooms directly onto the 3D monitor glass)
+    /// - Interactive Two-Page Open Book Reader + Sticky Notes, Printer Paper-Jam Mini-Game & Physical Clipboard
+    /// - Click-to-Skip Phone Typewriter + Character Voice Blips + Case 01 Complete Summary Modal
     /// </summary>
     public class CaseZeroHUD : MonoBehaviour
     {
@@ -64,7 +64,7 @@ namespace HealthFiles
         private GameObject hoverPill;
         private Text hoverLabelText;
 
-        // Effortless Chair-Turn Arrows + Back to Desk (WP2)
+        // Effortless Chair-Turn Arrows + Back to Desk
         private GameObject leftTurnBtnObj;
         private GameObject rightTurnBtnObj;
         private GameObject backToDeskBtnObj;
@@ -83,7 +83,7 @@ namespace HealthFiles
         private Text navBarLabel;
         private Text dhliDetailText;
 
-        // Modals (WP3)
+        // Modals
         private GameObject modalBackdrop;
         private GameObject onboardingBackdropObj;
         private GameObject welcomePanel;
@@ -177,7 +177,7 @@ namespace HealthFiles
         private Text caseCompleteSummaryText;
         private RawImage caseCompletePortrait;
 
-        // Pause & Options Menu (WP3)
+        // Pause & Options Menu
         private GameObject pausePanel;
         private GameObject pauseMainView;
         private GameObject pauseOptionsView;
@@ -196,7 +196,7 @@ namespace HealthFiles
         private Text docModalBody;
         private ScrollRect docModalScrollRect;
 
-        // Interactive Two-Page Open Book Reader + Sticky Notes (WP2)
+        // Interactive Two-Page Open Book Reader + Sticky Notes
         private GameObject bookModalPanel;
         private Image bookCoverBorder;
         private Text bookTitleBanner;
@@ -214,7 +214,7 @@ namespace HealthFiles
         private BookSpread[] activeBookSpreads;
         private int activeSpreadIndex;
 
-        // Printer Paper-Jam Mini-Game + Crumpled A4 Photocopy (WP2)
+        // Printer Paper-Jam Mini-Game + Crumpled A4 Photocopy
         private GameObject printerJamModal;
         private GameObject printerJamPhaseObj;
         private GameObject printerPhotocopyPhaseObj;
@@ -256,6 +256,7 @@ namespace HealthFiles
         private void Awake()
         {
             Instance = this;
+            ClearGuides(); // static: a scene reload must not keep yesterday's guides
             Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             uiFont = LoadBestFont(new[] { "Segoe UI", "Calibri", "Helvetica Neue", "Arial" }, 14, fallback);
             headingFont = LoadBestFont(new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, 22, uiFont);
@@ -404,14 +405,7 @@ namespace HealthFiles
                 RectTransform buff = activeBuffsPillObj.GetComponent<RectTransform>();
                 buff.sizeDelta = new Vector2(Mathf.Min(460f, objW), buff.sizeDelta.y);
             }
-            if (toastBanner != null && w > 1f)
-            {
-                // Keep the status toast between the left card and (when moved) the rumor meter
-                RectTransform toast = toastBanner.GetComponent<RectTransform>();
-                float right = rumorBelow ? (w - margin - rumorW - gap) / w : 0.78f;
-                toast.anchorMin = new Vector2(Mathf.Min(0.22f, right - 0.3f), 1f);
-                toast.anchorMax = new Vector2(right, 1f);
-            }
+            // the note line is inside the objective pill, so it follows the pill automatically.
         }
 
         private void Update()
@@ -509,7 +503,7 @@ namespace HealthFiles
             }
             else if (CameraViewpointController.Instance != null && CameraViewpointController.Instance.CurrentViewpointId != "Desk")
             {
-                // If zoomed into Monitor/Cabinet/Bookshelf/Printer, let Esc step back to Desk first (WP2 feel)
+                // If zoomed into Monitor/Cabinet/Bookshelf/Printer, let Esc step back to Desk first (3D office feel)
                 CameraViewpointController.Instance.MoveToViewpoint("Desk");
             }
             else
@@ -1032,6 +1026,12 @@ namespace HealthFiles
                     return;
                 }
             }
+            if (TryGetGuide(out string guide))
+            {
+                int gd = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 1;
+                objectiveText.text = FormatObjective($"DAY {gd}", guide);
+                return;
+            }
             if (DailyBriefClipboard.IsPending)
             {
                 int d = CampaignStateManager.Instance != null ? CampaignStateManager.Instance.ActiveDay : 1;
@@ -1109,27 +1109,82 @@ namespace HealthFiles
             }
         }
 
+        // ------------------------------------------------------------------ one guidance channel (top left)
+
+        private static readonly List<KeyValuePair<string, string>> guideStack = new List<KeyValuePair<string, string>>();
+
+        /// <summary>
+        /// Shows a temporary guide ("Title||Hint") in the top-left objective pill, above the day's own objective
+        /// (lights, network cable, back from the café...). The newest guide wins. Remove it with PopGuide(key).
+        /// </summary>
+        public static void PushGuide(string key, string titleAndHint)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            guideStack.RemoveAll(g => g.Key == key);
+            guideStack.Add(new KeyValuePair<string, string>(key, titleAndHint ?? ""));
+            Instance?.RefreshObjectiveDisplay();
+        }
+
+        public static void PopGuide(string key)
+        {
+            if (guideStack.RemoveAll(g => g.Key == key) > 0) Instance?.RefreshObjectiveDisplay();
+        }
+
+        public static bool HasGuide(string key) => guideStack.Exists(g => g.Key == key);
+
+        public static bool TryGetGuide(out string titleAndHint)
+        {
+            titleAndHint = guideStack.Count > 0 ? guideStack[guideStack.Count - 1].Value : null;
+            return titleAndHint != null;
+        }
+
+        public static void ClearGuides() => guideStack.Clear();
+
         public void ShowToast(string msg)
         {
-            if (string.IsNullOrEmpty(msg) || toastBanner == null) return;
+            if (string.IsNullOrEmpty(msg)) return;
+            // the HUD canvas sits under HealthOS. While the PC is open, show the message as an OS notification.
+            Case01DesktopOS os = Case01DesktopOS.Instance;
+            bool laterDay = CampaignStateManager.Instance != null && CampaignStateManager.Instance.ActiveDay >= 2;
+            if (laterDay && os != null && os.IsOpen && !os.IsTransitioning)
+            {
+                os.ShowOSToast("Notice", msg, false, null);
+                return;
+            }
+            if (toastBanner == null) return;
+            // The same sentence as the objective hint adds nothing: skip it.
+            if (objectiveText != null && objectiveText.text.Contains(msg)) return;
             toastText.text = msg;
-            toastBanner.transform.SetAsLastSibling();
-            toastBanner.SetActive(true);
+            SetNoteVisible(true);
             if (toastRoutine != null) StopCoroutine(toastRoutine);
             toastRoutine = StartCoroutine(HideToastAfter(4.5f));
+        }
+
+        /// <summary>the note is a third line inside the objective pill; the pill grows while it shows.</summary>
+        private void SetNoteVisible(bool on)
+        {
+            toastBanner.SetActive(on);
+            if (objectivePillObj != null)
+            {
+                RectTransform pill = objectivePillObj.GetComponent<RectTransform>();
+                pill.sizeDelta = new Vector2(pill.sizeDelta.x, on ? 72f : 44f);
+            }
+            if (activeBuffsPillObj != null)
+                activeBuffsPillObj.GetComponent<RectTransform>().anchoredPosition = new Vector2(14f, on ? -86f : -58f);
         }
 
         private IEnumerator HideToastAfter(float seconds)
         {
             yield return new WaitForSeconds(seconds);
-            toastBanner.SetActive(false);
+            SetNoteVisible(false);
         }
 
         private void HandleHoverChanged(string label)
         {
             if (hoverPill == null) return;
             bool onPC = CameraViewpointController.Instance != null && CameraViewpointController.Instance.CurrentViewpointId == "Computer";
-            bool show = !string.IsNullOrEmpty(label) && !onPC && (CameraViewpointController.Instance == null || !CameraViewpointController.Instance.IsCameraLockedByModal);
+            bool show = !string.IsNullOrEmpty(label) && !onPC && (CameraViewpointController.Instance == null || !CameraViewpointController.Instance.IsCameraLockedByModal
+                                                                  || HealthFiles.Day2.CafeAuroraScene.IsInside);
             if (Day0TutorialController.Instance != null && Day0TutorialController.Instance.IsTourInfoBarActive) show = false;
             hoverPill.SetActive(show);
             if (show) hoverLabelText.text = label;
@@ -1250,18 +1305,18 @@ namespace HealthFiles
                 if (hasObj)
                 {
                     // Stay below top HUD / Rumor Meter / toast band (max y = 0.86)
-                    phoneModalRect.anchorMin = new Vector2(0.12f, 0.01f);
-                    phoneModalRect.anchorMax = new Vector2(0.88f, 0.86f);
+                    phoneModalRect.anchorMin = new Vector2(0.14f, 0.02f);
+                    phoneModalRect.anchorMax = new Vector2(0.86f, 0.80f);
                 }
                 else
                 {
-                    // Sleek, compact vertically centered phone call card!
-                    phoneModalRect.anchorMin = new Vector2(0.15f, 0.18f);
-                    phoneModalRect.anchorMax = new Vector2(0.85f, 0.80f);
+                    // the same compact dialogue box as Days 2-4, at the bottom of the screen.
+                    phoneModalRect.anchorMin = new Vector2(0.195f, 0.03f);
+                    phoneModalRect.anchorMax = new Vector2(0.805f, 0.40f);
                 }
             }
             bool big = GameSettings.LargeText;
-            float rowH = hasObj ? (big ? 150f : 186f) : (big ? 186f : 210f);
+            float rowH = hasObj ? (big ? 130f : 140f) : (big ? 130f : 120f);
             if (phoneRowRect != null) phoneRowRect.sizeDelta = new Vector2(0f, rowH);
             if (phoneBodyBoxRect != null) phoneBodyBoxRect.sizeDelta = new Vector2(0f, rowH - 4f);
             if (objectionButtonContainer != null) ((RectTransform)objectionButtonContainer).sizeDelta = new Vector2(0f, big ? 164f : 186f);
@@ -1612,7 +1667,7 @@ namespace HealthFiles
             objectionSplashRoutine = null;
         }
 
-        // === INTERACTIVE TWO-PAGE OPEN BOOK READER (WP2) ===
+        // === INTERACTIVE TWO-PAGE OPEN BOOK READER ===
         private void OpenBookReader(string bookKey)
         {
             OpenBookReader(bookKey, 0, null, null);
@@ -1755,12 +1810,12 @@ namespace HealthFiles
 
         private static void EnhanceAlexEnvelopeClickability()
         {
-            // WP2 now provides sculpted upright filing folders + dedicated VP_Drawer2 camera;
-            // keep sculpted envelope transform untouched so WP2 art stays 100% aligned.
+            // 3D office now provides sculpted upright filing folders + dedicated VP_Drawer2 camera;
+            // keep sculpted envelope transform untouched so 3D office art stays 100% aligned.
         }
 
         /// <summary>
-        /// WP3 Runtime Polish for WP2's MainMenuOverlay (zero edits to WP2's Scripts/Office/):
+        /// Case 01 Runtime Polish for the 3D office's MainMenuOverlay (zero edits to the 3D office's Scripts/Office/):
         /// 1. Fixes the overflowing VolSlider Fill RectTransform bug cleanly (sleek rounded burgundy bar + knob).
         /// 2. Adds cinematic warm vignette backdrop, soft drop shadows & rounded corners to all menu cards/buttons.
         /// </summary>
@@ -1971,7 +2026,7 @@ namespace HealthFiles
         }
 
         /// <summary>
-        /// Runtime-only aesthetic polish for the 3D Bookshelf & Books (zero edits to WP2 scripts or scene assets!):
+        /// Runtime-only aesthetic polish for the 3D Bookshelf & Books (zero edits to 3D office scripts or scene assets!):
         /// - Rounded-shading cloth/leather texture on book spines & covers
         /// - Stacked-paper edge texture on page blocks
         /// - Real metallic antique-gold sheen on spine bands
@@ -2227,7 +2282,7 @@ namespace HealthFiles
         {
             if (OfficeAtmosphereController.Instance != null && !OfficeAtmosphereController.Instance.IsOfficeCeilingLightOn)
             {
-                MissionManager.Instance?.NotifyStatus("The office is dark: switch on the ceiling lights first (turn left, next to the door).");
+                MissionManager.Instance?.NotifyStatus("It's too dark. Switch on the lights first.");
                 return;
             }
             if (DailyBriefClipboard.HasBrief)
@@ -2468,7 +2523,9 @@ namespace HealthFiles
             objectiveText = CreateText(objPill, "ObjText", "Loading...", 14, new Color(0.98f, 0.96f, 0.90f), TextAnchor.MiddleLeft, false);
             objectiveText.fontStyle = FontStyle.Normal;
             objectiveText.lineSpacing = 0.95f;
-            SetFill(objectiveText.GetComponent<RectTransform>(), 18, 3);
+            RectTransform otRt = objectiveText.GetComponent<RectTransform>();
+            otRt.anchorMin = new Vector2(0f, 1f); otRt.anchorMax = new Vector2(1f, 1f); otRt.pivot = new Vector2(0.5f, 1f);
+            otRt.offsetMin = new Vector2(18f, -44f); otRt.offsetMax = new Vector2(-3f, 0f);
 
             // 1b. Independent Shared Rumor Meter Pill (Days 1-4 only; hidden during Day 0 & while Workstation is open)
             RectTransform rumorPill = CreatePanel(canvasGo.transform, "RumorMeterPill", HudCard, raycast: false);
@@ -2559,7 +2616,7 @@ namespace HealthFiles
             }, PaperWhite);
             menuBtn.GetComponent<LayoutElement>().flexibleWidth = 0.85f;
 
-            // 3. Effortless Left & Right Screen Turn Arrows (◄ / ►) + Back to Desk (WP2)
+            // 3. Effortless Left & Right Screen Turn Arrows (◄ / ►) + Back to Desk
             leftTurnBtnObj = BuildTurnArrow(canvasGo.transform, true, out leftTurnLabel);
             rightTurnBtnObj = BuildTurnArrow(canvasGo.transform, false, out rightTurnLabel);
 
@@ -2580,11 +2637,21 @@ namespace HealthFiles
             backToDeskBtnObj = backBtn.gameObject;
 
             // 4. Toast & Hover Pill
-            RectTransform toast = CreatePanel(canvasGo.transform, "ToastBanner", new Color(0.09f, 0.12f, 0.16f, 0.90f), raycast: false);
-            toast.anchorMin = new Vector2(0.22f, 1f); toast.anchorMax = new Vector2(0.78f, 1f); toast.pivot = new Vector2(0.5f, 1f);
-            toast.sizeDelta = new Vector2(0f, 34f); toast.anchoredPosition = new Vector2(0f, -58f);
-            toastText = CreateText(toast, "ToastText", "", 13, PaperWhite, TextAnchor.MiddleCenter, false);
-            SetFill(toastText.GetComponent<RectTransform>(), 12, 4);
+            // short notes are a third line INSIDE the objective pill (the pill grows for a moment).
+            // There is no second bar any more.
+            GameObject toastGo = new GameObject("ToastBanner", typeof(RectTransform));
+            toastGo.transform.SetParent(objPill, false);
+            RectTransform toast = toastGo.GetComponent<RectTransform>();
+            toast.anchorMin = new Vector2(0f, 0f); toast.anchorMax = new Vector2(1f, 0f); toast.pivot = new Vector2(0.5f, 0f);
+            toast.offsetMin = new Vector2(18f, 4f); toast.offsetMax = new Vector2(-8f, 26f);
+            RectTransform noteRule = CreatePanel(toast, "Rule", new Color(HudGold.r, HudGold.g, HudGold.b, 0.35f), raycast: false, rounded: false);
+            noteRule.anchorMin = new Vector2(0f, 1f); noteRule.anchorMax = new Vector2(1f, 1f); noteRule.pivot = new Vector2(0.5f, 1f);
+            noteRule.sizeDelta = new Vector2(0f, 1f); noteRule.anchoredPosition = Vector2.zero;
+            toastText = CreateText(toast, "ToastText", "", 12, new Color(0.96f, 0.86f, 0.62f, 1f), TextAnchor.MiddleLeft, false);
+            toastText.resizeTextForBestFit = true;
+            toastText.resizeTextMinSize = 10;
+            toastText.resizeTextMaxSize = 12;
+            SetFill(toastText.GetComponent<RectTransform>(), 0, 1);
             toastBanner = toast.gameObject; toastBanner.SetActive(false);
 
             RectTransform hover = CreatePanel(canvasGo.transform, "HoverPill", new Color(0.07f, 0.09f, 0.12f, 0.86f), raycast: false);
@@ -2605,7 +2672,7 @@ namespace HealthFiles
             modalBackdrop = backdropRt.gameObject;
             modalBackdrop.SetActive(false);
 
-            // 7. Modals (WP3 + WP2 unified!)
+            // 7. Modals (unified)
             BuildWelcomeModal(canvasGo.transform);
             BuildOnboardingModal(canvasGo.transform);
             BuildCaseCompleteModal(canvasGo.transform);
@@ -2793,7 +2860,7 @@ namespace HealthFiles
             bookModalPanel.SetActive(false);
         }
 
-        // === INTERACTIVE PRINTER PAPER-JAM MINI-GAME (WP2) ===
+        // === INTERACTIVE PRINTER PAPER-JAM MINI-GAME ===
         private void OpenPrinterJamModal()
         {
             bool stillJammed = PrinterJamEffect.Instance != null && PrinterJamEffect.Instance.IsJammed;
@@ -3999,13 +4066,19 @@ namespace HealthFiles
 
             RectTransform frame = CreatePanel(row.transform, "PortraitFrame", PaperWhite, raycast: false);
             AddSubtleBorder(frame.gameObject, PaperBorder);
-            frame.sizeDelta = new Vector2(142f, 142f);
+            frame.sizeDelta = new Vector2(112f, 112f);
+            // cream frame that matches the paper card behind it
             LayoutElement fLe = frame.gameObject.AddComponent<LayoutElement>();
-            fLe.minWidth = 142f; fLe.preferredWidth = 142f; fLe.flexibleWidth = 0f;
+            fLe.minWidth = 112f; fLe.preferredWidth = 112f; fLe.flexibleWidth = 0f;
+            GameObject photoMask = new GameObject("PhotoMask");
+            photoMask.transform.SetParent(frame, false);
+            SetFill(photoMask.AddComponent<RectTransform>(), 5, 5);
+            photoMask.AddComponent<RectMask2D>();
             GameObject raw = new GameObject("Raw");
-            raw.transform.SetParent(frame, false);
-            SetFill(raw.AddComponent<RectTransform>(), 4, 4);
+            raw.transform.SetParent(photoMask.transform, false);
+            SetFill(raw.AddComponent<RectTransform>(), 0, 0);
             phonePortraitImage = raw.AddComponent<RawImage>();
+            raw.AddComponent<HealthFiles.Day2.UvCoverFit>().focusY = 0.62f;
             phonePortraitFrame = frame.gameObject;
 
             RectTransform bodyBox = CreatePanel(row.transform, "DialogueClickBox", PaperWhite, raycast: true);
@@ -4019,8 +4092,11 @@ namespace HealthFiles
             skipClickBtn.onClick.AddListener(CompleteTypewriterImmediately);
 
             phoneBodyText = CreateText(bodyBox, "Body", "", 15, InkPrimary, TextAnchor.UpperLeft, false);
-            phoneBodyText.lineSpacing = 1.24f;
-            SetFill(phoneBodyText.GetComponent<RectTransform>(), 16f, 14f);
+            phoneBodyText.lineSpacing = 1.2f;
+            SetFill(phoneBodyText.GetComponent<RectTransform>(), 14f, 12f);
+            phoneBodyText.resizeTextForBestFit = true;
+            phoneBodyText.resizeTextMinSize = 11;
+            phoneBodyText.resizeTextMaxSize = 15;
 
             phoneSkipHintText = CreateText(bodyBox, "SkipHint", "Click to reveal »", 11, InkMuted, TextAnchor.LowerRight, false);
             phoneSkipHintText.fontStyle = FontStyle.Italic;
@@ -4045,7 +4121,7 @@ namespace HealthFiles
             fLay.spacing = 12; fLay.childControlWidth = true; fLay.childForceExpandWidth = false;
             fLay.childControlHeight = true; fLay.childForceExpandHeight = true;
 
-            Text callHint = CreateText(footRow.transform, "CallHint", "Tip: Click the speech box to reveal full text immediately.", 12, InkMuted, TextAnchor.MiddleLeft, false);
+            Text callHint = CreateText(footRow.transform, "CallHint", "", 12, InkMuted, TextAnchor.MiddleLeft, false);
             callHint.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             Button hangUpBtn = CreateButton(footRow.transform, "HangUpBtn", "✕  End Call", AccentBurgundy, 38f, () =>

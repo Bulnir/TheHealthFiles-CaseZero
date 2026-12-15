@@ -143,7 +143,7 @@ namespace HealthFiles
         public void SetMartaReplyChoice(string choice)
         {
             MartaReplyChoice = string.IsNullOrEmpty(choice) ? "" : choice.Trim().ToUpperInvariant();
-            // Per WP1 line_map_all.md: outcome_a = delete quietly, outcome_b = kind reply (callback_good), outcome_c = scold.
+            // Per dialogue pipeline line_map_all.md: outcome_a = delete quietly, outcome_b = kind reply (callback_good), outcome_c = scold.
             SetNpcOutcome("marta", MartaReplyChoice == "B");
         }
 
@@ -259,6 +259,71 @@ namespace HealthFiles
             }
             return sb.ToString().TrimEnd();
         }
+
+        // ------------------------------------------------------------------ bonus ledger, Clickora trail, Companion
+
+        private readonly Dictionary<int, int> bonusByDay = new Dictionary<int, int>();
+        private readonly Dictionary<int, List<string>> bonusReasonsByDay = new Dictionary<int, List<string>>();
+        private readonly HashSet<string> clickoraClues = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Fires on every bonus award (day, points, reason).</summary>
+        public event Action<int, int, string> OnBonusAwarded;
+        /// <summary>Fires when a new Clickora clue is pinned (clueId, total found).</summary>
+        public event Action<string, int> OnClueFound;
+
+        public const int ClickoraClueTotal = 5;
+        public int ClueCount => clickoraClues.Count;
+
+        /// <summary>VitaPulse Companion (Vito) state on the investigator's PC (Days 2-4).</summary>
+        public bool CompanionInstalled { get; set; }
+        public bool CompanionRemoved { get; set; }
+
+        /// <summary>Optional curiosity points for Days 2-4 (Day 1 keeps its own counter in Case01ShiftManager).</summary>
+        public void AddBonus(int day, int points, string reason)
+        {
+            if (points <= 0) return;
+            bonusByDay.TryGetValue(day, out int cur);
+            bonusByDay[day] = cur + points;
+            if (!bonusReasonsByDay.TryGetValue(day, out List<string> list))
+            {
+                list = new List<string>();
+                bonusReasonsByDay[day] = list;
+            }
+            if (!string.IsNullOrEmpty(reason)) list.Add(reason);
+            OnBonusAwarded?.Invoke(day, points, reason ?? "");
+        }
+
+        public int BonusForDay(int day) => bonusByDay.TryGetValue(day, out int v) ? v : 0;
+
+        /// <summary>"+3 (2 bot accounts reported, 1 clue pinned)" or "" when there is no bonus.</summary>
+        public string BuildBonusSummary(int day)
+        {
+            int pts = BonusForDay(day);
+            if (pts <= 0) return "";
+            if (!bonusReasonsByDay.TryGetValue(day, out List<string> reasons) || reasons.Count == 0) return $"+{pts}";
+            var counts = new Dictionary<string, int>();
+            var order = new List<string>();
+            foreach (string r in reasons)
+            {
+                if (!counts.ContainsKey(r)) { counts[r] = 0; order.Add(r); }
+                counts[r]++;
+            }
+            var parts = new List<string>();
+            foreach (string r in order) parts.Add(counts[r] > 1 ? $"{counts[r]}x {r}" : r);
+            return $"+{pts}  ({string.Join(", ", parts)})";
+        }
+
+        public bool HasClue(string clueId) => !string.IsNullOrEmpty(clueId) && clickoraClues.Contains(clueId);
+
+        /// <summary>Pins a Clickora clue once. Returns true the first time.</summary>
+        public bool FoundClue(string clueId)
+        {
+            if (string.IsNullOrEmpty(clueId) || !clickoraClues.Add(clueId)) return false;
+            OnClueFound?.Invoke(clueId, clickoraClues.Count);
+            return true;
+        }
+
+        public IEnumerable<string> FoundClues => clickoraClues;
 
         /// <summary>Returns the callback line_type ("callback_good" or "callback_bad") for a given NPC.</summary>
         public string GetCallbackLineType(string npcId)
