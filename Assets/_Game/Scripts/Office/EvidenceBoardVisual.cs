@@ -16,32 +16,77 @@ namespace HealthFiles
         public static EvidenceBoardVisual Instance { get; private set; }
 
         // Board native front is -Z (rotated -90 around Y on left wall so -Z faces +X into the room)
-        private static readonly Vector3 HubCardLocalPos = new Vector3(0f, 0.54f, -0.055f);
-        private static readonly Vector2 HubCardSize     = new Vector2(0.30f, 0.23f);
-        private static readonly Vector2 ClueCardSize    = new Vector2(0.28f, 0.18f);
+        // Usable cork interior: X in [-1.06, +1.06], Y in [0.04, 1.08]
+        private static readonly Vector3 HubCardLocalPos = new Vector3(-0.01f, 0.54f, -0.055f);
+        private static readonly Vector2 HubCardSize     = new Vector2(0.295f, 0.220f);
+        private static readonly Vector2 ClueCardSize    = new Vector2(0.258f, 0.164f);
+
+        private readonly struct BoardSlot
+        {
+            public readonly Vector3 Pos;
+            public readonly float TiltDeg;
+            public BoardSlot(float x, float y, float tiltDeg)
+            {
+                Pos = new Vector3(x, y, -0.055f);
+                TiltDeg = tiltDeg;
+            }
+        }
 
         // Updated dynamically to the exact top pushpin position of the Central Hub card
-        private Vector3 hubPinLocalPos = new Vector3(0f, 0.632f, -0.067f);
+        private Vector3 hubPinLocalPos = new Vector3(-0.01f, 0.632f, -0.067f);
 
-        // 12 general slots + 2 dedicated Day-1 continuity slots (policy_42 at -0.39, affiliate_link at +0.39) = 14 zero-overlap slots!
-        [SerializeField] private Vector3[] pinSlots =
+        // Non-serialized deterministic organic layout (ignores stale 8-slot scene array without modifying OfficeScene.unity).
+        // All 14 evidence cards span the full 2.12m x 1.04m cork interior with natural hand-pinned tilts (+-3.4..7.4 deg) and zero overlap.
+        private static readonly Dictionary<string, BoardSlot> NamedSlots = new Dictionary<string, BoardSlot>
         {
-            // Top outer flanks (well below the y=1.02 header plaque)
-            new Vector3(-0.76f, 0.82f, -0.055f),
-            new Vector3( 0.76f, 0.82f, -0.055f),
-            // Middle flanks around the Central VitaPulse Hub
-            new Vector3(-0.76f, 0.54f, -0.055f),
-            new Vector3( 0.76f, 0.54f, -0.055f),
-            new Vector3(-0.41f, 0.54f, -0.055f),
-            new Vector3( 0.41f, 0.54f, -0.055f),
-            // Bottom row (generous vertical & horizontal breathing room)
-            new Vector3(-0.76f, 0.25f, -0.055f),
-            new Vector3( 0.74f, 0.25f, -0.055f),
-            new Vector3(-0.38f, 0.25f, -0.055f),
-            new Vector3( 0.38f, 0.25f, -0.055f),
-            new Vector3( 0.00f, 0.24f, -0.055f),
-            // Top center slot (above hub, below plaque) for 14th clue if all optional clues are collected
-            new Vector3( 0.00f, 0.82f, -0.055f)
+            // Top scattered band (clear of y=1.02 header plaque)
+            { "letter_alex",           new BoardSlot(-0.86f, 0.84f,  7.2f) },
+            { "policy_42",             new BoardSlot(-0.47f, 0.80f, -5.4f) },
+            { "hospital_claim",        new BoardSlot( 0.02f, 0.83f,  3.4f) },
+            { "affiliate_link",        new BoardSlot( 0.45f, 0.81f, -6.8f) },
+            { "blog_unverified",       new BoardSlot( 0.85f, 0.85f,  6.1f) },
+
+            // Middle scattered flanks around the Central VitaPulse Hub
+            { "promo_agreement",       new BoardSlot(-0.79f, 0.55f, -6.2f) },
+            { "archive_warning_2024",  new BoardSlot(-0.40f, 0.50f,  6.5f) },
+            { "clinical_guidance",     new BoardSlot( 0.39f, 0.55f, -5.1f) },
+            { "screenshot_altered",    new BoardSlot( 0.80f, 0.50f,  7.4f) },
+
+            // Bottom scattered band
+            { "fake_engagement",       new BoardSlot(-0.86f, 0.24f,  5.5f) },
+            { "permissions_corrected", new BoardSlot(-0.45f, 0.21f, -6.3f) },
+            { "search_ads",            new BoardSlot(-0.01f, 0.23f,  4.6f) },
+            { "portal_verified",       new BoardSlot( 0.43f, 0.21f, -6.9f) },
+            { "forward_chain",         new BoardSlot( 0.83f, 0.24f,  5.8f) }
+        };
+
+        // Fallback slots for any custom/future evidence ID not listed above
+        private static readonly BoardSlot[] FallbackSlots =
+        {
+            new BoardSlot(-0.86f, 0.84f,  7.2f),
+            new BoardSlot(-0.47f, 0.80f, -5.4f),
+            new BoardSlot( 0.02f, 0.83f,  3.4f),
+            new BoardSlot( 0.45f, 0.81f, -6.8f),
+            new BoardSlot( 0.85f, 0.85f,  6.1f),
+            new BoardSlot(-0.79f, 0.55f, -6.2f),
+            new BoardSlot(-0.40f, 0.50f,  6.5f),
+            new BoardSlot( 0.39f, 0.55f, -5.1f),
+            new BoardSlot( 0.80f, 0.50f,  7.4f),
+            new BoardSlot(-0.86f, 0.24f,  5.5f),
+            new BoardSlot(-0.45f, 0.21f, -6.3f),
+            new BoardSlot(-0.01f, 0.23f,  4.6f),
+            new BoardSlot( 0.43f, 0.21f, -6.9f),
+            new BoardSlot( 0.83f, 0.24f,  5.8f)
+        };
+
+        // Thematic cross-case detective yarn connections auto-strung once both cards are on the board
+        private static readonly (string a, string b)[] CrossCasePairs =
+        {
+            ("policy_42", "affiliate_link"),
+            ("promo_agreement", "archive_warning_2024"),
+            ("hospital_claim", "clinical_guidance"),
+            ("affiliate_link", "search_ads"),
+            ("screenshot_altered", "forward_chain")
         };
 
         private readonly HashSet<string> pinnedIds = new HashSet<string>();
@@ -116,16 +161,16 @@ namespace HealthFiles
             Texture2D tex = Resources.Load<Texture2D>("Textures/printer_photocopy_jam");
             if (tex == null) return;
 
-            // Tucked casually into the far bottom-right edge without overlapping any evidence slots
+            // Tucked cleanly into the top-right pocket beside the header plaque without overlapping any evidence cards
             GameObject frame = new GameObject("Pinned_PhotocopySouvenir");
             frame.transform.SetParent(transform, false);
-            frame.transform.localPosition = new Vector3(0.86f, 0.11f, -0.056f);
-            frame.transform.localRotation = Quaternion.Euler(0f, 0f, -9.5f);
+            frame.transform.localPosition = new Vector3(0.64f, 0.99f, -0.056f);
+            frame.transform.localRotation = Quaternion.Euler(0f, 0f, -8.5f);
 
             GameObject paper = GameObject.CreatePrimitive(PrimitiveType.Cube);
             paper.name = "A4PaperBacking";
             paper.transform.SetParent(frame.transform, false);
-            paper.transform.localScale = new Vector3(0.14f, 0.19f, 0.007f);
+            paper.transform.localScale = new Vector3(0.115f, 0.145f, 0.007f);
             Destroy(paper.GetComponent<Collider>());
             ApplyMatteColor(paper.GetComponent<Renderer>(), new Color(0.95f, 0.94f, 0.90f));
 
@@ -136,7 +181,7 @@ namespace HealthFiles
             c.renderMode = RenderMode.WorldSpace;
             RectTransform crt = canvasGo.GetComponent<RectTransform>();
             crt.sizeDelta = new Vector2(140f, 190f);
-            crt.localScale = new Vector3(0.132f / 140f, 0.182f / 190f, 1f);
+            crt.localScale = new Vector3(0.107f / 140f, 0.137f / 190f, 1f);
 
             GameObject imgGo = new GameObject("RawPhoto");
             imgGo.transform.SetParent(canvasGo.transform, false);
@@ -147,7 +192,7 @@ namespace HealthFiles
             ri.texture = tex;
             ri.raycastTarget = false;
 
-            CreatePushPin(frame.transform, new Vector3(0f, 0.084f, -0.011f), 0.018f, new Color(0.84f, 0.11f, 0.12f));
+            CreatePushPin(frame.transform, new Vector3(0f, 0.062f, -0.011f), 0.016f, new Color(0.84f, 0.11f, 0.12f));
         }
 
         private void PolishCorkboardSurface()
@@ -196,7 +241,7 @@ namespace HealthFiles
             GameObject hub = new GameObject("CentralHub_VitaPulse");
             hub.transform.SetParent(transform, false);
             hub.transform.localPosition = HubCardLocalPos;
-            hub.transform.localRotation = Quaternion.Euler(0f, 0f, -1.0f);
+            hub.transform.localRotation = Quaternion.Euler(0f, 0f, 2.8f);
 
             // Subtle drop shadow + brushed-gold rim + cream archival card backing
             CreateCardShadow(hub.transform, HubCardSize);
@@ -264,31 +309,35 @@ namespace HealthFiles
                 return;
             }
             linkedPairs.Add(pairKey);
-            CreateRedString(pinA, pinB, $"Link_{idA}_{idB}");
+            CreateRedString(pinA, pinB, $"Link_{idA}_{idB}", 0.0050f, new Color(0.76f, 0.09f, 0.11f));
+        }
+
+        private void TryAutoLinkCrossCasePairs(string newlyPinnedId)
+        {
+            foreach (var pair in CrossCasePairs)
+            {
+                if (pair.a == newlyPinnedId || pair.b == newlyPinnedId)
+                {
+                    LinkEvidenceCards(pair.a, pair.b);
+                }
+            }
         }
 
         private void SpawnPinnedNote(EvidenceItem item)
         {
-            if (pinSlots == null || pinSlots.Length == 0) return;
-            Vector3 localPos;
-            // Pin policy_42 and affiliate_link side by side on the top row with generous clearance from outer slots (-0.76 / +0.76)
-            if (item.id == "policy_42")
-                localPos = new Vector3(-0.39f, 0.82f, -0.055f);
-            else if (item.id == "affiliate_link")
-                localPos = new Vector3( 0.39f, 0.82f, -0.055f);
-            else
+            BoardSlot slot;
+            if (!NamedSlots.TryGetValue(item.id, out slot))
             {
-                localPos = pinSlots[nextSlot % pinSlots.Length];
+                slot = FallbackSlots[nextSlot % FallbackSlots.Length];
                 nextSlot++;
             }
 
             GetDocumentStyle(item, out Color paperBg, out Color headerBg, out string docTypeTag, out string stampTag, out Color stampColor);
             string ownerTag = string.IsNullOrEmpty(item.caseOwner) ? "CLUE" : item.caseOwner.ToUpperInvariant();
-            float tilt = ((item.id.GetHashCode() & 7) - 3.5f) * 0.9f; // subtle natural ±3° editorial tilt
 
             Vector3 cardPinPos = CreateDocumentEvidenceCard(
                 $"PinnedCard_{item.id}",
-                localPos,
+                slot.Pos,
                 ClueCardSize,
                 paperBg,
                 headerBg,
@@ -296,13 +345,14 @@ namespace HealthFiles
                 item.title,
                 stampTag,
                 stampColor,
-                tilt
+                slot.TiltDeg
             );
 
             cardPinPositions[item.id] = cardPinPos;
 
-            // Connect strictly pushpin-to-pushpin so red yarn never crosses over card text!
-            CreateRedString(hubPinLocalPos, cardPinPos, $"String_{item.id}");
+            // Connect strictly pushpin-to-pushpin so red yarn anchors into the pin heads
+            CreateRedString(hubPinLocalPos, cardPinPos, $"String_{item.id}", 0.0038f, new Color(0.72f, 0.12f, 0.13f));
+            TryAutoLinkCrossCasePairs(item.id);
         }
 
         private static void GetDocumentStyle(
@@ -599,7 +649,7 @@ namespace HealthFiles
             }
         }
 
-        private void CreateRedString(Vector3 startLocal, Vector3 endLocal, string stringName)
+        private void CreateRedString(Vector3 startLocal, Vector3 endLocal, string stringName, float diameter = 0.0042f, Color? yarnColor = null)
         {
             Vector3 diff = endLocal - startLocal;
             float dist = diff.magnitude;
@@ -608,11 +658,12 @@ namespace HealthFiles
             GameObject yarn = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             yarn.name = stringName;
             yarn.transform.SetParent(transform, false);
-            yarn.transform.localPosition = (startLocal + endLocal) * 0.5f + new Vector3(0f, 0f, -0.003f);
+            // Seat the string right under the pushpin cap (pin z = -0.067) so the glossy pin head anchors it cleanly
+            yarn.transform.localPosition = (startLocal + endLocal) * 0.5f + new Vector3(0f, 0f, 0.001f);
             yarn.transform.localRotation = Quaternion.FromToRotation(Vector3.up, diff.normalized);
-            yarn.transform.localScale = new Vector3(0.0048f, dist * 0.5f, 0.0048f);
+            yarn.transform.localScale = new Vector3(diameter, dist * 0.5f, diameter);
             Destroy(yarn.GetComponent<Collider>());
-            ApplyMatteColor(yarn.GetComponent<Renderer>(), new Color(0.76f, 0.11f, 0.12f));
+            ApplyMatteColor(yarn.GetComponent<Renderer>(), yarnColor ?? new Color(0.76f, 0.11f, 0.12f));
         }
     }
 }

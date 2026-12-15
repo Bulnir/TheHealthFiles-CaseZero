@@ -9,205 +9,499 @@ using UnityEngine.UI;
 namespace HealthFiles.Day4
 {
     /// <summary>
-    /// Day 4, scene 4.3: the evidence board. The player drags red string between two cards (or clicks one card, then
-    /// another). A pair from the same connection (A-D in FinalDayData) stays pinned; a wrong pair snaps back with a
-    /// short reason. A connection is complete when all of its cards are joined. When D clicks into place, the word
-    /// "Clickora" is highlighted on its three cards.
+    /// Day 4, scene 4.3: the final evidence corkboard.
+    /// Styled to match the 3D Room 504 corkboard (warm honey cork #C59457, olive-oak frame #7A633A,
+    /// burgundy/brass plaques, solid opaque archival parchment cards, behind-card curved crimson yarn,
+    /// Slot-15 Case Note Post-it, and bottom Parchment Case Loupe).
     ///
-    /// Cards that the player never collected are shown greyed out ("not in your files") and cannot be linked:
-    /// the missing link lowers the ending, as the spec says.
+    /// Interaction:
+    /// - Select any of the 4 Topic Plaques on the left (A-D) and click its matching evidence cards on the cork.
+    /// - Also supports dragging crimson string from a Topic Plaque to a Card, from a Card to a Topic Plaque,
+    ///   or from Card to Card.
+    /// - Completed connections sync directly to the 3D EvidenceBoardVisual and trigger the Clickora reveal on D.
     /// </summary>
     public class FinalBoardPanel : MonoBehaviour
     {
-        private const float CardW = 216f;
-        private const float CardH = 112f;
+        private const float WindowW = 1240f;
+        private const float WindowH = 690f;
+        private const float FramePad = 10f;
+        private const float HeaderH = 46f;
+        private const float LoupeH = 54f;
+
+        private const float PlaqueW = 264f;
+        private const float PlaqueH = 124f;
+        private const float CardW = 164f;
+        private const float CardH = 162f;
+
+        // Exact palette matching 3D wall corkboard + Case Zero institutional theme
+        private static readonly Color FrameOak       = new Color(0.478f, 0.388f, 0.227f, 1f); // #7A633A
+        private static readonly Color FrameShadow    = new Color(0.28f,  0.21f,  0.11f,  1f);
+        private static readonly Color CorkHoney      = new Color(0.773f, 0.580f, 0.341f, 1f); // #C59457
+        private static readonly Color Burgundy       = new Color(0.388f, 0.122f, 0.173f, 1f); // #631F2C
+        private static readonly Color GoldBrass      = new Color(0.761f, 0.600f, 0.278f, 1f); // #C29947
+        private static readonly Color GoldGlow       = new Color(0.949f, 0.788f, 0.420f, 1f); // #F2C96B
+        private static readonly Color ForestEmerald  = new Color(0.110f, 0.369f, 0.290f, 1f); // #1C5E4A
+        private static readonly Color ParchmentFresh = new Color(0.996f, 0.984f, 0.957f, 1f); // #FEFBF4
+        private static readonly Color ParchmentFiled = new Color(0.937f, 0.910f, 0.855f, 1f); // #EFE8DA
+        private static readonly Color ParchmentWait  = new Color(0.953f, 0.918f, 0.859f, 1f); // #F3EADB
+        private static readonly Color LoupeBg        = new Color(0.965f, 0.937f, 0.886f, 1f); // #F6EFE2
+        private static readonly Color PostItYellow   = new Color(0.984f, 0.941f, 0.722f, 1f); // #FBF0B8
+        private static readonly Color InkDark        = new Color(0.118f, 0.075f, 0.082f, 1f);
+        private static readonly Color InkSubtle      = new Color(0.290f, 0.235f, 0.208f, 1f);
+        private static readonly Color InkFiled       = new Color(0.350f, 0.305f, 0.278f, 1f);
+        private static readonly Color YarnActive     = new Color(0.714f, 0.082f, 0.110f, 0.94f);
+        private static readonly Color YarnInactive   = new Color(0.714f, 0.082f, 0.110f, 0.26f);
 
         public int WrongLinks { get; private set; }
         public bool IsOpen => gameObject.activeSelf;
 
         /// <summary>(connection key) fired once per connection when it is complete.</summary>
         public event Action<string> OnConnectionCompleted;
-        /// <summary>(reason) fired on every wrong pair.</summary>
+        /// <summary>(reason) fired on every wrong attempt.</summary>
         public event Action<string> OnWrongLink;
         /// <summary>Fired when the player presses "Board done".</summary>
         public event Action OnFinished;
 
         private readonly Dictionary<string, BoardCard> cards = new Dictionary<string, BoardCard>();
-        private readonly HashSet<string> linkedPairs = new HashSet<string>();
+        private readonly Dictionary<string, TopicPlaque> plaques = new Dictionary<string, TopicPlaque>();
+        private readonly Dictionary<string, List<string>> linkedByTopic = new Dictionary<string, List<string>>();
+        private readonly Dictionary<string, List<YarnCurve>> yarnByTopic = new Dictionary<string, List<YarnCurve>>();
         private readonly HashSet<string> completed = new HashSet<string>();
-        private readonly Dictionary<string, string> unionParent = new Dictionary<string, string>();
-        private readonly Dictionary<string, Text> slotTexts = new Dictionary<string, Text>();
-        private readonly Dictionary<string, Image> slotImages = new Dictionary<string, Image>();
 
         private RectTransform cork;
         private RectTransform stringLayer;
+        private RectTransform topicLayer;
         private RectTransform cardLayer;
         private RectTransform dragLine;
         private Image dragLineImage;
-        private Text feedback;
-        private Text progressText;
+        private Text progressPillText;
         private Text finishLabel;
+        private Text loupeText;
         private GameObject clickoraBanner;
-        private BoardCard selected;
-        private BoardCard dragFrom;
+
+        private string activeKey = "A";
+        private string statusText = "";
+        private BoardCard hoveredCard;
+        private BoardCard dragCard;
+        private TopicPlaque dragTopic;
         private bool finishWarned;
         private bool guided;
+
+        // Procedural crisp textures/sprites (cleaned up in OnDestroy)
+        private Texture2D corkGrainTex;
+        private Texture2D pinCrimsonTex;
+        private Texture2D pinBrassTex;
+        private Texture2D pipTex;
+        private Sprite pinCrimsonSprite;
+        private Sprite pinBrassSprite;
+        private Sprite pipSprite;
 
         public int CompletedCount => completed.Count;
         public bool IsComplete(string key) => completed.Contains(key);
 
+        private sealed class YarnCurve
+        {
+            public readonly List<RectTransform> Segments = new List<RectTransform>();
+            public readonly List<Image> Images = new List<Image>();
+        }
+
         public static FinalBoardPanel Create(Transform canvasRoot)
         {
-            RectTransform dim = WP4UI.MakePanel(canvasRoot, "Day4_BoardPanel", new Color(0.04f, 0.03f, 0.02f, 0.82f));
+            RectTransform dim = WP4UI.MakePanel(canvasRoot, "Day4_BoardPanel", new Color(0.05f, 0.035f, 0.025f, 0.84f));
             WP4UI.Fill(dim);
             FinalBoardPanel panel = dim.gameObject.AddComponent<FinalBoardPanel>();
+            panel.CreateProceduralAssets();
             panel.Build(dim);
             dim.gameObject.SetActive(false);
             return panel;
+        }
+
+        private void OnDestroy()
+        {
+            if (corkGrainTex != null) Destroy(corkGrainTex);
+            if (pinCrimsonTex != null) Destroy(pinCrimsonTex);
+            if (pinBrassTex != null) Destroy(pinBrassTex);
+            if (pipTex != null) Destroy(pipTex);
+            if (pinCrimsonSprite != null) Destroy(pinCrimsonSprite);
+            if (pinBrassSprite != null) Destroy(pinBrassSprite);
+            if (pipSprite != null) Destroy(pipSprite);
+        }
+
+        // ------------------------------------------------------------------ procedural assets
+
+        private void CreateProceduralAssets()
+        {
+            corkGrainTex = BuildCorkGrainTexture(256);
+            pinCrimsonTex = BuildPushPinTexture(32, new Color(1f, 0.48f, 0.48f, 1f), new Color(0.78f, 0.11f, 0.13f, 1f), new Color(0.42f, 0.04f, 0.05f, 1f));
+            pinBrassTex   = BuildPushPinTexture(32, new Color(1f, 0.94f, 0.72f, 1f), new Color(0.78f, 0.61f, 0.27f, 1f), new Color(0.45f, 0.32f, 0.09f, 1f));
+            pipTex        = BuildCircleTexture(24);
+
+            pinCrimsonSprite = Sprite.Create(pinCrimsonTex, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f));
+            pinBrassSprite   = Sprite.Create(pinBrassTex,   new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f));
+            pipSprite        = Sprite.Create(pipTex,        new Rect(0, 0, 24, 24), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Texture2D BuildCorkGrainTexture(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            System.Random rng = new System.Random(50412);
+
+            for (int y = 0; y < size; y++)
+            {
+                float rowStreak = ((y % 6) == 0 ? -0.025f : 0f) + ((float)rng.NextDouble() - 0.5f) * 0.018f;
+                for (int x = 0; x < size; x++)
+                {
+                    float n = ((float)rng.NextDouble() - 0.5f) * 0.055f + rowStreak;
+                    float fleck = rng.NextDouble() < 0.016 ? -0.10f : (rng.NextDouble() < 0.014 ? 0.06f : 0f);
+                    float d = n + fleck;
+                    Color c = new Color(
+                        Mathf.Clamp01(CorkHoney.r + d),
+                        Mathf.Clamp01(CorkHoney.g + d * 0.85f),
+                        Mathf.Clamp01(CorkHoney.b + d * 0.65f),
+                        1f);
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D BuildPushPinTexture(int size, Color highlight, Color body, Color rim)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            float half = size * 0.5f;
+            float radius = half - 1.5f;
+            Vector2 lightPos = new Vector2(half - radius * 0.34f, half + radius * 0.34f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half + 0.5f;
+                    float dy = y - half + 0.5f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d > radius + 0.8f)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+                    float alpha = Mathf.Clamp01(radius + 0.8f - d);
+                    float rimT = Mathf.SmoothStep(radius * 0.68f, radius, d);
+                    Color col = Color.Lerp(body, rim, rimT);
+
+                    float ld = Vector2.Distance(new Vector2(x, y), lightPos);
+                    float spec = Mathf.Clamp01(1f - ld / (radius * 0.65f));
+                    col = Color.Lerp(col, highlight, spec * spec * 0.85f);
+                    col.a = alpha;
+                    tex.SetPixel(x, y, col);
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D BuildCircleTexture(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            float half = size * 0.5f;
+            float radius = half - 1.2f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half + 0.5f;
+                    float dy = y - half + 0.5f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(radius + 0.7f - d);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            return tex;
         }
 
         // ------------------------------------------------------------------ building
 
         private void Build(RectTransform root)
         {
-            RectTransform window = WP4UI.MakePanel(root, "Window", new Color(0.20f, 0.13f, 0.08f, 1f));
-            WP4UI.Center(window, new Vector2(1240f, 690f));
+            // Outer warm olive-oak frame matching the 3D Room 504 corkboard
+            RectTransform frame = WP4UI.MakePanel(root, "OakFrame", FrameOak);
+            WP4UI.Center(frame, new Vector2(WindowW, WindowH));
+            Outline frameOl = frame.gameObject.AddComponent<Outline>();
+            frameOl.effectColor = FrameShadow;
+            frameOl.effectDistance = new Vector2(3f, -3f);
 
-            RectTransform header = WP4UI.MakePanel(window, "Header", WP4UI.AccentBurgundy, false);
-            WP4UI.TopBand(header, 40f);
+            // Inner container inside the wooden frame
+            RectTransform inner = WP4UI.MakeEmpty(frame, "BoardInner");
+            WP4UI.Fill(inner, FramePad);
+
+            // 1) Top Burgundy & Brass Header Plaque
+            RectTransform header = WP4UI.MakePanel(inner, "Header", Burgundy, false);
+            WP4UI.TopBand(header, HeaderH);
+
+            RectTransform headerGoldLine = WP4UI.MakePanel(header, "HeaderGoldTrim", GoldBrass, false);
+            WP4UI.BottomBand(headerGoldLine, 2.5f);
+
             Text title = WP4UI.MakeText(header,
-                "<b>ROOM 504  ·  EVIDENCE BOARD</b>   ·   Drag red string from one card to another (or click two cards). Make 4 connections.",
-                14, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
-            WP4UI.Fill(title.rectTransform, 12f);
+                "<b>VITAPULSE — CASE ZERO</b>   <color=#C29947>·</color>   <color=#EAD8BE><size=13>Select a topic on the left, then click or drag its matching evidence cards.</size></color>",
+                16, new Color(0.984f, 0.949f, 0.894f, 1f), TextAnchor.MiddleLeft);
+            RectTransform trt = title.rectTransform;
+            trt.anchorMin = new Vector2(0f, 0f);
+            trt.anchorMax = new Vector2(1f, 1f);
+            trt.offsetMin = new Vector2(16f, 2f);
+            trt.offsetMax = new Vector2(-390f, 0f);
 
-            // Cork area (left)
-            cork = WP4UI.MakePanel(window, "Cork", new Color(0.66f, 0.49f, 0.32f, 1f));
+            // Progress pill in header
+            RectTransform pill = WP4UI.MakePanel(header, "ProgressPill", new Color(0f, 0f, 0f, 0.28f), false);
+            pill.anchorMin = pill.anchorMax = new Vector2(1f, 0.5f);
+            pill.pivot = new Vector2(1f, 0.5f);
+            pill.sizeDelta = new Vector2(126f, 30f);
+            pill.anchoredPosition = new Vector2(-264f, 1f);
+            Outline pillOl = pill.gameObject.AddComponent<Outline>();
+            pillOl.effectColor = new Color(GoldBrass.r, GoldBrass.g, GoldBrass.b, 0.65f);
+            pillOl.effectDistance = new Vector2(1f, -1f);
+            progressPillText = WP4UI.MakeText(pill, "<b>0 / 4 PROVED</b>", 12, GoldGlow, TextAnchor.MiddleCenter);
+            WP4UI.Fill(progressPillText.rectTransform, 2f);
+
+            // "Board done ->" button in header
+            Button finishBtn = WP4UI.MakeButton(header, "Board done  →", ForestEmerald, Color.white, PressFinish, 32f, 13);
+            RectTransform frt = finishBtn.GetComponent<RectTransform>();
+            frt.anchorMin = frt.anchorMax = new Vector2(1f, 0.5f);
+            frt.pivot = new Vector2(1f, 0.5f);
+            frt.sizeDelta = new Vector2(140f, 32f);
+            frt.anchoredPosition = new Vector2(-116f, 1f);
+            Outline finOl = finishBtn.gameObject.AddComponent<Outline>();
+            finOl.effectColor = new Color(0.58f, 0.85f, 0.74f, 0.55f);
+            finOl.effectDistance = new Vector2(1f, -1f);
+            finishLabel = finishBtn.GetComponentInChildren<Text>();
+
+            // "Step back X" button in header
+            Button closeBtn = WP4UI.MakeButton(header, "Step back  ✕", new Color(0f, 0f, 0f, 0.28f), new Color(0.95f, 0.90f, 0.82f, 1f), Close, 32f, 12);
+            RectTransform crt = closeBtn.GetComponent<RectTransform>();
+            crt.anchorMin = crt.anchorMax = new Vector2(1f, 0.5f);
+            crt.pivot = new Vector2(1f, 0.5f);
+            crt.sizeDelta = new Vector2(100f, 32f);
+            crt.anchoredPosition = new Vector2(-10f, 1f);
+
+            // 2) Bottom Parchment Case Loupe (Unclipped full-text magnification & feedback)
+            RectTransform loupe = WP4UI.MakePanel(inner, "CaseLoupe", LoupeBg, false);
+            WP4UI.BottomBand(loupe, LoupeH);
+
+            RectTransform loupeGoldLine = WP4UI.MakePanel(loupe, "LoupeGoldTrim", GoldBrass, false);
+            WP4UI.TopBand(loupeGoldLine, 2.5f);
+
+            loupeText = WP4UI.MakeText(loupe, "", 14, InkDark, TextAnchor.MiddleLeft);
+            RectTransform lrt = loupeText.rectTransform;
+            lrt.anchorMin = new Vector2(0f, 0f);
+            lrt.anchorMax = new Vector2(1f, 1f);
+            lrt.offsetMin = new Vector2(18f, 4f);
+            lrt.offsetMax = new Vector2(-132f, -4f);
+
+            RectTransform loupeDiv = WP4UI.MakePanel(loupe, "LoupeDivider", new Color(GoldBrass.r, GoldBrass.g, GoldBrass.b, 0.65f), false);
+            loupeDiv.anchorMin = new Vector2(1f, 0.18f);
+            loupeDiv.anchorMax = new Vector2(1f, 0.82f);
+            loupeDiv.pivot = new Vector2(1f, 0.5f);
+            loupeDiv.sizeDelta = new Vector2(2f, 0f);
+            loupeDiv.anchoredPosition = new Vector2(-118f, 0f);
+
+            Text loupeLabel = WP4UI.MakeText(loupe, "<b>CASE LOUPE</b>", 11, Burgundy, TextAnchor.MiddleCenter);
+            RectTransform llrt = loupeLabel.rectTransform;
+            llrt.anchorMin = new Vector2(1f, 0f);
+            llrt.anchorMax = new Vector2(1f, 1f);
+            llrt.pivot = new Vector2(1f, 0.5f);
+            llrt.sizeDelta = new Vector2(114f, 0f);
+            llrt.anchoredPosition = new Vector2(-2f, 0f);
+
+            // 3) Center Honey Cork Stage (between Loupe and Header)
+            cork = WP4UI.MakePanel(inner, "CorkStage", CorkHoney);
             cork.anchorMin = new Vector2(0f, 0f);
-            cork.anchorMax = new Vector2(0f, 1f);
-            cork.pivot = new Vector2(0.5f, 0.5f); // pivot at the centre: pointer, strings and cards share one space
-            cork.offsetMin = new Vector2(14f, 64f);
-            cork.offsetMax = new Vector2(14f + 940f, -52f);
-            AddCorkSpeckles(cork);
+            cork.anchorMax = new Vector2(1f, 1f);
+            cork.pivot = new Vector2(0.5f, 0.5f);
+            cork.offsetMin = new Vector2(0f, LoupeH);
+            cork.offsetMax = new Vector2(0f, -HeaderH);
 
-            stringLayer = WP4UI.MakeEmpty(cork, "Strings");
+            // Tiled natural cork-grain surface texture
+            GameObject grainGo = new GameObject("CorkGrain", typeof(RectTransform));
+            grainGo.transform.SetParent(cork, false);
+            RectTransform grt = grainGo.GetComponent<RectTransform>();
+            WP4UI.Fill(grt);
+            RawImage grainImg = grainGo.AddComponent<RawImage>();
+            grainImg.texture = corkGrainTex;
+            grainImg.uvRect = new Rect(0f, 0f, 5.2f, 2.5f);
+            grainImg.raycastTarget = false;
+
+            // Subtle inner bevel frame on cork
+            AddInnerEdgeShade(cork, "TopShade",    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -8f), Vector2.zero);
+            AddInnerEdgeShade(cork, "BottomShade", new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 8f));
+            AddInnerEdgeShade(cork, "LeftShade",   new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(8f, 0f));
+            AddInnerEdgeShade(cork, "RightShade",  new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-8f, 0f), Vector2.zero);
+
+            // CRITICAL LAYER ORDER: StringLayer BEHIND TopicLayer & CardLayer so yarn NEVER slashes over card text!
+            stringLayer = WP4UI.MakeEmpty(cork, "StringLayer");
             WP4UI.Fill(stringLayer);
-            cardLayer = WP4UI.MakeEmpty(cork, "Cards");
+
+            topicLayer = WP4UI.MakeEmpty(cork, "TopicLayer");
+            WP4UI.Fill(topicLayer);
+
+            cardLayer = WP4UI.MakeEmpty(cork, "CardLayer");
             WP4UI.Fill(cardLayer);
 
-            dragLine = WP4UI.MakePanel(cork, "DragString", new Color(0.80f, 0.10f, 0.10f, 0.85f), false);
+            // Live drag line (on top while actively dragging)
+            dragLine = WP4UI.MakePanel(cork, "DragString", new Color(0.78f, 0.09f, 0.11f, 0.90f), false);
             dragLine.pivot = new Vector2(0f, 0.5f);
             dragLine.anchorMin = dragLine.anchorMax = new Vector2(0.5f, 0.5f);
             dragLineImage = dragLine.GetComponent<Image>();
             dragLine.gameObject.SetActive(false);
 
-            // Feedback line under the cork
-            feedback = WP4UI.MakeText(window, "", 14, WP4UI.PaperWhite, TextAnchor.MiddleLeft);
-            RectTransform fb = feedback.rectTransform;
-            fb.anchorMin = new Vector2(0f, 0f);
-            fb.anchorMax = new Vector2(0f, 0f);
-            fb.pivot = new Vector2(0f, 0f);
-            fb.sizeDelta = new Vector2(940f, 50f);
-            fb.anchoredPosition = new Vector2(16f, 8f);
-
-            // Connection list (right)
-            RectTransform side = WP4UI.MakePanel(window, "Side", WP4UI.PaperBase);
-            side.anchorMin = new Vector2(1f, 0f);
-            side.anchorMax = new Vector2(1f, 1f);
-            side.pivot = new Vector2(1f, 0.5f);
-            side.sizeDelta = new Vector2(266f, 0f);
-            side.offsetMin = new Vector2(side.offsetMin.x, 14f);
-            side.offsetMax = new Vector2(-14f, -52f);
-            WP4UI.AddVertical(side.gameObject, 8, 10);
-
-            Text sideTitle = WP4UI.MakeText(side, "<b>THE FOUR CONNECTIONS</b>", 15, WP4UI.AccentBurgundy);
-            WP4UI.SetLayout(sideTitle.gameObject, 22f);
-            progressText = WP4UI.MakeText(side, "", 13, WP4UI.InkMuted);
-            WP4UI.SetLayout(progressText.gameObject, 18f);
-
-            foreach (FinalDayData.Connection c in FinalDayData.Connections)
-            {
-                RectTransform slot = WP4UI.MakeCard(side, WP4UI.PaperCard, 2, 8);
-                WP4UI.SetLayout(slot.gameObject, 98f);
-                slotImages[c.Key] = slot.GetComponent<Image>();
-                Text t = WP4UI.MakeText(slot, "", 13, WP4UI.InkPrimary);
-                WP4UI.SetLayout(t.gameObject, 80f);
-                slotTexts[c.Key] = t;
-            }
-
-            Button finish = WP4UI.MakeButton(side, "Board done  →", WP4UI.AccentSage, Color.white, PressFinish, 40f, 15);
-            finishLabel = finish.GetComponentInChildren<Text>();
-
-            Button close = WP4UI.MakeButton(header, "Step back  ✕", new Color(0f, 0f, 0f, 0.25f), WP4UI.PaperWhite, Close, 30f, 12);
-            RectTransform crt = close.GetComponent<RectTransform>();
-            crt.anchorMin = crt.anchorMax = new Vector2(1f, 0.5f);
-            crt.pivot = new Vector2(1f, 0.5f);
-            crt.sizeDelta = new Vector2(130f, 30f);
-            crt.anchoredPosition = new Vector2(-8f, 0f);
-
             BuildClickoraBanner();
         }
 
-        private static void AddCorkSpeckles(RectTransform parent)
+        private static void AddInnerEdgeShade(RectTransform parent, string name, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax)
         {
-            System.Random rng = new System.Random(504);
-            for (int i = 0; i < 70; i++)
-            {
-                float s = 3f + (float)rng.NextDouble() * 5f;
-                RectTransform dot = WP4UI.MakePanel(parent, "Speck", new Color(0.45f, 0.31f, 0.19f, 0.35f), false);
-                dot.anchorMin = dot.anchorMax = new Vector2((float)rng.NextDouble(), (float)rng.NextDouble());
-                dot.sizeDelta = new Vector2(s, s);
-            }
+            RectTransform rt = WP4UI.MakePanel(parent, name, new Color(0.24f, 0.14f, 0.05f, 0.24f), false);
+            rt.anchorMin = aMin;
+            rt.anchorMax = aMax;
+            rt.offsetMin = oMin;
+            rt.offsetMax = oMax;
         }
 
         private void BuildClickoraBanner()
         {
-            RectTransform banner = WP4UI.MakePanel(cork, "ClickoraBanner", new Color(0.08f, 0.05f, 0.04f, 0.86f), false);
+            RectTransform banner = WP4UI.MakePanel(cork, "ClickoraBanner", new Color(0.14f, 0.05f, 0.07f, 0.94f), false);
             banner.anchorMin = banner.anchorMax = new Vector2(0.5f, 0.5f);
-            banner.sizeDelta = new Vector2(560f, 130f);
+            banner.sizeDelta = new Vector2(580f, 138f);
+            Outline ol = banner.gameObject.AddComponent<Outline>();
+            ol.effectColor = GoldBrass;
+            ol.effectDistance = new Vector2(3f, -3f);
+
             Text t = WP4UI.MakeText(banner,
-                "<size=54><b>CLICKORA</b></size>\n<size=15>Same agency, both sides: the paid hype and the paid fear.</size>",
-                20, new Color(1f, 0.82f, 0.36f, 1f), TextAnchor.MiddleCenter);
-            WP4UI.Fill(t.rectTransform, 8f);
+                "<size=50><b>CLICKORA</b></size>\n<size=15><color=#F6EFE2>Same agency, both sides: the paid hype and the paid fear.</color></size>",
+                20, GoldGlow, TextAnchor.MiddleCenter);
+            WP4UI.Fill(t.rectTransform, 10f);
             clickoraBanner = banner.gameObject;
             clickoraBanner.SetActive(false);
         }
 
-        /// <summary>Lays out the cards. Call once, when Day 4 starts (the inventory is final by then).</summary>
+        /// <summary>Populates the 4 left topic plaques, 14 evidence cards, and Slot-15 Case Note Post-it.</summary>
         public void Populate(bool guidedMode)
         {
             guided = guidedMode;
+            WP4UI.Clear(topicLayer);
             WP4UI.Clear(cardLayer);
             WP4UI.Clear(stringLayer);
             cards.Clear();
-            linkedPairs.Clear();
+            plaques.Clear();
+            linkedByTopic.Clear();
+            yarnByTopic.Clear();
             completed.Clear();
-            unionParent.Clear();
             WrongLinks = 0;
+            hoveredCard = null;
+            activeKey = FinalDayData.Connections.Length > 0 ? FinalDayData.Connections[0].Key : "A";
 
-            const float cellW = 940f / 4f;
-            float cellH = (cork.rect.height > 10f ? cork.rect.height : 574f) / 4f;
+            // 1) Build 4 High-Contrast Topic Plaques on the left column
+            float[] topicYs = { 204f, 68f, -68f, -204f };
+            for (int i = 0; i < FinalDayData.Connections.Length; i++)
+            {
+                FinalDayData.Connection conn = FinalDayData.Connections[i];
+                linkedByTopic[conn.Key] = new List<string>();
+                yarnByTopic[conn.Key] = new List<YarnCurve>();
+                float y = i < topicYs.Length ? topicYs[i] : 204f - i * 136f;
+                TopicPlaque plaque = TopicPlaque.Create(this, topicLayer, conn, new Vector2(-460f, y), pinCrimsonSprite, pinBrassSprite, pipSprite);
+                plaques[conn.Key] = plaque;
+            }
+
+            // 2) Build 14 Solid Opaque Archival Cards in a spacious 5x3 grid on the right
+            const float gridLeft = -306f;
+            const float gridW = 902f;
+            const float gridTop = 273f;
+            const float gridH = 546f;
+            const float cellW = gridW / 5f;
+            const float cellH = gridH / 3f;
+
             System.Random rng = new System.Random(1204);
-
+            int slotIndex = 0;
             for (int i = 0; i < FinalDayData.BoardLayout.Length; i++)
             {
                 string id = FinalDayData.BoardLayout[i];
                 if (string.IsNullOrEmpty(id)) continue;
-                int col = i % 4;
-                int row = i / 4;
-                Vector2 pos = new Vector2(-470f + cellW * (col + 0.5f), (cellH * 2f) - cellH * (row + 0.5f));
-                pos += new Vector2((float)rng.NextDouble() * 14f - 7f, (float)rng.NextDouble() * 10f - 5f);
-                float tilt = (float)rng.NextDouble() * 5f - 2.5f;
+
+                int col = slotIndex % 5;
+                int row = slotIndex / 5;
+                Vector2 pos = new Vector2(
+                    gridLeft + cellW * (col + 0.5f) + ((float)rng.NextDouble() * 6f - 3f),
+                    gridTop - cellH * (row + 0.5f) + ((float)rng.NextDouble() * 6f - 3f));
+                float tilt = (slotIndex % 2 == 0 ? -1f : 1f) * (1.1f + (slotIndex % 3) * 0.65f);
 
                 bool collected = EvidenceManager.Instance == null || EvidenceManager.Instance.HasEvidence(id);
-                BoardCard card = BoardCard.Create(this, cardLayer, id, pos, tilt, collected);
+                BoardCard card = BoardCard.Create(this, cardLayer, id, pos, tilt, collected, pinCrimsonSprite, pinBrassSprite);
                 cards[id] = card;
-                unionParent[id] = id;
+                slotIndex++;
             }
+
+            // 3) Slot #15 (bottom-right): Natural pinned Case Note Post-it balancing the 5x3 grid
+            Vector2 postItPos = new Vector2(gridLeft + cellW * 4.5f, gridTop - cellH * 2.5f);
+            BuildCaseNotePostIt(cardLayer, postItPos);
+
             dragLine.SetAsLastSibling();
             clickoraBanner.transform.SetAsLastSibling();
             clickoraBanner.SetActive(false);
-            feedback.text = "Start anywhere. Ask yourself: which two cards prove the same thing?";
-            RefreshSide();
+
+            FinalDayData.Connection first = GetConnection(activeKey);
+            statusText = first != null
+                ? $"<b>{first.Key} · {first.Title.ToUpperInvariant()}</b> is selected — click the {first.Cards.Length} evidence cards that prove: <i>\"{first.Proves}\"</i>"
+                : "Select a topic on the left, then click its matching evidence cards.";
+
+            RefreshVisualState();
+            RefreshLoupe();
+        }
+
+        private void BuildCaseNotePostIt(RectTransform parent, Vector2 pos)
+        {
+            RectTransform note = WP4UI.MakePanel(parent, "CaseNote_PostIt", PostItYellow, false);
+            note.anchorMin = note.anchorMax = new Vector2(0.5f, 0.5f);
+            note.sizeDelta = new Vector2(CardW, CardH);
+            note.anchoredPosition = pos;
+            note.localRotation = Quaternion.Euler(0f, 0f, 2.3f);
+
+            Shadow sh = note.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0.18f, 0.10f, 0.03f, 0.34f);
+            sh.effectDistance = new Vector2(3f, -4f);
+
+            Outline ol = note.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0.75f, 0.63f, 0.32f, 0.65f);
+            ol.effectDistance = new Vector2(1f, -1f);
+
+            // Brass pushpin at top-center
+            GameObject pinGo = new GameObject("Pin", typeof(RectTransform));
+            pinGo.transform.SetParent(note, false);
+            RectTransform prt = pinGo.GetComponent<RectTransform>();
+            prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 1f);
+            prt.sizeDelta = new Vector2(15f, 15f);
+            prt.anchoredPosition = new Vector2(0f, -11f);
+            Image pImg = pinGo.AddComponent<Image>();
+            pImg.sprite = pinBrassSprite;
+            pImg.raycastTarget = false;
+
+            Text header = WP4UI.MakeText(note, "<b>CASE NOTE</b>", 11, Burgundy, TextAnchor.UpperLeft);
+            RectTransform hrt = header.rectTransform;
+            hrt.anchorMin = new Vector2(0f, 1f);
+            hrt.anchorMax = new Vector2(1f, 1f);
+            hrt.pivot = new Vector2(0.5f, 1f);
+            hrt.sizeDelta = new Vector2(-20f, 20f);
+            hrt.anchoredPosition = new Vector2(0f, -24f);
+
+            Text body = WP4UI.MakeText(note,
+                "4 files on this board are background clues and stay unlinked.\n\n<i>Hover any card to magnify it in the Case Loupe below.</i>",
+                12, new Color(0.26f, 0.19f, 0.09f, 1f), TextAnchor.UpperLeft);
+            RectTransform brt = body.rectTransform;
+            brt.anchorMin = new Vector2(0f, 0f);
+            brt.anchorMax = new Vector2(1f, 1f);
+            brt.offsetMin = new Vector2(10f, 10f);
+            brt.offsetMax = new Vector2(-10f, -44f);
         }
 
         // ------------------------------------------------------------------ open / close
@@ -217,14 +511,16 @@ namespace HealthFiles.Day4
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
             finishWarned = false;
-            RefreshSide();
+            hoveredCard = null;
+            RefreshVisualState();
+            RefreshLoupe();
             SoundManager.Instance?.Play("paper_rustle", 0.7f);
         }
 
         public void Close()
         {
-            Deselect();
             CancelDrag();
+            hoveredCard = null;
             gameObject.SetActive(false);
         }
 
@@ -234,206 +530,413 @@ namespace HealthFiles.Day4
             if (missing > 0 && !finishWarned)
             {
                 finishWarned = true;
-                SetFeedback($"<color=#FFB74D><b>{missing} connection(s) still missing.</b></color> Missing links lower the ending. Press \"Board done\" again to move on anyway.");
-                finishLabel.text = "Move on anyway  →";
+                SetStatus($"<color=#9E1B24><b>{missing} connection(s) still missing.</b></color> Missing links lower the ending. Press <b>\"Move on anyway\"</b> to continue.");
+                if (finishLabel != null) finishLabel.text = "Move on anyway  →";
                 return;
             }
             Close();
             OnFinished?.Invoke();
         }
 
-        // ------------------------------------------------------------------ linking
+        // ------------------------------------------------------------------ interaction
+
+        internal void SelectTopic(string key)
+        {
+            if (!plaques.ContainsKey(key)) return;
+            activeKey = key;
+            FinalDayData.Connection c = GetConnection(key);
+            if (c != null)
+            {
+                int have = linkedByTopic[key].Count;
+                statusText = completed.Contains(key)
+                    ? $"<color=#1C5E4A><b>✓ {c.Key} · {c.Title.ToUpperInvariant()} PROVED:</b></color> {c.Proves}"
+                    : $"<b>{c.Key} · {c.Title.ToUpperInvariant()}</b> ({have}/{c.Cards.Length}) — click the evidence cards that prove: <i>\"{c.Proves}\"</i>";
+            }
+            SoundManager.Instance?.Play("ui_click", 0.45f);
+            RefreshVisualState();
+            RefreshLoupe();
+        }
+
+        internal void HoverCard(BoardCard card)
+        {
+            hoveredCard = card;
+            RefreshLoupe();
+        }
+
+        internal void UnhoverCard(BoardCard card)
+        {
+            if (hoveredCard == card)
+            {
+                hoveredCard = null;
+                RefreshLoupe();
+            }
+        }
 
         internal void CardClicked(BoardCard card)
         {
             if (!card.Collected)
             {
-                SetFeedback("This card is not in your files: it was never collected this week.");
+                SetStatus("<color=#9E1B24><b>Missing file:</b></color> This card was never collected earlier this week.");
                 SoundManager.Instance?.Play("wrong_buzz", 0.35f);
                 return;
             }
-            if (selected == null)
+
+            // Clicking an already-filed card focuses its topic so the player can inspect its red strings
+            if (!string.IsNullOrEmpty(card.FiledKey))
             {
-                selected = card;
-                card.SetSelected(true);
-                SoundManager.Instance?.Play("ui_click", 0.5f);
-                SetFeedback($"Red string tied to <b>{card.Title}</b>. Now click the card it belongs with.");
+                SelectTopic(card.FiledKey);
                 return;
             }
-            if (selected == card)
+
+            // If active topic is already complete, auto-select the first unfinished topic
+            if (string.IsNullOrEmpty(activeKey) || completed.Contains(activeKey))
             {
-                Deselect();
-                return;
+                string next = FindNextOpenTopic();
+                if (next != null) activeKey = next;
+                else
+                {
+                    SetStatus("<color=#1C5E4A><b>All 4 connections are complete!</b></color> Press <b>Board done →</b> to continue.");
+                    return;
+                }
             }
-            BoardCard from = selected;
-            Deselect();
-            TryLink(from, card);
+
+            TryAssignCardToTopic(card, activeKey);
         }
 
-        internal void BeginDrag(BoardCard card)
+        // Drag from a Topic Plaque to a Card
+        private void BeginDragFromTopic(TopicPlaque plaque)
         {
-            if (!card.Collected) return;
-            Deselect();
-            dragFrom = card;
-            card.SetSelected(true);
+            SelectTopic(plaque.Key);
+            dragTopic = plaque;
+            dragCard = null;
             dragLine.gameObject.SetActive(true);
             dragLine.SetAsLastSibling();
-            dragLineImage.color = new Color(0.80f, 0.10f, 0.10f, 0.85f);
+            dragLineImage.color = new Color(0.78f, 0.09f, 0.11f, 0.90f);
         }
 
-        internal void Drag(PointerEventData e)
+        // Drag from a Card to a Topic Plaque (or to another Card)
+        internal void BeginDragFromCard(BoardCard card)
         {
-            if (dragFrom == null) return;
+            if (!card.Collected || !string.IsNullOrEmpty(card.FiledKey)) return;
+            dragCard = card;
+            dragTopic = null;
+            dragLine.gameObject.SetActive(true);
+            dragLine.SetAsLastSibling();
+            dragLineImage.color = new Color(0.78f, 0.09f, 0.11f, 0.90f);
+        }
+
+        internal void UpdateDrag(PointerEventData e)
+        {
+            Vector2 start;
+            if (dragTopic != null) start = dragTopic.PinPosition;
+            else if (dragCard != null) start = dragCard.PinPosition;
+            else return;
+
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(cork, e.position, e.pressEventCamera, out Vector2 local))
-                PlaceLine(dragLine, dragFrom.PinPosition, local, 4f);
+                PlaceLine(dragLine, start, local, 3.5f);
         }
 
         internal void EndDrag(PointerEventData e)
         {
-            if (dragFrom == null) return;
-            BoardCard from = dragFrom;
+            TopicPlaque fromTopic = dragTopic;
+            BoardCard fromCard = dragCard;
             CancelDrag();
 
             GameObject hit = e.pointerCurrentRaycast.gameObject;
-            BoardCard target = hit != null ? hit.GetComponentInParent<BoardCard>() : null;
-            if (target == null || target == from) return;
-            if (!target.Collected)
+            if (hit == null) return;
+
+            if (fromTopic != null)
             {
-                SetFeedback("That card is not in your files: it was never collected this week.");
-                SoundManager.Instance?.Play("wrong_buzz", 0.35f);
+                BoardCard targetCard = hit.GetComponentInParent<BoardCard>();
+                if (targetCard != null)
+                {
+                    if (!targetCard.Collected)
+                    {
+                        SetStatus("<color=#9E1B24><b>Missing file:</b></color> This card was never collected this week.");
+                        SoundManager.Instance?.Play("wrong_buzz", 0.35f);
+                        return;
+                    }
+                    if (string.IsNullOrEmpty(targetCard.FiledKey))
+                        TryAssignCardToTopic(targetCard, fromTopic.Key);
+                }
                 return;
             }
-            TryLink(from, target);
+
+            if (fromCard != null)
+            {
+                TopicPlaque targetTopic = hit.GetComponentInParent<TopicPlaque>();
+                if (targetTopic != null)
+                {
+                    activeKey = targetTopic.Key;
+                    TryAssignCardToTopic(fromCard, targetTopic.Key);
+                    return;
+                }
+
+                // Classic fallback: dragging Card -> Card also works!
+                BoardCard targetCard = hit.GetComponentInParent<BoardCard>();
+                if (targetCard != null && targetCard != fromCard)
+                {
+                    if (!targetCard.Collected)
+                    {
+                        SetStatus("<color=#9E1B24><b>Missing file:</b></color> That card was never collected this week.");
+                        SoundManager.Instance?.Play("wrong_buzz", 0.35f);
+                        return;
+                    }
+                    TryPairCards(fromCard, targetCard);
+                }
+            }
         }
 
         private void CancelDrag()
         {
-            if (dragFrom != null) dragFrom.SetSelected(false);
-            dragFrom = null;
+            dragCard = null;
+            dragTopic = null;
             if (dragLine != null) dragLine.gameObject.SetActive(false);
         }
 
-        private void Deselect()
+        private void TryPairCards(BoardCard a, BoardCard b)
         {
-            if (selected != null) selected.SetSelected(false);
-            selected = null;
-        }
-
-        private void TryLink(BoardCard a, BoardCard b)
-        {
-            string key = string.CompareOrdinal(a.Id, b.Id) < 0 ? a.Id + "|" + b.Id : b.Id + "|" + a.Id;
-            if (linkedPairs.Contains(key))
+            FinalDayData.Connection ca = FinalDayData.ConnectionOf(a.Id);
+            FinalDayData.Connection cb = FinalDayData.ConnectionOf(b.Id);
+            if (ca != null && ca == cb)
             {
-                SetFeedback("Those two are already tied together.");
+                activeKey = ca.Key;
+                if (string.IsNullOrEmpty(a.FiledKey)) TryAssignCardToTopic(a, ca.Key);
+                if (string.IsNullOrEmpty(b.FiledKey)) TryAssignCardToTopic(b, ca.Key);
                 return;
             }
 
-            FinalDayData.Connection ca = FinalDayData.ConnectionOf(a.Id);
-            FinalDayData.Connection cb = FinalDayData.ConnectionOf(b.Id);
+            WrongLinks++;
+            string reason = WrongPairReason(a, b, ca, cb);
+            SetStatus("<color=#9E1B24><b>Snap!</b></color>  " + reason);
+            StartCoroutine(SnapBack(a.PinPosition, b.PinPosition));
+            a.Shake();
+            b.Shake();
+            SoundManager.Instance?.Play("wrong_buzz", 0.55f);
+            OnWrongLink?.Invoke(reason);
+        }
 
-            if (ca == null || cb == null || ca != cb)
+        private void TryAssignCardToTopic(BoardCard card, string topicKey)
+        {
+            if (card == null || !plaques.TryGetValue(topicKey, out TopicPlaque plaque)) return;
+            if (!string.IsNullOrEmpty(card.FiledKey)) return;
+
+            FinalDayData.Connection targetConn = GetConnection(topicKey);
+            FinalDayData.Connection cardConn = FinalDayData.ConnectionOf(card.Id);
+
+            if (cardConn == null || cardConn != targetConn)
             {
                 WrongLinks++;
-                string reason = WrongReason(a, b, ca, cb);
-                SetFeedback("<color=#FF8A80><b>Snap!</b></color>  " + reason);
-                StartCoroutine(SnapBack(a.PinPosition, b.PinPosition));
-                a.Shake();
-                b.Shake();
+                string reason = WrongTopicReason(card, targetConn, cardConn);
+                SetStatus("<color=#9E1B24><b>Snap!</b></color>  " + reason);
+                StartCoroutine(SnapBack(plaque.PinPosition, card.PinPosition));
+                card.Shake();
                 SoundManager.Instance?.Play("wrong_buzz", 0.55f);
                 OnWrongLink?.Invoke(reason);
                 return;
             }
 
-            linkedPairs.Add(key);
-            RectTransform line = WP4UI.MakePanel(stringLayer, "String_" + key, new Color(0.72f, 0.06f, 0.08f, 1f), false);
-            line.pivot = new Vector2(0f, 0.5f);
-            line.anchorMin = line.anchorMax = new Vector2(0.5f, 0.5f);
-            PlaceLine(line, a.PinPosition, b.PinPosition, 4f);
-            Union(a.Id, b.Id);
-            SoundManager.Instance?.Play("ui_click", 0.8f);
-            EvidenceBoardVisual.Instance?.LinkEvidenceCards(a.Id, b.Id); // the 3D cork board in the office gets the string too
-
-            if (!completed.Contains(ca.Key) && IsConnectionJoined(ca))
+            // Correct match!
+            List<string> list = linkedByTopic[topicKey];
+            if (!list.Contains(card.Id))
             {
-                completed.Add(ca.Key);
-                foreach (string id in ca.Cards)
-                {
-                    if (cards.TryGetValue(id, out BoardCard c)) c.MarkDone(ca.Key);
-                }
-                SetFeedback($"<color=#B9F6CA><b>Connection {ca.Key} - {ca.Title}:</b></color> {ca.Proves}");
+                // Sync strings to 3D corkboard between already-linked cards in this group
+                foreach (string otherId in list)
+                    EvidenceBoardVisual.Instance?.LinkEvidenceCards(otherId, card.Id);
+
+                list.Add(card.Id);
+            }
+
+            card.MarkFiled(topicKey);
+            YarnCurve curve = CreateCurvedYarn(plaque.PinPosition, card.PinPosition);
+            yarnByTopic[topicKey].Add(curve);
+            SoundManager.Instance?.Play("ui_click", 0.8f);
+
+            if (!completed.Contains(topicKey) && list.Count >= targetConn.Cards.Length)
+            {
+                completed.Add(topicKey);
+                SetStatus($"<color=#1C5E4A><b>✓ {targetConn.Key} · {targetConn.Title.ToUpperInvariant()} PROVED:</b></color> {targetConn.Proves}");
                 SoundManager.Instance?.Play("evidence_unlock", 0.85f);
-                RefreshSide();
-                if (ca.Key == "D") StartCoroutine(ClickoraReveal());
-                OnConnectionCompleted?.Invoke(ca.Key);
+                if (topicKey == "D") StartCoroutine(ClickoraReveal());
+
+                // Smoothly jump focus to the next unfinished topic
+                string nextOpen = FindNextOpenTopic();
+                if (nextOpen != null) activeKey = nextOpen;
+
+                RefreshVisualState();
+                RefreshLoupe();
+                OnConnectionCompleted?.Invoke(topicKey);
             }
             else
             {
-                SetFeedback($"Tied: <b>{a.Title}</b> and <b>{b.Title}</b>. " +
-                            (ca.Cards.Length > 2 ? "This story has one more card." : ""));
-                RefreshSide();
+                int remaining = targetConn.Cards.Length - list.Count;
+                SetStatus($"<color=#1C5E4A><b>Pinned to {targetConn.Key} · {targetConn.Title}:</b></color> {card.Title}. <b>{remaining} more card{(remaining > 1 ? "s" : "")}</b> needed for this topic.");
+                RefreshVisualState();
+                RefreshLoupe();
             }
         }
 
-        private string WrongReason(BoardCard a, BoardCard b, FinalDayData.Connection ca, FinalDayData.Connection cb)
+        private static string WrongTopicReason(BoardCard card, FinalDayData.Connection target, FinalDayData.Connection actual)
         {
-            BoardCard loose = ca == null ? a : (cb == null ? b : null);
-            if (loose != null)
+            if (actual == null)
             {
-                switch (loose.Id)
+                switch (card.Id)
                 {
-                    case "blog_unverified": return "The blog is already stamped Unverified. On its own it proves nothing about VitaPulse: look at who pays the blog instead.";
-                    case "fake_engagement": return "The bots answered Sofia's \"millions\" on Wednesday. Today's question is different: what was paid, what was faked, who profits.";
-                    case "letter_alex": return "Alex's letter opened his case, but it is his opinion, not proof.";
-                    case "portal_verified": return "The real portal address helped Daniel find the guidance. The guidance itself is the proof.";
+                    case "blog_unverified": return "The anonymous blog is already stamped Unverified — background clue only. Look at who profits from it instead.";
+                    case "fake_engagement": return "The bot comments answered Sofia's \"millions\" on Wednesday — background clue, not one of the 4 final links.";
+                    case "letter_alex":     return "Alex's letter opened Case 01, but it is his opinion, not proof for the final board.";
+                    case "portal_verified": return "The verified portal address helped Daniel find the official page — the clinical guidance itself is the proof.";
+                    default:                return $"\"{card.Title}\" is a background file and stays unlinked.";
                 }
             }
-            string hint = $"Not the same story: \"{FinalDayData.Shows(a.Id)}\" and \"{FinalDayData.Shows(b.Id)}\" prove different things.";
-            return hint;
+            return $"Not {target.Title}: \"{card.Title}\" proves a different topic ({FinalDayData.Shows(card.Id)}).";
         }
 
-        private bool IsConnectionJoined(FinalDayData.Connection c)
+        private static string WrongPairReason(BoardCard a, BoardCard b, FinalDayData.Connection ca, FinalDayData.Connection cb)
         {
-            string root = Find(c.Cards[0]);
-            for (int i = 1; i < c.Cards.Length; i++)
+            BoardCard loose = ca == null ? a : (cb == null ? b : null);
+            if (loose != null) return WrongTopicReason(loose, ca ?? cb, null);
+            return $"Not the same story: \"{FinalDayData.Shows(a.Id)}\" and \"{FinalDayData.Shows(b.Id)}\" prove different things.";
+        }
+
+        private string FindNextOpenTopic()
+        {
+            foreach (FinalDayData.Connection c in FinalDayData.Connections)
             {
-                if (Find(c.Cards[i]) != root) return false;
+                if (!completed.Contains(c.Key)) return c.Key;
             }
-            return true;
+            return null;
         }
 
-        private string Find(string id)
+        private static FinalDayData.Connection GetConnection(string key)
         {
-            if (!unionParent.ContainsKey(id)) unionParent[id] = id;
-            while (unionParent[id] != id)
+            foreach (FinalDayData.Connection c in FinalDayData.Connections)
+                if (c.Key == key) return c;
+            return null;
+        }
+
+        // ------------------------------------------------------------------ visual refresh & yarn
+
+        private YarnCurve CreateCurvedYarn(Vector2 start, Vector2 end)
+        {
+            YarnCurve curve = new YarnCurve();
+            const int segments = 10;
+            Vector2 mid = (start + end) * 0.5f + new Vector2(0f, -18f);
+            Vector2 prev = start;
+
+            for (int i = 1; i <= segments; i++)
             {
-                unionParent[id] = unionParent[unionParent[id]];
-                id = unionParent[id];
+                float t = i / (float)segments;
+                float u = 1f - t;
+                Vector2 pt = (u * u) * start + (2f * u * t) * mid + (t * t) * end;
+
+                RectTransform seg = WP4UI.MakePanel(stringLayer, "YarnSeg", YarnActive, false);
+                seg.pivot = new Vector2(0f, 0.5f);
+                seg.anchorMin = seg.anchorMax = new Vector2(0.5f, 0.5f);
+                PlaceLine(seg, prev, pt, 3.2f);
+                curve.Segments.Add(seg);
+                curve.Images.Add(seg.GetComponent<Image>());
+                prev = pt;
             }
-            return id;
+            return curve;
         }
 
-        private void Union(string a, string b)
+        private void RefreshVisualState()
         {
-            string ra = Find(a);
-            string rb = Find(b);
-            if (ra != rb) unionParent[ra] = rb;
+            if (progressPillText != null)
+                progressPillText.text = $"<b>{completed.Count} / {FinalDayData.Connections.Length} PROVED</b>";
+
+            // Update 4 Topic Plaques (Active Burgundy / Waiting Parchment / Completed Emerald)
+            foreach (FinalDayData.Connection c in FinalDayData.Connections)
+            {
+                if (!plaques.TryGetValue(c.Key, out TopicPlaque p)) continue;
+                int linkedCount = linkedByTopic.TryGetValue(c.Key, out List<string> lst) ? lst.Count : 0;
+                int missingFiles = 0;
+                foreach (string id in c.Cards)
+                    if (cards.TryGetValue(id, out BoardCard bc) && !bc.Collected) missingFiles++;
+
+                p.Refresh(
+                    isActive: c.Key == activeKey,
+                    isDone: completed.Contains(c.Key),
+                    linkedCount: linkedCount,
+                    totalCount: c.Cards.Length,
+                    missingFiles: missingFiles);
+            }
+
+            // Update behind-card yarn opacity/thickness so only active topic yarn stands out brightly
+            foreach (var kvp in yarnByTopic)
+            {
+                bool isAct = kvp.Key == activeKey;
+                Color col = isAct ? YarnActive : YarnInactive;
+                float thickness = isAct ? 3.2f : 2.0f;
+                foreach (YarnCurve curve in kvp.Value)
+                {
+                    for (int i = 0; i < curve.Segments.Count; i++)
+                    {
+                        curve.Images[i].color = col;
+                        Vector2 sd = curve.Segments[i].sizeDelta;
+                        curve.Segments[i].sizeDelta = new Vector2(sd.x, thickness);
+                    }
+                }
+            }
+
+            // Highlight filed cards belonging to the active topic
+            foreach (BoardCard card in cards.Values)
+            {
+                card.SetActiveTopicHighlight(!string.IsNullOrEmpty(card.FiledKey) && card.FiledKey == activeKey);
+            }
+
+            if (finishLabel != null && (!finishWarned || completed.Count == FinalDayData.Connections.Length))
+            {
+                finishWarned = false;
+                finishLabel.text = "Board done  →";
+            }
+        }
+
+        private void SetStatus(string text)
+        {
+            statusText = text;
+            RefreshLoupe();
+        }
+
+        private void RefreshLoupe()
+        {
+            if (loupeText == null) return;
+            if (hoveredCard != null)
+            {
+                if (!hoveredCard.Collected)
+                {
+                    loupeText.text = $"<b>[{hoveredCard.OwnerTag}] {hoveredCard.Title}:</b>  <i>Not in your files (missed earlier this week).</i>";
+                }
+                else
+                {
+                    string filedBadge = string.IsNullOrEmpty(hoveredCard.FiledKey)
+                        ? ""
+                        : $"  <color=#1C5E4A><b>[✓ Linked to {hoveredCard.FiledKey}]</b></color>";
+                    loupeText.text = $"<color={hoveredCard.OwnerHex}><b>[{hoveredCard.OwnerTag}]</b></color>  <b>{hoveredCard.Title}:</b>  {FinalDayData.Shows(hoveredCard.Id)}{filedBadge}";
+                }
+            }
+            else
+            {
+                loupeText.text = statusText;
+            }
         }
 
         private IEnumerator SnapBack(Vector2 from, Vector2 to)
         {
-            RectTransform line = WP4UI.MakePanel(stringLayer, "SnapString", new Color(0.85f, 0.15f, 0.15f, 0.9f), false);
+            RectTransform line = WP4UI.MakePanel(cork, "SnapString", new Color(0.85f, 0.14f, 0.14f, 0.92f), false);
             line.pivot = new Vector2(0f, 0.5f);
             line.anchorMin = line.anchorMax = new Vector2(0.5f, 0.5f);
+            line.SetAsLastSibling();
             Image img = line.GetComponent<Image>();
             float t = 0f;
-            while (t < 0.45f)
+            while (t < 0.42f)
             {
                 t += Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(t / 0.45f);
-                // the string springs back towards the first card and fades
+                float k = Mathf.Clamp01(t / 0.42f);
                 Vector2 end = Vector2.Lerp(to, from, k * k);
-                PlaceLine(line, from, end, 4f);
-                img.color = new Color(0.85f, 0.15f, 0.15f, 0.9f * (1f - k));
+                PlaceLine(line, from, end, 3.6f);
+                img.color = new Color(0.85f, 0.14f, 0.14f, 0.92f * (1f - k));
                 yield return null;
             }
             Destroy(line.gameObject);
@@ -441,7 +944,7 @@ namespace HealthFiles.Day4
 
         private IEnumerator ClickoraReveal()
         {
-            yield return new WaitForSecondsRealtime(0.4f);
+            yield return new WaitForSecondsRealtime(0.35f);
             foreach (string id in FinalDayData.ClickoraCards)
             {
                 if (cards.TryGetValue(id, out BoardCard c)) c.HighlightClickora();
@@ -450,10 +953,10 @@ namespace HealthFiles.Day4
             clickoraBanner.transform.SetAsLastSibling();
             RectTransform rt = clickoraBanner.GetComponent<RectTransform>();
             float t = 0f;
-            while (t < 0.6f)
+            while (t < 0.55f)
             {
                 t += Time.unscaledDeltaTime;
-                float s = Mathf.Lerp(1.6f, 1f, Mathf.SmoothStep(0f, 1f, t / 0.6f));
+                float s = Mathf.Lerp(1.55f, 1f, Mathf.SmoothStep(0f, 1f, t / 0.55f));
                 rt.localScale = new Vector3(s, s, 1f);
                 yield return null;
             }
@@ -467,127 +970,355 @@ namespace HealthFiles.Day4
         {
             Vector2 d = b - a;
             line.anchoredPosition = a;
-            line.sizeDelta = new Vector2(d.magnitude, thickness);
+            line.sizeDelta = new Vector2(d.magnitude + 0.6f, thickness);
             line.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
         }
 
-        private void SetFeedback(string text)
-        {
-            feedback.text = text;
-        }
+        // ------------------------------------------------------------------ left topic plaque
 
-        private void RefreshSide()
+        private sealed class TopicPlaque : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
         {
-            if (progressText == null) return;
-            progressText.text = $"Connected: {completed.Count} / {FinalDayData.Connections.Length}   ·   Snapped back: {WrongLinks}";
-            foreach (FinalDayData.Connection c in FinalDayData.Connections)
-            {
-                bool done = completed.Contains(c.Key);
-                int missingCards = 0;
-                foreach (string id in c.Cards)
-                {
-                    if (cards.TryGetValue(id, out BoardCard card) && !card.Collected) missingCards++;
-                }
-                string status = done ? "<color=#1F5E48><b>✓ LINKED</b></color>"
-                              : missingCards > 0 ? $"<color=#8C1D24>{missingCards} card(s) missing from your files</color>"
-                              : (guided ? $"<color=#4D4A45>needs {c.Cards.Length} cards</color>" : "");
-                slotTexts[c.Key].text = $"<b>{c.Key}  ·  {c.Title.ToUpperInvariant()}</b>\n<i>{c.Proves}</i>\n{status}";
-                slotImages[c.Key].color = done ? new Color(0.78f, 0.88f, 0.78f, 1f) : WP4UI.PaperCard;
-            }
-            if (finishLabel != null && (!finishWarned || completed.Count == FinalDayData.Connections.Length))
-            {
-                finishWarned = false;
-                finishLabel.text = "Board done  →";
-            }
-        }
-
-        // ------------------------------------------------------------------ card
-
-        /// <summary>One paper card with a red pin. Handles drag (red string) and click (select).</summary>
-        public class BoardCard : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
-        {
-            public string Id { get; private set; }
-            public string Title { get; private set; }
-            public bool Collected { get; private set; }
-            public Vector2 PinPosition => rt.anchoredPosition + Rotate(new Vector2(0f, CardH * 0.5f - 12f), rt.localEulerAngles.z);
+            public string Key { get; private set; }
+            public Vector2 PinPosition => rt.anchoredPosition + new Vector2(PlaqueW * 0.5f, 0f);
 
             private FinalBoardPanel owner;
             private RectTransform rt;
-            private Image paper;
-            private Image outline;
-            private Text body;
-            private Color baseColor;
-            private bool done;
+            private Image borderImg;
+            private Image bgImg;
+            private Image badgeImg;
+            private Text badgeText;
+            private Text titleText;
+            private Text bodyText;
+            private Text doneBadgeText;
+            private Image pinImg;
+            private readonly List<Image> pipImages = new List<Image>();
+            private Sprite crimsonPin;
+            private Sprite brassPin;
+            private string baseProves;
 
-            public static BoardCard Create(FinalBoardPanel owner, RectTransform parent, string id, Vector2 pos, float tilt, bool collected)
+            public static TopicPlaque Create(
+                FinalBoardPanel owner,
+                RectTransform parent,
+                FinalDayData.Connection conn,
+                Vector2 pos,
+                Sprite crimsonPin,
+                Sprite brassPin,
+                Sprite pipSprite)
+            {
+                RectTransform border = WP4UI.MakePanel(parent, "Topic_" + conn.Key, GoldBrass);
+                border.anchorMin = border.anchorMax = new Vector2(0.5f, 0.5f);
+                border.sizeDelta = new Vector2(PlaqueW, PlaqueH);
+                border.anchoredPosition = pos;
+
+                Shadow sh = border.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0.16f, 0.09f, 0.03f, 0.36f);
+                sh.effectDistance = new Vector2(2f, -3f);
+
+                TopicPlaque plaque = border.gameObject.AddComponent<TopicPlaque>();
+                plaque.owner = owner;
+                plaque.Key = conn.Key;
+                plaque.rt = border;
+                plaque.borderImg = border.GetComponent<Image>();
+                plaque.crimsonPin = crimsonPin;
+                plaque.brassPin = brassPin;
+                plaque.baseProves = conn.Proves;
+
+                RectTransform bg = WP4UI.MakePanel(border, "Bg", ParchmentWait, false);
+                WP4UI.Fill(bg, 2.5f);
+                plaque.bgImg = bg.GetComponent<Image>();
+
+                // Letter Medallion (A / B / C / D)
+                RectTransform badge = WP4UI.MakePanel(bg, "LetterBadge", Burgundy, false);
+                badge.anchorMin = badge.anchorMax = new Vector2(0f, 1f);
+                badge.pivot = new Vector2(0f, 1f);
+                badge.sizeDelta = new Vector2(24f, 24f);
+                badge.anchoredPosition = new Vector2(10f, -10f);
+                plaque.badgeImg = badge.GetComponent<Image>();
+
+                plaque.badgeText = WP4UI.MakeText(badge, $"<b>{conn.Key}</b>", 13, Color.white, TextAnchor.MiddleCenter);
+                WP4UI.Fill(plaque.badgeText.rectTransform);
+
+                // Topic Title
+                plaque.titleText = WP4UI.MakeText(bg, $"<b>{conn.Title.ToUpperInvariant()}</b>", 13, InkDark, TextAnchor.MiddleLeft);
+                RectTransform trt = plaque.titleText.rectTransform;
+                trt.anchorMin = new Vector2(0f, 1f);
+                trt.anchorMax = new Vector2(1f, 1f);
+                trt.pivot = new Vector2(0f, 1f);
+                trt.sizeDelta = new Vector2(-106f, 24f);
+                trt.anchoredPosition = new Vector2(40f, -10f);
+
+                // Progress Pips (top-right)
+                RectTransform pipRow = WP4UI.MakeEmpty(bg, "Pips");
+                pipRow.anchorMin = pipRow.anchorMax = new Vector2(1f, 1f);
+                pipRow.pivot = new Vector2(1f, 1f);
+                pipRow.sizeDelta = new Vector2(62f, 24f);
+                pipRow.anchoredPosition = new Vector2(-10f, -10f);
+
+                for (int i = 0; i < conn.Cards.Length; i++)
+                {
+                    GameObject pGo = new GameObject("Pip_" + i, typeof(RectTransform));
+                    pGo.transform.SetParent(pipRow, false);
+                    RectTransform prt = pGo.GetComponent<RectTransform>();
+                    prt.anchorMin = prt.anchorMax = new Vector2(1f, 0.5f);
+                    prt.pivot = new Vector2(1f, 0.5f);
+                    prt.sizeDelta = new Vector2(10f, 10f);
+                    prt.anchoredPosition = new Vector2(-(conn.Cards.Length - 1 - i) * 14f, 0f);
+                    Image img = pGo.AddComponent<Image>();
+                    img.sprite = pipSprite;
+                    img.raycastTarget = false;
+                    plaque.pipImages.Add(img);
+                }
+
+                // Completed "✓ OK" label (replaces pips when done)
+                plaque.doneBadgeText = WP4UI.MakeText(pipRow, "<b>✓ OK</b>", 12, GoldGlow, TextAnchor.MiddleRight);
+                WP4UI.Fill(plaque.doneBadgeText.rectTransform);
+                plaque.doneBadgeText.gameObject.SetActive(false);
+
+                // Prompt sentence
+                plaque.bodyText = WP4UI.MakeText(bg, conn.Proves, 12, InkSubtle, TextAnchor.UpperLeft);
+                RectTransform brt = plaque.bodyText.rectTransform;
+                brt.anchorMin = new Vector2(0f, 0f);
+                brt.anchorMax = new Vector2(1f, 1f);
+                brt.offsetMin = new Vector2(10f, 8f);
+                brt.offsetMax = new Vector2(-14f, -40f);
+
+                // Glossy pushpin on right center edge (exact red yarn anchor)
+                GameObject pinGo = new GameObject("PlaquePin", typeof(RectTransform));
+                pinGo.transform.SetParent(border, false);
+                RectTransform pinRt = pinGo.GetComponent<RectTransform>();
+                pinRt.anchorMin = pinRt.anchorMax = new Vector2(1f, 0.5f);
+                pinRt.sizeDelta = new Vector2(16f, 16f);
+                pinRt.anchoredPosition = Vector2.zero;
+                plaque.pinImg = pinGo.AddComponent<Image>();
+                plaque.pinImg.sprite = crimsonPin;
+                plaque.pinImg.raycastTarget = false;
+
+                return plaque;
+            }
+
+            public void Refresh(bool isActive, bool isDone, int linkedCount, int totalCount, int missingFiles)
+            {
+                if (isDone)
+                {
+                    borderImg.color = isActive ? GoldGlow : GoldBrass;
+                    bgImg.color = ForestEmerald;
+                    badgeImg.color = GoldBrass;
+                    badgeText.color = new Color(0.11f, 0.07f, 0.04f, 1f);
+                    titleText.color = new Color(0.985f, 0.969f, 0.941f, 1f);
+                    bodyText.color = new Color(0.90f, 0.95f, 0.92f, 0.94f);
+                    pinImg.sprite = brassPin;
+                }
+                else if (isActive)
+                {
+                    borderImg.color = GoldGlow;
+                    bgImg.color = Burgundy;
+                    badgeImg.color = GoldGlow;
+                    badgeText.color = new Color(0.25f, 0.07f, 0.11f, 1f);
+                    titleText.color = new Color(0.985f, 0.949f, 0.894f, 1f);
+                    bodyText.color = new Color(0.94f, 0.88f, 0.80f, 0.95f);
+                    pinImg.sprite = crimsonPin;
+                }
+                else
+                {
+                    borderImg.color = new Color(0.541f, 0.427f, 0.259f, 1f); // #8A6D42 warm brass-oak
+                    bgImg.color = ParchmentWait;
+                    badgeImg.color = Burgundy;
+                    badgeText.color = new Color(0.985f, 0.949f, 0.894f, 1f);
+                    titleText.color = InkDark;
+                    bodyText.color = InkSubtle;
+                    pinImg.sprite = crimsonPin;
+                }
+
+                doneBadgeText.gameObject.SetActive(isDone);
+                for (int i = 0; i < pipImages.Count; i++)
+                {
+                    pipImages[i].gameObject.SetActive(!isDone);
+                    bool filled = i < linkedCount;
+                    if (isActive)
+                        pipImages[i].color = filled ? GoldGlow : new Color(0.94f, 0.82f, 0.56f, 0.36f);
+                    else
+                        pipImages[i].color = filled ? Burgundy : new Color(0.55f, 0.48f, 0.41f, 0.42f);
+                }
+
+                bodyText.text = (missingFiles > 0 && !isDone)
+                    ? baseProves + $"\n<color=#C62828><i>({missingFiles} file missing)</i></color>"
+                    : baseProves;
+            }
+
+            public void OnPointerClick(PointerEventData e) => owner.SelectTopic(Key);
+            public void OnBeginDrag(PointerEventData e) => owner.BeginDragFromTopic(this);
+            public void OnDrag(PointerEventData e) => owner.UpdateDrag(e);
+            public void OnEndDrag(PointerEventData e) => owner.EndDrag(e);
+        }
+
+        // ------------------------------------------------------------------ evidence card
+
+        public sealed class BoardCard : MonoBehaviour,
+            IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler,
+            IBeginDragHandler, IDragHandler, IEndDragHandler
+        {
+            public string Id { get; private set; }
+            public string Title { get; private set; }
+            public string OwnerTag { get; private set; }
+            public string OwnerHex { get; private set; }
+            public bool Collected { get; private set; }
+            public string FiledKey { get; private set; }
+            public Vector2 PinPosition => rt.anchoredPosition + Rotate(new Vector2(0f, CardH * 0.5f - 10f), rt.localEulerAngles.z);
+
+            private FinalBoardPanel owner;
+            private RectTransform rt;
+            private Image borderImg;
+            private Image paperImg;
+            private Image pinImg;
+            private GameObject filedPill;
+            private Text filedPillText;
+            private Text titleText;
+            private Text showsText;
+            private Sprite brassPin;
+            private float restTilt;
+            private Vector2 restPos;
+
+            public static BoardCard Create(
+                FinalBoardPanel owner,
+                RectTransform parent,
+                string id,
+                Vector2 pos,
+                float tilt,
+                bool collected,
+                Sprite crimsonPin,
+                Sprite brassPin)
             {
                 EvidenceItem def = EvidenceManager.Instance != null ? EvidenceManager.Instance.GetDefinition(id) : null;
                 string title = def != null ? def.title : id;
                 string ownerTag = def != null && !string.IsNullOrEmpty(def.caseOwner) ? def.caseOwner.ToUpperInvariant() : "CLUE";
+                Color ownerCol = GetOwnerColor(ownerTag, out string ownerHex);
 
-                RectTransform outlineRt = WP4UI.MakePanel(parent, "Card_" + id, new Color(0f, 0f, 0f, 0.35f));
-                outlineRt.anchorMin = outlineRt.anchorMax = new Vector2(0.5f, 0.5f);
-                outlineRt.sizeDelta = new Vector2(CardW, CardH);
-                outlineRt.anchoredPosition = pos;
-                outlineRt.localRotation = Quaternion.Euler(0f, 0f, tilt);
+                RectTransform border = WP4UI.MakePanel(parent, "Card_" + id, new Color(0.39f, 0.12f, 0.17f, 0.22f));
+                border.anchorMin = border.anchorMax = new Vector2(0.5f, 0.5f);
+                border.sizeDelta = new Vector2(CardW, CardH);
+                border.anchoredPosition = pos;
+                border.localRotation = Quaternion.Euler(0f, 0f, tilt);
 
-                BoardCard card = outlineRt.gameObject.AddComponent<BoardCard>();
+                Shadow sh = border.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0.18f, 0.10f, 0.03f, 0.34f);
+                sh.effectDistance = new Vector2(2f, -3f);
+
+                BoardCard card = border.gameObject.AddComponent<BoardCard>();
                 card.owner = owner;
-                card.rt = outlineRt;
+                card.rt = border;
                 card.Id = id;
                 card.Title = title;
+                card.OwnerTag = ownerTag;
+                card.OwnerHex = ownerHex;
                 card.Collected = collected;
-                card.outline = outlineRt.GetComponent<Image>();
+                card.borderImg = border.GetComponent<Image>();
+                card.brassPin = brassPin;
+                card.restTilt = tilt;
+                card.restPos = pos;
 
-                Color paperColor = ownerTag switch
-                {
-                    "ALEX" => new Color(1.00f, 0.93f, 0.66f, 1f),
-                    "SOFIA" => new Color(0.82f, 0.91f, 1.00f, 1f),
-                    "DANIEL" => new Color(0.82f, 0.95f, 0.85f, 1f),
-                    "LUCA" => new Color(0.98f, 0.84f, 0.76f, 1f),
-                    "MARTA" => new Color(0.93f, 0.85f, 0.98f, 1f),
-                    _ => new Color(0.96f, 0.95f, 0.90f, 1f)
-                };
-                if (!collected) paperColor = new Color(0.62f, 0.60f, 0.57f, 0.75f);
-                card.baseColor = paperColor;
+                Color paperCol = collected ? ParchmentFresh : new Color(0.75f, 0.72f, 0.67f, 1f);
+                RectTransform paper = WP4UI.MakePanel(border, "Paper", paperCol, false);
+                WP4UI.Fill(paper, 2f);
+                card.paperImg = paper.GetComponent<Image>();
 
-                RectTransform paperRt = WP4UI.MakePanel(outlineRt, "Paper", paperColor);
-                WP4UI.Fill(paperRt, 3f);
-                card.paper = paperRt.GetComponent<Image>();
+                // Glossy round pushpin at top-center
+                GameObject pinGo = new GameObject("Pin", typeof(RectTransform));
+                pinGo.transform.SetParent(border, false);
+                RectTransform prt = pinGo.GetComponent<RectTransform>();
+                prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 1f);
+                prt.sizeDelta = new Vector2(15f, 15f);
+                prt.anchoredPosition = new Vector2(0f, -10f);
+                card.pinImg = pinGo.AddComponent<Image>();
+                card.pinImg.sprite = collected ? crimsonPin : brassPin;
+                card.pinImg.raycastTarget = false;
 
-                // red pushpin
-                RectTransform pin = WP4UI.MakePanel(outlineRt, "Pin", new Color(0.78f, 0.08f, 0.10f, 1f), false);
-                pin.anchorMin = pin.anchorMax = new Vector2(0.5f, 1f);
-                pin.sizeDelta = new Vector2(14f, 14f);
-                pin.anchoredPosition = new Vector2(0f, -12f);
+                // Owner Tag Pill (top-left, below pin)
+                RectTransform tagPill = WP4UI.MakePanel(paper, "OwnerPill", collected ? ownerCol : new Color(0.45f, 0.43f, 0.40f, 1f), false);
+                tagPill.anchorMin = tagPill.anchorMax = new Vector2(0f, 1f);
+                tagPill.pivot = new Vector2(0f, 1f);
+                tagPill.sizeDelta = new Vector2(62f, 17f);
+                tagPill.anchoredPosition = new Vector2(8f, -20f);
+                Text tagTxt = WP4UI.MakeText(tagPill, $"<b>{ownerTag}</b>", 10, new Color(0.985f, 0.96f, 0.92f, 1f), TextAnchor.MiddleCenter);
+                WP4UI.Fill(tagTxt.rectTransform);
 
-                string shows = FinalDayData.Shows(id);
-                string text = collected
-                    ? $"<size=10><color=#8C1A1A><b>[{ownerTag}]</b></color></size>\n<b>{title}</b>\n<size=11>{shows}</size>"
-                    : $"<size=10><b>[{ownerTag}]</b></size>\n<b>{title}</b>\n<size=11><i>Not in your files.</i></size>";
-                card.body = WP4UI.MakeText(paperRt, text, 12, WP4UI.InkPrimary, TextAnchor.UpperLeft);
-                RectTransform brt = card.body.rectTransform;
-                WP4UI.Fill(brt, 6f);
-                brt.offsetMax = new Vector2(-6f, -18f);
-                card.body.verticalOverflow = VerticalWrapMode.Truncate;
+                // Filed Badge ("✓ A", top-right, hidden until linked)
+                RectTransform fPill = WP4UI.MakePanel(paper, "FiledPill", ForestEmerald, false);
+                fPill.anchorMin = fPill.anchorMax = new Vector2(1f, 1f);
+                fPill.pivot = new Vector2(1f, 1f);
+                fPill.sizeDelta = new Vector2(36f, 17f);
+                fPill.anchoredPosition = new Vector2(-8f, -20f);
+                card.filedPillText = WP4UI.MakeText(fPill, "<b>✓ A</b>", 10, new Color(0.985f, 0.96f, 0.92f, 1f), TextAnchor.MiddleCenter);
+                WP4UI.Fill(card.filedPillText.rectTransform);
+                card.filedPill = fPill.gameObject;
+                card.filedPill.SetActive(false);
+
+                // Crisp Bold Card Title
+                card.titleText = WP4UI.MakeText(paper, $"<b>{title}</b>", 12, InkDark, TextAnchor.UpperLeft);
+                RectTransform trt = card.titleText.rectTransform;
+                trt.anchorMin = new Vector2(0f, 1f);
+                trt.anchorMax = new Vector2(1f, 1f);
+                trt.pivot = new Vector2(0.5f, 1f);
+                trt.sizeDelta = new Vector2(-16f, 34f);
+                trt.anchoredPosition = new Vector2(0f, -41f);
+                card.titleText.resizeTextForBestFit = true;
+                card.titleText.resizeTextMinSize = 10;
+                card.titleText.resizeTextMaxSize = 12;
+
+                // Full Clue Text (FinalDayData.CardShows — preserved cleanly on every card!)
+                string shows = collected ? FinalDayData.Shows(id) : "<i>Not in your files.</i>";
+                card.showsText = WP4UI.MakeText(paper, shows, 11, InkSubtle, TextAnchor.UpperLeft);
+                RectTransform srt = card.showsText.rectTransform;
+                srt.anchorMin = new Vector2(0f, 0f);
+                srt.anchorMax = new Vector2(1f, 1f);
+                srt.offsetMin = new Vector2(8f, 6f);
+                srt.offsetMax = new Vector2(-8f, -76f);
+                card.showsText.verticalOverflow = VerticalWrapMode.Truncate;
+
                 return card;
             }
 
-            public void SetSelected(bool on)
+            private static Color GetOwnerColor(string ownerTag, out string hex)
             {
-                outline.color = on ? new Color(0.95f, 0.75f, 0.10f, 1f) : (done ? new Color(0.15f, 0.45f, 0.25f, 1f) : new Color(0f, 0f, 0f, 0.35f));
+                switch (ownerTag)
+                {
+                    case "ALEX":   hex = "#631F2C"; return new Color(0.388f, 0.122f, 0.173f, 1f);
+                    case "SOFIA":  hex = "#3B1F57"; return new Color(0.231f, 0.122f, 0.341f, 1f);
+                    case "DANIEL": hex = "#1A4566"; return new Color(0.102f, 0.271f, 0.400f, 1f);
+                    case "LUCA":   hex = "#1C5E4A"; return new Color(0.110f, 0.369f, 0.290f, 1f);
+                    case "MARTA":  hex = "#7A451A"; return new Color(0.478f, 0.271f, 0.102f, 1f);
+                    default:       hex = "#2E3842"; return new Color(0.180f, 0.220f, 0.259f, 1f);
+                }
             }
 
-            public void MarkDone(string key)
+            public void MarkFiled(string key)
             {
-                done = true;
-                SetSelected(false);
+                FiledKey = key;
+                // 100% solid opaque muted archival stock (no muddy transparency!)
+                paperImg.color = ParchmentFiled;
+                pinImg.sprite = brassPin;
+                titleText.color = InkFiled;
+                showsText.color = new Color(0.42f, 0.37f, 0.34f, 1f);
+                filedPillText.text = $"<b>✓ {key}</b>";
+                filedPill.SetActive(true);
+                borderImg.color = new Color(ForestEmerald.r, ForestEmerald.g, ForestEmerald.b, 0.55f);
+            }
+
+            public void SetActiveTopicHighlight(bool highlight)
+            {
+                if (!Collected) return;
+                if (highlight)
+                    borderImg.color = GoldGlow;
+                else if (!string.IsNullOrEmpty(FiledKey))
+                    borderImg.color = new Color(ForestEmerald.r, ForestEmerald.g, ForestEmerald.b, 0.55f);
+                else
+                    borderImg.color = new Color(0.39f, 0.12f, 0.17f, 0.22f);
             }
 
             public void HighlightClickora()
             {
-                body.text = body.text.Replace("Clickora", "<color=#B71C1C><b><size=14>CLICKORA</size></b></color>");
-                StartCoroutine(Pulse());
+                if (showsText != null)
+                    showsText.text = showsText.text.Replace("Clickora", "<color=#B71C1C><b><size=13>CLICKORA</size></b></color>");
+                if (isActiveAndEnabled) StartCoroutine(Pulse());
             }
 
             public void Shake()
@@ -598,44 +1329,55 @@ namespace HealthFiles.Day4
             private IEnumerator Pulse()
             {
                 float t = 0f;
-                while (t < 1.6f)
+                while (t < 1.0f)
                 {
                     t += Time.unscaledDeltaTime;
-                    float s = 1f + 0.08f * Mathf.Sin(t * 12f) * (1f - t / 1.6f);
+                    float s = 1f + Mathf.Sin(t * Mathf.PI * 3f) * 0.06f * (1f - t);
                     rt.localScale = new Vector3(s, s, 1f);
                     yield return null;
                 }
                 rt.localScale = Vector3.one;
-                paper.color = new Color(1f, 0.88f, 0.80f, 1f);
             }
 
             private IEnumerator ShakeRoutine()
             {
-                Vector2 basePos = rt.anchoredPosition;
                 float t = 0f;
-                while (t < 0.3f)
+                while (t < 0.30f)
                 {
                     t += Time.unscaledDeltaTime;
-                    rt.anchoredPosition = basePos + new Vector2(Mathf.Sin(t * 70f) * 5f * (1f - t / 0.3f), 0f);
+                    rt.anchoredPosition = restPos + new Vector2(Mathf.Sin(t * 62f) * 6.5f * (1f - t / 0.30f), 0f);
                     yield return null;
                 }
-                rt.anchoredPosition = basePos;
+                rt.anchoredPosition = restPos;
             }
 
-            public void OnPointerClick(PointerEventData e)
+            public void OnPointerEnter(PointerEventData e)
             {
-                if (e.dragging) return;
-                owner.CardClicked(this);
+                if (Collected && string.IsNullOrEmpty(FiledKey))
+                    borderImg.color = GoldBrass;
+                rt.localScale = new Vector3(1.03f, 1.03f, 1f);
+                rt.SetAsLastSibling();
+                owner.HoverCard(this);
             }
 
-            public void OnBeginDrag(PointerEventData e) => owner.BeginDrag(this);
-            public void OnDrag(PointerEventData e) => owner.Drag(e);
+            public void OnPointerExit(PointerEventData e)
+            {
+                rt.localScale = Vector3.one;
+                rt.localRotation = Quaternion.Euler(0f, 0f, restTilt);
+                SetActiveTopicHighlight(!string.IsNullOrEmpty(FiledKey) && FiledKey == owner.activeKey);
+                owner.UnhoverCard(this);
+            }
+
+            public void OnPointerClick(PointerEventData e) => owner.CardClicked(this);
+            public void OnBeginDrag(PointerEventData e) => owner.BeginDragFromCard(this);
+            public void OnDrag(PointerEventData e) => owner.UpdateDrag(e);
             public void OnEndDrag(PointerEventData e) => owner.EndDrag(e);
 
             private static Vector2 Rotate(Vector2 v, float degrees)
             {
-                float r = degrees * Mathf.Deg2Rad;
-                float c = Mathf.Cos(r), s = Mathf.Sin(r);
+                float rad = degrees * Mathf.Deg2Rad;
+                float c = Mathf.Cos(rad);
+                float s = Mathf.Sin(rad);
                 return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
             }
         }
